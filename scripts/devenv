@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ "$(git branch --show-current)" != node ]]; then
+  echo 'The VPS preview must run from the node branch.' >&2
+  exit 1
+fi
+export WALLTAKER_PREVIEW=1
+exec scripts/compose "$@"
