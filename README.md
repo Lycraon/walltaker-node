@@ -1,96 +1,170 @@
-# Walltaker — Node branch
+# Walltaker Node
 
-Walltaker lets people share control of their wallpaper through e621-backed
-links, clients, live updates and community pages. This branch runs the application
-on Node.js 24. Ruby, Rails, Bundler, ERB and Sprockets are no longer required to
-build, start, migrate, render or test the service.
+## What is it?
 
-The existing database, account IDs, password hashes, API keys, client API and
-websocket protocols are preserved. Existing signed cookies, stream identifiers
-and media tokens remain readable by Node compatibility codecs.
+Walltaker is inspired by the [WallClaimer](https://www.wallclaimer.com/) app, which allows you to set the wallpaper of
+your friend's phones. This however leads to some weird cases where people post stuff that'd be on your metaphorical
+blacklist. With that in mind, we wanted it to be restricted to e621.net results, with an enforced blacklist. This keeps
+you in control, but not _too much_ control.
 
-## Services
+Walltaker Node is a javascript port and continuation of the original Walltaker project by pupgray (https://github.com/pupgray/walltaker)
 
-| Service | Responsibility |
-| --- | --- |
-| `node_web` | Browser routing, native JavaScript templates, forms, CSRF integration, flash, static assets and private broadcast fragments |
-| `wallpaper_api` | Wallpaper/user APIs, business services, sessions, PostgreSQL access, presence, automation, SQL dashboards, mail and durable live delivery |
-| `accounts` | Authentication, bcrypt worker, settings, account/profile changes and credential access |
-| `migrate` | Node schema migrations, safe existing-database baseline, fresh-install seeds and isolated database role provisioning; exits after setup |
-| `e621_media` | Restricted signed media proxy |
-| `cable` | Node websocket gateway, using the existing realtime RPC, Action Cable JSON protocol and liveness/lease settings |
-| `router` | Nginx routes browser/API/media/websocket traffic to those services and blocks private RPC URLs |
-| `database`, `redis` | PostgreSQL 14 and Redis 7; persistent Docker volumes |
+## Clients
+A client is required to set the wallpaper of a device. Here are some made by the awesome community!
 
-Private service operations use separate HMAC namespaces and independently enforce
-actor, delegation, access and CSRF policy. The web service has no database
-credentials. Business services use restricted PostgreSQL roles. Broadcasts use
-the same native templates/assets as page loads, with transactional outbox receipts,
-retry/backoff, recipient-specific chat streams and current membership checks.
-There is no Rails HTTP fallback, callback worker, view compiler or generated ERB
-manifest. Unknown URLs return a native 404.
+#### Desktop
 
-## Install and run
+| Client                                                                                             | Platforms                                                                                 |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| [Walltaker Desktop Client](https://github.com/GGtheKitty/Walltaker-Desktop-Client/releases/latest) | Windows / Linux                                                                           |
+| [Lycraon's Wallpaper Engine Client](https://github.com/Lycraon/Walltaker-for-WallpaperEngine)      | [Wallpaper Engine](https://store.steampowered.com/app/431960/Wallpaper_Engine/) (Windows) |
+| [Popout Viewer](https://github.com/FerretPaws/WalltakerPopOutViewer/releases/latest)               | Windows                                                                                   |
 
-Requirements: Docker with Compose, Git, and Node 24/npm for local tests/builds.
+#### Mobile
 
-1. Clone `GGtheKitty/walltaker`, select the `node` branch, and create a private
-   `walltaker.env` from `.env.example` (`chmod 600 walltaker.env`).
-2. Set `WALLTAKER_HOST`, `WALLTAKER_URL`, a long random `SECRET_KEY_BASE`,
-   PostgreSQL administrator credentials and separate random passwords for each
-   `*_DB_USER`/`*_DB_PASSWORD` pair. Configure e621 identification and SMTP.
-3. Run `make deploy`. This builds Node images, starts PostgreSQL/Redis, runs the
-   Node migrator/provisioner, and starts the application. `make up` starts an
-   already built installation; Compose waits for database setup to succeed.
-4. Put the HTTP router (`WEB_HOST_PORT`, localhost port 3000 by default) behind
-   your TLS proxy. Route websocket upgrades to `/cable` on the router or the
-   existing localhost Node websocket listener. Keep RPC ports private.
-5. On a fresh install, sign up for your own account, then explicitly grant admin
-   access with `./scripts/compose run --rm migrate node admin.js --promote USERNAME`.
-   `--demote` removes that role. No shared/default human admin password is seeded.
+| Client                                                                                             | Platforms                                                                                 |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| [Gios' Client](https://github.com/gios2/Walltaker-Changer/releases/latest)                         | Android                                                                                   |
+| [GG's Android Widget](https://github.com/GGtheKitty/GGs-Walltaker-Widget/releases/latest)          | Android                                                                                   |
+| [iOS Widget](https://github.com/PawCorp/walltaker/blob/main/ios.md#ios-widget)                     | iOS                                                                                       |
 
-For this VPS preview use `scripts/devenv` in place of `scripts/compose`; it checks
-that the branch is `node` and loads the preview override. The test site remains
-at **https://devenv.playctrl.me**. Node source/template changes reload directly;
-frontend/controller/CSS/image changes rebuild native assets. The systemd watcher
-handles dependencies, bounded image builds, migrations and router changes.
+## API Guide
+_Make your own client!_
 
-`make stop` stops containers without deleting volumes. `make logs` follows logs.
-Never remove database volumes to apply a code update.
+You can make your own Walltaker client! A user should be able to supply any link ID, that you can then use to open a websocket to that instance. The server sends the current wallpaper when the subscription opens, then sends a new wallpaper whenever the link changes.
 
-## Database migrations and upgrades
+---
 
-`db/schema.sql` is a schema-only baseline; `db/baseline.json` records its expected
-table/column definitions. The Node migrator validates an existing installation
-and records the baseline without rewriting accounts, wallpapers, profiles,
-history or other application data. A fresh installation loads that SQL and seeds
-system identities, their profiles, the client catalog and newsroom singleton.
-Seeds do not replace existing accounts or client configuration.
+### Connect To A Link
 
-Future schema changes go in `db/migrations/YYYYMMDDHHMMSS_description.sql`.
-`make migrate` applies them under a PostgreSQL advisory lock, one transaction per
-file, and then provisions the service roles. Applied baseline/migration checksums
-are immutable. `make check-db` checks for pending or changed migrations. Do not
-edit the baseline after an installation records it; add a new migration instead.
-The admin database credential is supplied only to setup/administration commands.
+🔓 No API key required
 
-Historical framework-owned database tables are preserved so existing data/job
-history is not dropped during cutover. The Node importer can finish supported
-queued wallpaper/news jobs; no old framework worker runs. Restoring a database
-backup is an operator action, never part of ordinary startup.
+Open a WebSocket connection to Walltaker at wss://walltaker.lycraon.online/cable, then subscribe to LinkChannel. Supply the user's link ID as link_id (or id). Both numeric and custom link IDs are accepted.
 
-## Checks and review
+You can also pass a client identifier during subscription, however this will only appear on the site if a site admin adds your client identifier to the list of clients.
 
-`make test` runs the native web/media tests, watcher tests, and isolated
-PostgreSQL/Redis API/account tests. It creates a separate `walltaker-node-tests`
-Compose project and removes only that project's disposable volumes afterward.
-Tests do not send external email. Node migration and Nginx-routing checks are
-covered by their dedicated suites as well. Browser automation is optional; lightweight
-HTTP and service checks are sufficient for the VPS workflow.
+#### Response:
+```json
+{
+  "success": true, // should always return true unless something went wrong
+  "id": 1, // The ID, you already know this
+  "expires": "2026-12-31T00:00:00.000Z", // Expiry timestamp, will be inaccessible after this time
+  "username": "gray", // The user this refers to, queryable at the /api/user/[username] endpoint.
+  "terms": "I'm trying out something new, break this please! :)", // Open text field for user to describe terms of posting
+  "blacklist": "feet blood", // e621 style blacklist
+  "post_url": "https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png", // Full size post image
+  "post_url_backup": "https://walltaker.com/e621-media?token=SIGNED_TOKEN", // Full size post image running through the host server, for clients who cant provide referers
+  "post_thumbnail_url": "https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg", // Thumnail size post image
+  "post_description": "", // E621 post description
+  "created_at": "2022-03-08T01:01:50.142Z", // Timestamp of link creation
+  "updated_at": "2026-10-18T12:00:00.000Z", // Timestamp of last update from the server (should be close to current time UTC, unless something went wrong)
+  "set_by": "name", // the username of the user who set the wallpaper (or null if anon)
+  "response_type": "horny", // response type used, "horny" | "disgust" | "came", see chart below
+  "response_text": "mmph nice", // text used in the response alongside the type, if any
+  "online": true // if this link has been pinged recently
+}
+```
 
-See [Node-only cutover verification](docs/node-only-cutover.md), the
-[complete page checklist](docs/page-verification-checklist.md), and the focused
-[moderation/help/Blazer checklist](docs/moderation-remaining-verification.md).
-The [web service documentation](services/web/README.md) describes native routing,
-asset delivery and broadcast integration. The original service/project credits
-and client links remain in the site.
+---
+
+### POST `https://walltaker.joi.how/api/links/[id]/response.json`
+
+🔑 Requires user's API Key
+
+Set a response for a given link. There are 3 kinds of responses.
+
+| `type`      | Shown In UI as | Effect                                                                                |
+|-------------|----------------|---------------------------------------------------------------------------------------|
+| `"horny"`   | Love it        | User who set wallpaper gets notification, response `text` displayed on link in webapp |
+| `"disgust"` | Hate it        | User who set wallpaper gets notification, wallpaper rolled back to previous image     |
+| `"came"`    | Came           | User who set wallpaper gets notification, response `text` displayed on link in webapp |
+| `"ok"`      | Thanks         | User who set wallpaper gets notification, response `text` displayed on link in webapp |
+
+⚠️ A disgust response rolls the wallpaper back to the previous image and sends the changed state over the WebSocket. If no previous image exists, post_url and post_thumbnail_url become null.
+
+#### Request:
+The body must be a valid JSON string, like shown below
+
+```http request
+POST https://walltaker.joi.how/api/links/[id]/response.json HTTP/1.1
+Content-Type: application/json;
+{
+  "api_key": "23unFe3i",  // User's API key, always 8 characters long, REQUIRED
+  "type": "horny",        // "horny" | "disgust" | "came", horny will be used if not supplied
+  "text": "mmph nice"    // User's supplied text, an empty string will be used if not supplied
+}
+```
+A successful request returns HTTP 200 and the link JSON below. Unlike a WebSocket link update, this response has no success field. set_by is omitted when no setter is recorded, and post_description is omitted when blank or truncated to 100 characters when present. An invalid API key returns 403, an invalid reaction type returns 400, and a missing link returns 404; these errors contain a message field.
+
+#### Response:
+```json
+{
+  "id": 1,
+  "expires": "2026-12-31T00:00:00.000Z",
+  "username": "gray",
+  "terms": "I'm trying out something new, break this please! :)",
+  "blacklist": "feet blood",
+  "post_url": "https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png",
+  "post_url_backup": "https://walltaker.lycraon.online/e621-media?token=SIGNED_TOKEN",
+  "post_thumbnail_url": "https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg",
+  "created_at": "2022-03-08T01:01:50.142Z",
+  "updated_at": "2026-10-18T12:00:00.000Z",
+  "set_by": "apple",
+  "response_type": "horny",
+  "response_text": "mmph nice",
+  "online": true
+}
+```
+
+---
+
+### Watch User Status
+
+🔓/🔐 API key required for some, but not all data
+
+Get details about this user's status such as if they're online, a friend, or the currently authenticated user for a given session. Used on an existing link websocket connection.
+
+ℹ️ The links array contains public, unexpired (or never-expiring) links. Each entry excludes success and set_by; post_description is omitted when blank and truncated to 100 characters when present. friend and self are included only when an API key or browser session authenticates the viewer. The field master contains the users owner's username, or false if no owner is set.
+
+#### Response:
+```json
+{
+  "type": "user",
+  "success": true,
+  "watching": true,
+  "user": {
+    "username": "apple", // The user's name
+    "id": 24, // The user's internal ID
+    "set_count": 540, // How many wallpapers this user has set for others
+    "is_reporter": false,
+    "is_cutie": false,
+    "is_supporter": false,
+    "online": true, // If the user is online, meaning they have pinged a link recently
+    "authenticated": true, // If this request was authenticated with a api_key successfully
+    "links": [ // Public links owned by this user, both online and offline.
+      {
+        "id": 1,
+        "expires": "2026-12-31T00:00:00.000Z",
+        "username": "apple",
+        "terms": "I'm trying out something new, break this please! :)",
+        "blacklist": "feet blood",
+        "post_url": "https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png",
+        "post_url_backup": "https://walltaker.lycraon.online/e621-media?token=SIGNED_TOKEN",
+        "post_thumbnail_url": "https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg",
+        "created_at": "2022-03-08T01:01:50.142Z",
+        "updated_at": "2026-10-18T12:00:00.000Z",
+        "response_type": "horny",
+        "response_text": "mmph nice",
+        "online": true
+      }
+    ],
+    "flair": "",
+    "master": false,
+    "pets": [
+
+    ],
+    "friend": true, // 🔐 If they are a friend of this api_key's user, requires api_key param.
+    "self": false // 🔐 If they are logged in as this api_key's user, requires api_key param.
+  }
+}
+```

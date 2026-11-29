@@ -1,4 +1,5 @@
 import {html,empty,safeUrl} from './html.js';
+import {javascriptExample,pythonExample,cppExample} from './client-guide-examples.js';
 
 const clients=v=>html`<table class="wallpaper-clients"><thead><tr><th>Client</th><th>Platform</th></tr></thead><tbody>${(v.clients || []).map(c=>html`<tr><td><a href="${safeUrl(c.url)}" target="_blank" rel="noopener" class="${c.deprecated?'subdued':''}">${c.name}</a><strong>${c.deprecated?'(Deprecated)':''}</strong></td><td>${c.platform}</td></tr>`)}</tbody></table>`;
 export const helpHeads={
@@ -541,119 +542,15 @@ return html`
   </div>
   <div class="tabs client-guide-examples" data-controller="tabs">
     <div class="tab" data-tabs-target="tab" data-title="JavaScript">
-      <pre><code class="language-javascript">const consumer = ActionCable.createConsumer(
-  "${v.baseUrl.replace(/^http/,'ws')+'/cable'}"
-);
-
-let currentPostUrl = null;
-
-const subscription = consumer.subscriptions.create(
-  {
-    channel: "LinkChannel",
-    link_id: 1,
-    client: "My Walltaker Client/1.0.0"
-  },
-  {
-    received(link) {
-      if (!link.success || !link.post_url) return;
-      if (link.post_url === currentPostUrl) return;
-      currentPostUrl = link.post_url;
-      setWallpaper(link.post_url);
-    }
-  }
-);</code></pre>
+      <pre><code class="language-javascript">${javascriptExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
     </div>
 
     <div class="tab" data-tabs-target="tab" data-title="Python">
-      <pre><code class="language-python">import asyncio
-import json
-import websockets
-
-
-def set_wallpaper(url):
-    print(f"Set wallpaper to {url}")
-
-
-async def main():
-    current_post_url = None
-    identifier = json.dumps({
-        "channel": "LinkChannel",
-        "link_id": 1,
-        "client": "My Walltaker Client/1.0.0",
-    })
-
-    async with websockets.connect("${v.baseUrl.replace(/^http/,'ws')+'/cable'}") as socket:
-        await socket.send(json.dumps({
-            "command": "subscribe",
-            "identifier": identifier,
-        }))
-
-        async for raw_message in socket:
-            envelope = json.loads(raw_message)
-            link = envelope.get("message")
-            if not link or not link.get("success"):
-                continue
-
-            post_url = link.get("post_url")
-            if post_url and post_url != current_post_url:
-                current_post_url = post_url
-                set_wallpaper(post_url)
-
-
-asyncio.run(main())</code></pre>
+      <pre><code class="language-python">${pythonExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
     </div>
 
     <div class="tab" data-tabs-target="tab" data-title="C++">
-      <pre><code class="language-cpp">#include &lt;iostream&gt;
-#include &lt;string&gt;
-#include &lt;nlohmann/json.hpp&gt;
-#include &lt;ixwebsocket/IXWebSocket.h&gt;
-
-using json = nlohmann::json;
-
-void set_wallpaper(const std::string& url) {
-  std::cout &lt;&lt; "Set wallpaper to " &lt;&lt; url &lt;&lt; std::endl;
-}
-
-int main() {
-  ix::WebSocket socket;
-  std::string current_post_url;
-  socket.setUrl("${v.baseUrl.replace(/^http/,'ws')+'/cable'}");
-
-  const auto identifier = json{
-    {"channel", "LinkChannel"},
-    {"link_id", 1},
-    {"client", "My Walltaker Client/1.0.0"}
-  }.dump();
-
-  socket.setOnMessageCallback([&](const ix::WebSocketMessagePtr& msg) {
-    if (msg-&gt;type == ix::WebSocketMessageType::Open) {
-      socket.send(json{
-        {"command", "subscribe"},
-        {"identifier", identifier}
-      }.dump());
-      return;
-    }
-
-    if (msg-&gt;type != ix::WebSocketMessageType::Message) return;
-
-    auto envelope = json::parse(msg-&gt;str);
-    if (!envelope.contains("message")) return;
-
-    auto link = envelope["message"];
-    if (!link.value("success", false)) return;
-    if (!link.contains("post_url") || !link["post_url"].is_string()) return;
-
-    const auto post_url = link["post_url"].get&lt;std::string&gt;();
-    if (post_url.empty() || post_url == current_post_url) return;
-    current_post_url = post_url;
-    set_wallpaper(post_url);
-  });
-
-  socket.start();
-  std::cin.get();
-  socket.stop();
-}</code></pre>
+      <pre><code class="language-cpp">${cppExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
     </div>
   </div>
 </div>
@@ -814,10 +711,7 @@ Content-Type: application/json
     <ion-icon role="presentation" name="arrow-up-circle"></ion-icon>
     Request
   </div>
-  <pre><code class="language-javascript">subscription.perform("watch_user", {
-  username: "apple",
-  api_key: "23unFe3i"
-});</code></pre>
+  <pre><code class="language-javascript">watchUser("apple", "23unFe3i");</code></pre>
 </div>
 
 <p>Call <code>watch_user</code> again with a new username when the wallpaper is set by someone else.</p>
