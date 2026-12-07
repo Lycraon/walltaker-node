@@ -49,7 +49,7 @@ export const passwordInstructions=form=>html`<h3>Step 1: Get proof</h3>
 
 <h3>Step 2: Check proof and generate link</h3>
 <p>
-  Enter their response below. This does a check thru the user's table, looking for an email similar to the entered value. Capitalization is ignored, but it must be one whole chunk of the email address. ("gray@gmail.com" will match "pup<u>gray@gmail.com</u>", but NOT "pupg@gmail.com")
+  Enter their response below. This does a check thru the user's table, looking for an email similar to the entered value. Capitalization is ignored, but it must be one whole chunk of the email address. ("gay@gmail.com" will match "pup<u>gay@gmail.com</u>", but NOT "pupg@gmail.com")
 </p>
 
 <div class="accent-block accent-block--warning spaced">

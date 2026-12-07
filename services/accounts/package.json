@@ -3,7 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node src/server.js", "test": "node --test --test-concurrency=1 test/*.test.js" },
-  "dependencies": { "bcryptjs": "3.0.3", "pg": "8.23.1" }
+  "engines": { 
+    "node": ">=24" 
+  },
+  "scripts": { 
+    "start": "node src/server.js", 
+    "test": "node --test --test-concurrency=1 test/*.test.js" 
+  },
+  "dependencies": { 
+    "bcryptjs": "3.0.3", 
+    "pg": "8.23.1" 
+  }
 }

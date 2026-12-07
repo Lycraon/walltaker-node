@@ -47,36 +47,108 @@ export function layout(view, content, pageTitle) {
   const controller = view.surrender && view.users.get(String(view.surrender.controller_user_id));
   const commitHash = String(view.env.COMMIT_HASH || '').trim();
   const commitLink = safeUrl(view.env.COMMIT_LINK,commitHash ? 'https://github.com/Lycraon/walltaker-node/commit/'+encodeURIComponent(commitHash) : 'https://github.com/Lycraon/walltaker-node/tree/main');
-  return html`<!doctype html><html lang="en" class="${user ? 'force-' + (['light','dark'].includes(user.colour_preference) ? user.colour_preference : ({0:'auto',1:'light',2:'dark'}[user.colour_preference] || 'auto')) : ''} current-mascot-${mascot} ${user?.pervert ? 'currently-perverted' : ''}">
-  <head><meta charset="utf-8"><title>${pageTitle}</title>
-    ${view.profileDocument?html`<base target="_top"><meta name="robots" content="noindex, nofollow">`:empty}<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1"><meta name="rating" content="adult">
-    <meta property="og:type" content="website"><meta property="og:title" content="(18+) ${pageTitle}"><meta property="og:description" content="Take control of your friends wallpapers">
-    <meta property="og:url" content="${view.originalUrl}"><meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}"><meta name="theme-color" content="#ffb300">
-    <meta name="walltaker-base-url" content="${view.baseUrl}"><meta name="csrf-param" content="authenticity_token"><meta name="csrf-token" content="${csrf}"><meta name="action-cable-url" content="/cable">
-    <link rel="icon" href="${asset(`images/mascot/${head}Head.png`)}"><link rel="stylesheet" href="${asset('application.css')}" data-turbo-track="reload">
-    ${view.headContent || empty}
-    ${(view.stylesheets || []).map(name=>html`<link rel="stylesheet" href="${asset(name)}" data-turbo-track="dynamic">`)}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
-    <script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
-  </head><body ${view.profileDocument?html`data-turbo="false"`:empty}><div data-controller="age"><dialog class="modal" data-age-target="modal"><h4>This is an adult website</h4><p>Minors cannot use this website. Are you over the age of 18?</p>
-    <div class="modal__buttons"><button class="no-underline primary" data-age-target="cancel" data-action="click->age#cancel">No</button><button class="no-underline secondary" data-action="click->age#dismiss">I am over the age of 18.</button></div></dialog></div>
-    <header><div class="header__age-warning"><span id="age-warning__icon">🔞</span> This is an app for adults over the age of 18 only.</div>
-      ${surrenderBanner(view)}<div class="header__inner"><h1><a href="/">${title(view)}</a></h1><div class="user-tools">
-      ${user ? html`<a class="username" href="${userPath(user)}">${user.username}</a>` : empty}
-      <span class="user-tools__browse"><a href="/browse">${icon('sparkles')} Browse</a>${controller ? button('Return to '+controller.username,'/surrenders/return_to_controller',csrf,{className:'return-from-surrender',turbo:false}) : empty}</span>
-      ${user ? html`<a href="/links">Links</a><a href="/friendships" class="${view.friendRequests ? 'pinged' : ''}">Friends</a><a href="/logout" data-turbo="false" data-turbo-prefetch="false">Logout</a>
-        <div class="user-tools__nested"><a href="/messages">${icon('chatbubbles','dont-hide chat')}</a>${stream('header_notifications_'+user.id)}${headerNotifications(view)}</div>` : html`<a href="/signup">Sign Up</a><a href="/login">Login</a>`}
-      </div></div></header>
-    ${stream('chyron')}<turbo-frame id="chyron"></turbo-frame>
-    ${stream((user?.username || 'anon')+'-flashes')}<turbo-frame id="flashes" class="flashes">${Object.entries(view.flash).map(([type,message]) => html`<turbo-frame id="flash-${type}"><div class="flash flash--${type === 'notice' ? 'success' : 'danger'}">${message}</div></turbo-frame>`)}</turbo-frame>
-    ${user ? html`<div class="hang"><div data-controller="discord-invite"><dialog class="modal" data-discord-invite-target="modal"><h4>Just a note!</h4>
-      <p>To keep things organized and peaceful, we ask that you verify your walltaker account in the discord when you join. It's really quick, doesn't require anything other than your username and a link ID from your account! <strong>We also kick discord accounts newer than a week old or those without profile pictures!</strong> Try again after that period if you can't join.</p>
-      <div class="modal__buttons"><a href="https://discord.gg/s4z9GfwuKw" class="no-underline secondary" target="_blank" rel="noopener">Let me join!</a></div></dialog>${icon('logo-discord','big')} Join our Discord</div>${mascotPicker(view)}</div>` : empty}
-    <main ${view.mainClass?html`class="${view.mainClass}"`:empty}>${content}</main><footer><p>Want more horny debauchery? Try <a href="https://joi.how">joi.how</a>.<br>Horny lizards Warren, Taylor, and Ki conceived of and drawn by
-      <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br><a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
-      <small>© joi.how 2024 / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0,9)} ${view.env.RELEASE_CREATED_AT ? timeAgo(view.env.RELEASE_CREATED_AT)+' ago' : ''}</a>` : 'unavailable'}
-      ${user?.admin ? html`<a href="/blazer">${icon('stats-chart')} Stats</a> <a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
-      ${user && (user.admin || ['PornLizardWarren','PornLizardKi','PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}</small></footer>
-    <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script><script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
-  </body></html>`;
+  
+  const referenceYear = 2026;
+  const lastReleaseYear = new Date(view.env.RELEASE_CREATED_AT ).getFullYear();
+  const copyrightYear = Math.max(referenceYear, lastReleaseYear);
+  
+  return html`<!doctype html>
+    <html lang="en" class="${user ? 'force-' + (['light','dark'].includes(user.colour_preference) ? user.colour_preference : ({0:'auto',1:'light',2:'dark'}[user.colour_preference] || 'auto')) : ''} current-mascot-${mascot} ${user?.pervert ? 'currently-perverted' : ''}">
+      <head>
+        <meta charset="utf-8">
+        <title>${pageTitle}</title>
+        ${view.profileDocument?html`<base target="_top"><meta name="robots" content="noindex, nofollow">`:empty}
+        <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1">
+        <meta name="rating" content="adult">
+        <meta property="og:type" content="website"><meta property="og:title" content="(18+) ${pageTitle}">
+        <meta property="og:description" content="Take control of your friends wallpapers">
+        <meta property="og:url" content="${view.originalUrl}">
+        <meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}">
+        <meta name="theme-color" content="#ffb300">
+        <meta name="walltaker-base-url" content="${view.baseUrl}">
+        <meta name="csrf-param" content="authenticity_token">
+        <meta name="csrf-token" content="${csrf}">
+        <meta name="action-cable-url" content="/cable">
+        <link rel="icon" href="${asset(`images/mascot/${head}Head.png`)}">
+        <link rel="stylesheet" href="${asset('application.css')}" data-turbo-track="reload">
+        ${view.headContent || empty}
+        ${(view.stylesheets || []).map(name=>html`<link rel="stylesheet" href="${asset(name)}" data-turbo-track="dynamic">`)}
+        <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
+        <script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
+      </head>
+      <body ${view.profileDocument?html`data-turbo="false"`:empty}>
+        <div data-controller="age">
+          <dialog class="modal" data-age-target="modal"><h4>This is an adult website</h4><p>Minors cannot use this website. Are you over the age of 18?</p>
+            <div class="modal__buttons">
+              <button class="no-underline primary" data-age-target="cancel" data-action="click->age#cancel">No</button>
+              <button class="no-underline secondary" data-action="click->age#dismiss">I am over the age of 18.</button>
+            </div>
+          </dialog>
+        </div>
+        <header>
+          <div class="header__age-warning"><span id="age-warning__icon">🔞</span> This is an app for adults over the age of 18 only.</div>
+          ${surrenderBanner(view)}
+          <div class="header__inner">
+            <h1><a href="/">${title(view)}</a></h1>
+            <div class="user-tools">
+              ${user ? html`<a class="username" href="${userPath(user)}">${user.username}</a>` : empty}
+              <span class="user-tools__browse">
+                <a href="/browse">${icon('sparkles')} Browse</a>
+                ${controller ? button('Return to '+controller.username,'/surrenders/return_to_controller',csrf,{className:'return-from-surrender',turbo:false}) : empty}
+              </span>
+              ${
+                user ? html`
+                  <a href="/links">Links</a>
+                  <a href="/friendships" class="${view.friendRequests ? 'pinged' : ''}">Friends</a>
+                  <a href="/logout" data-turbo="false" data-turbo-prefetch="false">Logout</a>
+                  <div class="user-tools__nested">
+                    <a href="/messages">${icon('chatbubbles','dont-hide chat')}</a>
+                    ${stream('header_notifications_'+user.id)}
+                    ${headerNotifications(view)}
+                  </div>
+                ` : html`
+                  <a href="/signup">Sign Up</a>
+                  <a href="/login">Login</a>
+                `
+              }
+            </div>
+          </div>
+        </header>
+        ${stream('chyron')}
+        <turbo-frame id="chyron"></turbo-frame>
+        ${stream((user?.username || 'anon')+'-flashes')}
+        <turbo-frame id="flashes" class="flashes">${Object.entries(view.flash).map(([type,message]) => html`<turbo-frame id="flash-${type}"><div class="flash flash--${type === 'notice' ? 'success' : 'danger'}">${message}</div></turbo-frame>`)}</turbo-frame>
+        ${user ? html`
+          <div class="hang">
+            <div data-controller="discord-invite">
+              <dialog class="modal" data-discord-invite-target="modal">
+                <h4>Just a note!</h4>
+                <p>
+                  To keep things organized and peaceful, we ask that you verify your walltaker account in the discord when you join. 
+                  It's really quick, doesn't require anything other than your username and a link ID from your account! 
+                  <strong>We also kick discord accounts newer than a week old or those without profile pictures!</strong> 
+                  Try again after that period if you can't join.
+                </p>
+                <div class="modal__buttons">
+                  <a href="https://discord.gg/s4z9GfwuKw" class="no-underline secondary" target="_blank" rel="noopener">Let me join!</a>
+                </div>
+              </dialog>
+              ${icon('logo-discord','big')} Join our Discord</div>${mascotPicker(view)}
+            </div>
+        ` : empty}
+        <main ${view.mainClass?html`class="${view.mainClass}"`:empty}>${content}</main>
+        <footer>
+          Horny lizards Warren, Taylor, and Ki conceived of and drawn by <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br>
+          <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
+          <small>
+            © walltaker.com ${copyrightYear} / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0,9)} ${view.env.RELEASE_CREATED_AT ? timeAgo(view.env.RELEASE_CREATED_AT)+' ago' : ''}</a>` : 'unavailable'}
+            ${user?.admin ? html`<a href="/blazer">${icon('stats-chart')} Stats</a> <a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
+            ${user && (user.admin || ['PornLizardWarren','PornLizardKi','PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
+          </small>
+        </footer>
+        <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+        <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+      </body>
+    </html>`;
 }

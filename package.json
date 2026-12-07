@@ -1,0 +1,26 @@
+{
+  "name": "walltaker",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "test": "python test\\scripts\\devenv_watch_test.py & npm run test --workspaces --if-present",
+    "start:all": "npm run start:db & npm run dev:accounts & npm run dev:cable & npm run dev:e6media & npm run dev:web & npm run dev:wallpaper-api & npm run dev:router",
+    "start:db": "npm run start --workspace=@walltaker/database",
+    "start:accounts": "npm run start --workspace=@walltaker/accounts",
+    "start:cable": "npm run start --workspace=@walltaker/cable",
+    "start:e6media": "npm run start --workspace=@walltaker/e621-media",
+    "start:web": "npm run start --workspace=@walltaker/web",
+    "start:wallpaper-api": "npm run start --workspace=@walltaker/wallpaper-api",
+    "dev:web": "npm run dev --workspace=@walltaker/web"
+  },
+  "dependencies": {
+    "hotwire": "^0.0.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "es5-ext@0.10.64": true
+  }
+}

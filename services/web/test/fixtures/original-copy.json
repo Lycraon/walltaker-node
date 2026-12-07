@@ -133,7 +133,7 @@
     ],
     "app/views/errors/not_found.html.erb": [],
     "app/views/errors/server_error.html.erb": [
-      "\n  The site has shit the bed in a new and unique way! Gray will want to see the error shown below. Send it to him on\n  discord please!\n"
+      "\n  The site has fucked up in a new and unique way! An administrator will want to see the error shown below. Send it to us please!\n"
     ],
     "app/views/kink/_form.html.erb": [],
     "app/views/kink/users_kinks.html.erb": [],
@@ -175,7 +175,7 @@
     ],
     "app/views/help/faq.html.erb": [
       "\n        As always, if you think you're being harassed, contact an admin on the Discord (See link in the header) who can\n        look into it for you, and will IP ban an anon user if they're trying to be malicious.\n      ",
-      "\n        Yes! I have some API documentation on our\n        <a href=\"https://github.com/pupgray/walltaker\" target=\"_blank\">GitHub.</a> You can contact\n        an admin on discord to get it listed on the site.\n        <br>\n        Here are some tips for what makes a good client:\n      "
+      "\n        Yes! I have some API documentation on our\n        <a href=\"https://github.com/Lycraon/walltaker-node\" target=\"_blank\">GitHub.</a> You can contact\n        an admin on discord to get it listed on the site.\n        <br>\n        Here are some tips for what makes a good client:\n      "
     ],
     "app/views/help/client_guide.html.erb": [
       "\n  Older polling clients still work <strong>for now.</strong>\n",
@@ -268,7 +268,7 @@
       "\n  Ask something like the following: <strong>\"Can you give me all or part of the email you used to make the account? I only need it to confirm this is your account.\"</strong> A partial email is alright, as long as it contains something on the left side of the @ symbol. Make sure they at least give you most of it though, single words might be guessable. If they say \"it was a gmail.com address\", this does not count.\n",
       "If they refuse, or say they forgot entirely, you cannot reset their password. Simply refuse, explain that it's required, and end the DM. They may be manipulating you to get access to the account. <strong>This has happened before.</strong>",
       "If they used an email hiding service, that's not an excuse for not remembering it.",
-      "\n  Enter their response below. This does a check thru the user's table, looking for an email similar to the entered value. Capitalization is ignored, but it must be one whole chunk of the email address. (\"gray@gmail.com\" will match \"pup<u>gray@gmail.com</u>\", but NOT \"pupg@gmail.com\")\n",
+      "\n  Enter their response below. This does a check thru the user's table, looking for an email similar to the entered value. Capitalization is ignored, but it must be one whole chunk of the email address. (\"guy@gmail.com\" will match \"gay<u>guy@gmail.com</u>\", but NOT \"gu_y@gmail.com\")\n",
       "Be somewhat flexible if it's obvious they made a typo, but if there is no results, and they are sure that their email is that, end the DM. Give maybe 2 chances to try different ones.",
       "If they used an email hiding service, that's not an excuse for not remembering it.",
       "\n  Verify that you got a green checkbox in step 2, and that the user name that showed up matches what it should be for this user. If yes, <strong>you may give them the password reset link from step 2.</strong>\n",

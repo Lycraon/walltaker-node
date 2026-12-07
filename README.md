@@ -70,7 +70,7 @@ You can also pass a client identifier during subscription, however this will onl
 
 ---
 
-### POST `https://walltaker.joi.how/api/links/[id]/response.json`
+### POST `https://www.walltaker.com/api/links/[id]/response.json`
 
 🔑 Requires user's API Key
 
@@ -89,7 +89,7 @@ Set a response for a given link. There are 3 kinds of responses.
 The body must be a valid JSON string, like shown below
 
 ```http request
-POST https://walltaker.joi.how/api/links/[id]/response.json HTTP/1.1
+POST https://www.walltaker.com/api/links/[id]/response.json HTTP/1.1
 Content-Type: application/json;
 {
   "api_key": "23unFe3i",  // User's API key, always 8 characters long, REQUIRED

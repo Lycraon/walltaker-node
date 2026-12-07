@@ -461,18 +461,6 @@ export function faq(v){return html`<h2>
   </div>
 </section>
 
-<section id="accountmerge">
-  <h4 id="accountmerge">I would like to merge two accounts.</h4>
-  <div class="accordion" data-controller="accordion">
-    <section id="uifix">
-      <br>
-      Message Gray on our Discord and provide them with both email addresses and let them know which account you want to
-      keep using.
-    </section>
-    <br>
-  </div>
-</section>
-
 <section id="feedback">
   <h4 id="Bad Wallpaper">I have feedback/suggestion</h4>
   <div class="accordion" data-controller="accordion">
@@ -497,7 +485,6 @@ export function faq(v){return html`<h2>
 export function client_guide(v){const linkExample={success:true,id:1,expires:'2026-12-31T00:00:00.000Z',username:'gray',terms:"I'm trying out something new, break this please! :)",blacklist:'feet blood',post_url:'https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png',post_url_backup:v.baseUrl+'/e621-media?token=SIGNED_TOKEN',post_thumbnail_url:'https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg',post_description:'',created_at:'2022-03-08T01:01:50.142Z',updated_at:'2026-10-18T12:00:00.000Z',set_by:'apple',response_type:'horny',response_text:'mmph nice',online:true};
 const omit=(obj,keys)=>Object.fromEntries(Object.entries(obj).filter(([key])=>!keys.includes(key))),reactionExample=omit(linkExample,['success','post_description']),userExample={type:'user',success:true,watching:true,user:{username:'apple',id:24,set_count:540,is_reporter:false,is_cutie:false,is_supporter:false,online:true,authenticated:true,links:[{...omit(linkExample,['success','set_by','post_description']),username:'apple'}],flair:'',master:false,pets:[],friend:true,self:false}};
 return html`
-
 
 
 <h2>
@@ -800,7 +787,7 @@ export function deprecated_client_guide(v){return html`
   <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"expires"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2025-03-05T00:00:00.000Z"</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"gray"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"guy"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"terms"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"I'm trying out something new, break this please! :)"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"blacklist"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"feet blood"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"post_url"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png"</span><span class="hljs-punctuation">,</span>
@@ -880,7 +867,7 @@ export function deprecated_client_guide(v){return html`
   <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"expires"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2025-03-05T00:00:00.000Z"</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"gray"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"guy"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"terms"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"I'm trying out something new, break this please! :)"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"blacklist"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"feet blood"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"post_url"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png"</span><span class="hljs-punctuation">,</span>

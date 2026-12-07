@@ -109,6 +109,8 @@
   },
   {
     "name": "JOI.how",
+    "section": "companion_apps",
+    "url": "https://joi.clynamic.net/",
     "match_text": "joihow",
     "link_name": "JOI.how",
     "icon_name": "earth-outline",
