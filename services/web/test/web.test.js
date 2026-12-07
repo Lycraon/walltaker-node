@@ -58,7 +58,7 @@ test('footer links retain spacing and identify the exact configured commit',asyn
   const {get}=await web(t,{'browser/context':()=>({...auth(),user:{id:7,username:'Admin',admin:true}})},{publicEnv:{COMMIT_HASH:hash}});
   const response=await get('/');assert.equal(response.status,200);
   const footer=(await response.text()).match(/<footer>([\s\S]*?)<\/footer>/)[1];
-  assert.ok(footer.includes('href="https://github.com/GGtheKitty/walltaker/commit/'+hash+'">#abcdef012'));
+  assert.ok(footer.includes('href="https://github.com/Lycraon/walltaker-node/commit/'+hash+'">#abcdef012'));
   assert.match(footer,/Stats<\/a>\s+<a href="\/mod_tools">/);
   assert.match(footer,/Mod Tools<\/a>\s+<a href="\/lizard_tools">/);
 });

@@ -10,8 +10,7 @@ export function signup(v){const values=v.signup || {};return html`<h2>${icon('pe
 ${field('Email','user[email]',values.email)}${field('Username','user[username]',values.username)}${field('Password','user[password]','',{password:true})}${field('Password confirmation','user[password_confirmation]','',{password:true})}
 ${v.flags.invite_only?field('Invite code','invite_code',values.invite_code,{autocomplete:'one-time-code',required:true}):empty}<input type="submit" name="commit" value="Sign up"></form>`;}
 export function resetRequest(v){return html`<h2><ion-icon name="skull"></ion-icon> I Forgor</h2>
-<p>This is an automated password reset system. You'll receive an email with a link to reset your password. If it never arrives, contact
-<a href="${v.baseUrl}/users/gray">Gray</a>.</p>
+<p>This is an automated password reset system. You'll receive an email with a link to reset your password.</p>
 <form method="post" action="/i-forgor">${csrf(v)}${field('Email','email')}<input type="submit" name="commit" value="Reset Password"></form>`;}
 export function resetComplete(v){return html`<form method="post" action="${v.resetPath}" data-turbo="false">${csrf(v)}${field('Password','password','',{password:true})}${field('Password confirmation','password_confirmation','',{password:true})}<input type="submit" name="commit" value="Save new password"></form>`;}
 const settingsField=(label,name,autocomplete,password=false,required=false,value='')=>html`<div class="form__row"><label for="${name.replaceAll('[','_').replaceAll(']','')}">${label}</label><input type="${password?'password':'text'}" name="${name}" id="${name.replaceAll('[','_').replaceAll(']','')}" autocomplete="${autocomplete}" ${password?empty:html`value="${value}"`} ${required?html`required`:empty}></div>`;

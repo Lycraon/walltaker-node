@@ -46,7 +46,7 @@ export function layout(view, content, pageTitle) {
   const head = {ki:'Ki',warren:'Warren',taylor:'Taylor'}[mascot];
   const controller = view.surrender && view.users.get(String(view.surrender.controller_user_id));
   const commitHash = String(view.env.COMMIT_HASH || '').trim();
-  const commitLink = safeUrl(view.env.COMMIT_LINK,commitHash ? 'https://github.com/GGtheKitty/walltaker/commit/'+encodeURIComponent(commitHash) : 'https://github.com/GGtheKitty/walltaker/tree/node');
+  const commitLink = safeUrl(view.env.COMMIT_LINK,commitHash ? 'https://github.com/Lycraon/walltaker-node/commit/'+encodeURIComponent(commitHash) : 'https://github.com/Lycraon/walltaker-node/tree/main');
   return html`<!doctype html><html lang="en" class="${user ? 'force-' + (['light','dark'].includes(user.colour_preference) ? user.colour_preference : ({0:'auto',1:'light',2:'dark'}[user.colour_preference] || 'auto')) : ''} current-mascot-${mascot} ${user?.pervert ? 'currently-perverted' : ''}">
   <head><meta charset="utf-8"><title>${pageTitle}</title>
     ${view.profileDocument?html`<base target="_top"><meta name="robots" content="noindex, nofollow">`:empty}<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1"><meta name="rating" content="adult">

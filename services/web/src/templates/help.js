@@ -377,7 +377,7 @@ export function faq(v){return html`<h2>
     <section id="uifix">
       <p>
         Yes! I have some API documentation on our
-        <a href="https://github.com/pupgray/walltaker" target="_blank">GitHub.</a> You can contact
+        <a href="https://github.com/Lycraon/walltaker-node" target="_blank">GitHub.</a> You can contact
         an admin on discord to get it listed on the site.
         <br>
         Here are some tips for what makes a good client:
@@ -489,7 +489,7 @@ export function faq(v){return html`<h2>
   <div class="accordion" data-controller="accordion">
     <section id="uifix">
       <br>
-      You can either join our Discord, or post your issue to our <a href="https://github.com/pupgray/walltaker/issues" target="_blank">GitHub.</a> 
+      You can either join our Discord, or post your issue to our <a href="https://github.com/Lycraon/walltaker-node/issues" target="_blank">GitHub.</a>
     </section>
     <br>
   </div>

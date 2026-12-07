@@ -5,6 +5,7 @@ import http from 'node:http';
 import {createApp} from '../src/app.js';
 import {Router} from '../src/router.js';
 import {addProfileRoutes} from '../src/profile-routes.js';
+import {addModerationRoutes} from '../src/moderation-routes.js';
 import {HttpError} from '../src/errors.js';
 import {MARKDOWN_MARKER,filterProfileDomains,renderedProfile,sanitizeProfileHTML,dumpMarkdown,normalizeHostname} from '../src/profile-content.js';
 
@@ -12,12 +13,15 @@ const now=new Date().toISOString();
 const post=fields=>({method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',accept:'text/vnd.turbo-stream.html, text/html'},body:new URLSearchParams({authenticity_token:'valid',...fields})});
 async function fixture(t,{anonymous=false}={}){
   const state={calls:[],anonymous,users:[{id:7,username:'Alice',mascot:'ki',advanced:false,profile_id:41,set_count:30},{id:8,username:'Bob',mascot:'warren',advanced:true,profile_id:42,set_count:40}],profiles:[{id:41,user_id:7,name:'First style',content:MARKDOWN_MARKER+'# Original\n\n**Biography**',public:true,updated_at:now},{id:42,user_id:8,name:'Private style',content:'<p>Other profile</p>',public:false,updated_at:now},{id:43,user_id:8,name:'Shared style',content:'<div>Shared</div><style>body {--accent:green}</style>',public:true,updated_at:now}],memberships:[{id:1,user_id:7,kink_id:21,is_starred:true}],kinks:[{id:21,name:'test_kink',works_on_e621:false}],links:[{id:12,user_id:7,never_expires:true,friends_only:false,terms:'Link terms',blacklist:'',min_score:0}]};
-  const graph=()=>structuredClone({users:state.users,profiles:state.profiles,links:state.links,memberships:state.memberships,kinks:state.kinks,past_links:[],abilities:[],leashes:[],icons:[]});
+  state.leashes=[];state.icons=[];
+  const graph=()=>structuredClone({users:state.users,profiles:state.profiles,links:state.links,memberships:state.memberships,kinks:state.kinks,past_links:[],abilities:[],leashes:state.leashes,icons:state.icons});
   const backend=async(group,op,input)=>{
     state.calls.push({group,op,input});
     if(group==='browser'){
       if(op==='context')return {user:state.anonymous?null:structuredClone(state.users[0]),graph:graph(),csrf_token:'valid',flags:{}};
-      if(op==='csrf')return {verified:input.tokens.includes('valid')};if(op==='authorize')return {allowed:true};
+      if(op==='csrf')return {verified:input.tokens.includes('valid')};
+      if(op==='authorize'){if(input.mode==='admin'&&!state.users[0].admin)throw new HttpError(403,'Administrator access required.');return {allowed:true};}
+      if(op==='assume')return {user:state.users.find(u=>String(u.id)===String(input.user_id)),graph:graph(),csrf_token:'rotated',clear_legacy:true,cookies:[{name:'walltaker_session',value:'assumed-session'}]};
       if(op==='hydrate')return {graph:graph()};
       if(op==='profile-page'){
         const user=state.users.find(u=>String(u.id)===String(input.username)||u.username===input.username);if(!user)throw new HttpError(404,'User not found.');
@@ -26,7 +30,7 @@ async function fixture(t,{anonymous=false}={}){
       }
       if(['profile-style','profile-preview'].includes(op)){
         const profile=state.profiles.find(p=>String(p.id)===String(input.profile_id)&&p.public);if(!profile)throw new HttpError(404,'Profile not found.');
-        return {profile_id:profile.id,preview_user_id:8,link_ids:[],past_link_ids:[],graph:graph()};
+        return {profile_id:profile.id,preview_user_id:state.users.find(u=>u.id===8)?.id || state.users[0].id,link_ids:[],past_link_ids:[],graph:graph()};
       }
       if(op==='profiles'){const profiles=state.profiles.filter(p=>p.public&&(input.user_id==null||String(p.user_id)===String(input.user_id)));return {graph:graph(),profile_ids:profiles.map(p=>p.id),count:profiles.length,page:1,user_id:input.user_id || null};}
     }
@@ -59,7 +63,7 @@ async function fixture(t,{anonymous=false}={}){
     if(group==='e621')return [{id:1}];
     throw new Error('Unexpected '+group+'/'+op);
   };
-  const router=new Router();addProfileRoutes(router);const server=http.createServer(createApp({baseUrl:'http://localhost',secretKeyBase:'profile-tests',backendUrl:'http://localhost'}, {router,backend,proxy:()=>{throw Error('Rails unavailable');},logger:{error(){}}}));
+  const router=new Router();addProfileRoutes(router);addModerationRoutes(router);const server=http.createServer(createApp({baseUrl:'http://localhost',secretKeyBase:'profile-tests',backendUrl:'http://localhost'}, {router,backend,proxy:()=>{throw Error('Rails unavailable');},logger:{error(){}}}));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
   return {state,get:(path,options={})=>fetch('http://localhost:'+server.address().port+path,{redirect:'manual',...options})};
 }
@@ -119,6 +123,49 @@ test('shared style previews use the signed-in viewer chart instead of mock-user 
   state.anonymous=true;state.calls=[];
   assert.equal((await get('/profiles/43/preview')).headers.get('location'),'/login');
   assert.ok(!state.calls.some(c=>c.group==='tracker'));
+});
+
+test('style previews have an independent identity without Evil’s real relationships or account actions',async t=>{
+  const {state,get}=await fixture(t);
+  state.users[0].admin=true;
+  Object.assign(state.users[1],{username:'evil',viewing_link_id:12});
+  state.leashes=[{id:91,master_id:7,pet_id:8,flair:'REAL-LEASH-FLAIR',created_at:now},{id:92,master_id:8,pet_id:7,created_at:now}];
+  state.icons=[{id:1,user_id:8,icon_name:'REAL-USER-ICON'}];
+  const before=structuredClone({users:state.users,leashes:state.leashes});
+  const response=await get('/profiles/43/preview');assert.equal(response.status,200);
+  const body=await response.text();assert.match(body,/BrightFeather/);assert.match(body,/>Shared<\/div>/);
+  assert.doesNotMatch(body,/user-leash|user-kennel|REAL-LEASH-FLAIR|REAL-USER-ICON|Currently viewing|\/mod_tools\/users\/assume\/|Edit my details|OWNER-KEY/);
+  assert.deepEqual({users:state.users,leashes:state.leashes},before);
+  const original=await get('/users/evil/profile-document',{headers:{'sec-fetch-dest':'iframe'}});assert.equal(original.status,200);
+  const realBody=await original.text();assert.match(realBody,/user-leash/);assert.match(realBody,/user-kennel/);assert.match(realBody,/REAL-LEASH-FLAIR/);assert.match(realBody,/Currently viewing/);
+  // With no Evil account, the API uses the viewer as its base. That identity
+  // must be isolated in exactly the same way.
+  state.users.splice(1,1);state.users[0].api_key='OWNER-KEY';state.profiles.find(p=>p.id===43).user_id=7;
+  const fallback=await get('/profiles/43/preview');assert.equal(fallback.status,200);
+  assert.doesNotMatch(await fallback.text(),/user-leash|user-kennel|REAL-LEASH-FLAIR|\/mod_tools\/users\/assume\/|OWNER-KEY/);
+});
+
+test('admin login from a user profile submits a protected POST and rotates the session at the top level',async t=>{
+  const {state,get}=await fixture(t);state.users[0].admin=true;
+  const response=await get('/users/Bob/profile-document',{headers:{'sec-fetch-dest':'iframe'}});assert.equal(response.status,200);
+  const body=await response.text(),form=/<form\b[^>]*method="post"[^>]*action="(\/mod_tools\/users\/assume\/8)"([^>]*)>([\s\S]*?)<\/form>/.exec(body);assert.ok(form);
+  assert.match(body,/<base target="_top">/);assert.match(form[2],/data-turbo-frame="_top"/);assert.match(form[2],/data-turbo="false"/);
+  assert.match(form[3],/Log in as Bob/);assert.doesNotMatch(body,/<a[^>]*href="\/mod_tools\/users\/assume\//);
+  const csrf=/name="authenticity_token" value="([^"]+)"/.exec(form[3])?.[1];assert.equal(csrf,'valid');
+  state.calls=[];
+  assert.equal((await get(form[1])).status,405);assert.equal(state.calls.length,0);
+  assert.equal((await get(form[1],post({authenticity_token:'invalid'}))).status,422);
+  assert.ok(!state.calls.some(c=>c.op==='assume'||c.op==='user-assume'));
+  state.users[0].admin=false;
+  assert.equal((await get(form[1],post({}))).status,403);
+  assert.ok(!state.calls.some(c=>c.op==='assume'||c.op==='user-assume'));
+  const ordinary=await get('/users/Bob/profile-document',{headers:{'sec-fetch-dest':'iframe'}});
+  assert.doesNotMatch(await ordinary.text(),/\/mod_tools\/users\/assume\//);
+  state.users[0].admin=true;state.calls=[];
+  const assumed=await get(form[1],post({authenticity_token:csrf}));assert.equal(assumed.status,303);assert.equal(assumed.headers.get('location'),'/');
+  assert.ok(assumed.headers.getSetCookie().some(c=>c.startsWith('walltaker_session=assumed-session')));
+  assert.equal(state.calls.find(c=>c.group==='moderation'&&c.op==='user-assume').input.user_id,'8');
+  assert.equal(state.calls.find(c=>c.group==='browser'&&c.op==='assume').input.user_id,'8');
 });
 test('kink CRUD and stars update frames without stale context; e621 test updates its status',async t=>{
   const {state,get}=await fixture(t);

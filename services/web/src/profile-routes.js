@@ -90,7 +90,10 @@ export function addProfileRoutes(router){
   });
   router.add('GET','/profiles/:id/preview',async ctx=>{
     if(!await signed(ctx))return;const data=await ctx.call('browser','profile-preview',{profile_id:ctx.params.id});
-    const profile=data.graph.profiles.find(p=>same(p.id,data.profile_id)),targetUser={...data.graph.users.find(u=>same(u.id,data.preview_user_id)),username:'BrightFeather',advanced:true,profile_id:profile.id};
+    const profile=data.graph.profiles.find(p=>same(p.id,data.profile_id));
+    // Keep the sample distinct from Evil (or the fallback viewer), so graph
+    // associations cannot attach a real user's leash, kennel or viewing state.
+    const targetUser={...data.graph.users.find(u=>same(u.id,data.preview_user_id)),id:'profile-preview-'+profile.id,username:'BrightFeather',viewing_link_id:null,advanced:true,profile_id:profile.id};
     const filtered=await domains(ctx,profile.content);
     const statistics=await ctx.call('tracker','statistics',{...actor(ctx),username:ctx.auth.user.username});
     return page(ctx,'profile-user',{...data,profile,targetUser,details:filtered.content,renderedDetails:renderedProfile(filtered.content,true),preview:true,isCurrent:true,interestUsername:data.graph.users.find(u=>same(u.id,data.preview_user_id))?.username,statistics:{days:statistics.days,total:statistics.total,caused:statistics.caused,current:null,nnn_enabled:false},graph:mergeGraphs(data.graph,{users:[targetUser]})});

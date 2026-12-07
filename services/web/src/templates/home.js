@@ -65,5 +65,5 @@ export function home(view) {
     ${clientsTable((view.dashboard.clients || []).filter(client => client.section === 'companion_apps'))}
     <h2>Help us out!</h2><p><img src="${view.asset('images/mascot/TaylorNSFW.png')}" alt="Taylor, a gray and yellow lizard with tits, shaking them at you" class="mascot float-right" width="195">
       We'll be upfront! The site pretty cheap to operate. We have very little in running costs, and I am somewhat OK with paying the ~$40 a month it costs in bandwidth and compute that it takes to keep this service online; however, a few folks have asked if they can help out or compensate our time as a tip, so we set up a Ko-Fi!</p>
-    <a href="https://ko-fi.com/pawcorp" target="_blank" rel="noopener" class="kofi-button"><button>${icon('cafe')} Just the tip!</button></a>`;
+    <a href="https://ko-fi.com/lyrcaon" target="_blank" rel="noopener" class="kofi-button"><button>${icon('cafe')} Just the tip!</button></a>`;
 }

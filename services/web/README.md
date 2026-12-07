@@ -55,7 +55,7 @@ proxy plus Nginx. Change it when deployment proxy topology changes.
 The footer reads `COMMIT_HASH`, `COMMIT_LINK`, and `RELEASE_CREATED_AT` from the
 web service environment. `scripts/compose` (also used by `scripts/devenv`)
 defaults the hash and date to Git HEAD. The link defaults to that exact commit
-in GGtheKitty/walltaker. Explicit deployment variables override these defaults.
+in Lycraon/walltaker-node. Explicit deployment variables override these defaults.
 The preview watcher refreshes the web container when HEAD changes; uncommitted
 edits still reload normally and keep the last committed hash. Deployments
 started without the wrapper must provide their own metadata; an absent hash
