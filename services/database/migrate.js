@@ -5,6 +5,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {upgradeLegacy} from './legacy.js';
 const defaultDirectory=process.env.NODE_SCHEMA_DIR || fileURLToPath(new URL('../../db/',import.meta.url));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 export async function validateBaseline(client,directory=defaultDirectory){
@@ -37,26 +38,41 @@ export async function migrate(pool,{check=false,logger=console,directory=default
     if(check&&!exists)throw Error('Node database baseline has not been installed');
     if(!exists)await client.query('CREATE TABLE public.node_schema_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
     const applied=new Map((await client.query('SELECT version,checksum FROM public.node_schema_migrations')).rows.map(r=>[r.version,r.checksum]));
-    if(applied.has('00000000000000')){if(applied.get('00000000000000')!==hash)throw Error('Applied baseline checksum changed');}
-    else{
+    if(applied.has('00000000000000')&&applied.get('00000000000000')!==hash)throw Error('Applied baseline checksum changed');
+    const files=(await readdir(join(directory,'migrations'))).filter(f=>/^\d{14}_[a-z0-9_]+\.sql$/.test(f)).sort();
+    const versions=new Set(['00000000000000']),migrations=[];
+    for(const file of files){
+      const version=file.slice(0,14);if(versions.has(version))throw Error('Duplicate migration version');versions.add(version);
+      const sql=await readFile(join(directory,'migrations',file),'utf8'),checksum=digest(sql);
+      if(applied.has(version)&&applied.get(version)!==checksum)throw Error('Applied migration checksum changed: '+file);
+      migrations.push({file,version,sql,checksum});
+    }
+    for(const version of applied.keys())if(!versions.has(version))throw Error('An applied migration is missing from this checkout: '+version);
+    if(!applied.has('00000000000000')){
       if(check)throw Error('Node database baseline is pending');
       await client.query('BEGIN');
       try{
         const existing=(await client.query("SELECT to_regclass('public.users') AS name")).rows[0].name;
-        if(existing)await validateBaseline(client,directory);
+        if(existing){
+          let upgraded;
+          try{upgraded=await upgradeLegacy(client,baseline);}
+          catch(error){throw new Error('Legacy database upgrade failed: '+error.message+' Review the named object and conflicting data, then rerun the migrate service. The upgrade transaction will be rolled back.',{cause:error});}
+          try{await validateBaseline(client,directory);}
+          catch(error){
+            if(!upgraded)throw new Error(error.message+'. Automatic legacy upgrade requires Rails schema_migrations history at a supported version; this database has no Rails migration history. Review its schema before rerunning the migrate service.',{cause:error});
+            throw error;
+          }
+        }
         else{await client.query(baseline);await client.query('SET search_path=public');await validateBaseline(client,directory);await seed(client);}
         await client.query('INSERT INTO public.node_schema_migrations(version,checksum) VALUES($1,$2)',['00000000000000',hash]);await client.query('COMMIT');
         logger.log(existing?'Validated and baselined the existing database; application records preserved.':'Created and seeded the Node database.');
       }catch(error){await client.query('ROLLBACK');throw error;}
     }
-    const files=(await readdir(join(directory,'migrations'))).filter(f=>/^\d{14}_[a-z0-9_]+\.sql$/.test(f)).sort();
-    const versions=new Set(['00000000000000']);
-    for(const file of files){const version=file.slice(0,14);if(versions.has(version))throw Error('Duplicate migration version');versions.add(version);const sql=await readFile(join(directory,'migrations',file),'utf8'),checksum=digest(sql);
-      if(applied.has(version)){if(applied.get(version)!==checksum)throw Error('Applied migration checksum changed: '+file);continue;}
+    for(const {file,version,sql,checksum} of migrations){
+      if(applied.has(version))continue;
       if(check)throw Error('Pending migration: '+file);
       await client.query('BEGIN');try{await client.query(sql);await client.query('INSERT INTO public.node_schema_migrations(version,checksum) VALUES($1,$2)',[version,checksum]);await client.query('COMMIT');logger.log('Applied '+file);}catch(error){await client.query('ROLLBACK');throw error;}
     }
-    for(const version of applied.keys())if(!versions.has(version))throw Error('An applied migration is missing from this checkout: '+version);
   }finally{if(locked)await client.query("SELECT pg_advisory_unlock(hashtextextended('walltaker:node-schema:v1',0))");client.release();}
 }
 export function provision(env=process.env){
@@ -68,6 +84,6 @@ export function provision(env=process.env){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:5000});
   try{await migrate(pool,{check:process.argv.includes('--check')});if(!process.argv.includes('--check'))provision();}
-  catch(error){console.error('Database setup failed: '+(error.code || error.message));process.exitCode=1;}
+  catch(error){console.error('Database setup failed: '+error.message+(error.code?' (PostgreSQL '+error.code+')':''));process.exitCode=1;}
   finally{await pool.end();}
 }

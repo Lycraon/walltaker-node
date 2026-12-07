@@ -9,6 +9,9 @@ you in control, but not _too much_ control.
 
 Walltaker Node is a javascript port and continuation of the original Walltaker project by pupgray (https://github.com/pupgray/walltaker)
 
+Existing Rails databases are upgraded automatically by the Compose `migrate`
+service. See [supported legacy versions and the upgrade process](docs/legacy-database-upgrade.md).
+
 ## Clients
 A client is required to set the wallpaper of a device. Here are some made by the awesome community!
 
