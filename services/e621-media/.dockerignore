@@ -1,4 +1,10 @@
 *
 !package.json
+!package-lock.json
+
+!services/e621-media/package.json
+!services/e621-media/package-lock.json
+!services/e621-media/src/
+
 !src/
 !src/**

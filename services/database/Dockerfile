@@ -1,7 +1,10 @@
 FROM node:24-alpine
 RUN apk add --no-cache postgresql-client
 WORKDIR /source/services/database
+
+COPY package-lock.json ./
 COPY services/database/package*.json ./
+
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY services/database/ ./
 COPY db/ /source/db/

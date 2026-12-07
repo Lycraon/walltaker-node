@@ -1,4 +1,7 @@
 **
+!package-lock.json
+!package.json
+
 !services/
 !services/web/
 !services/web/src/
@@ -14,6 +17,7 @@
 !services/e621-media/
 !services/e621-media/src/
 !services/e621-media/src/token.js
+
 !app/
 !app/javascript/
 !app/javascript/**
@@ -22,14 +26,16 @@
 !app/assets/images/**
 !app/assets/stylesheets/
 !app/assets/stylesheets/**
-!public/
-!public/*.css
-!public/e621postid.gif
 
 !app/assets/audio/
 !app/assets/audio/**
 !app/assets/video/
 !app/assets/video/**
+
+!public/
+!public/*.css
+!public/e621postid.gif
+
 !public/help/
 !public/help/**
 !public/*.png

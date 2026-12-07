@@ -70,7 +70,9 @@ services:
       - backend
 
   accounts:
-    build: ./services/accounts
+    build: 
+      context: .
+      dockerfile: services/accounts/Dockerfile
     restart: unless-stopped
     mem_limit: 160m
     memswap_limit: 192m
@@ -100,7 +102,9 @@ services:
       - frontend
 
   e621_media:
-    build: ./services/e621-media
+    build: 
+      context: .
+      dockerfile: services/e621-media/Dockerfile
     restart: unless-stopped
     environment:
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
@@ -110,8 +114,8 @@ services:
 
   wallpaper_api:
     build:
-      context: ./services
-      dockerfile: wallpaper-api/Dockerfile
+      context: .
+      dockerfile: services/wallpaper-api/Dockerfile
     restart: unless-stopped
     mem_limit: 256m
     memswap_limit: 320m
@@ -190,7 +194,9 @@ services:
 
   cable:
     image: walltaker-cable
-    build: ./services/cable
+    build: 
+      context: .
+      dockerfile: services/cable/Dockerfile
     restart: unless-stopped
     stop_grace_period: 15s
     mem_limit: 128m

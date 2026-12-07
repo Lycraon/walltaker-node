@@ -1,7 +1,10 @@
 FROM node:24-alpine AS frontend
 ENV NODE_OPTIONS=--max-old-space-size=64
 WORKDIR /source/services/web
+
+COPY package-lock.json ./
 COPY services/web/package*.json ./
+
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY services/web/scripts ./scripts
 COPY services/web/frontend ./frontend
