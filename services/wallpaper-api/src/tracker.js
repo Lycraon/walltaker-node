@@ -96,7 +96,7 @@ export function createTracker(pool) {
         LEFT JOIN nuttracker_orgasms o ON o.user_id=$1 AND o.created_at>=d.day AND o.created_at>date_trunc('day',CURRENT_TIMESTAMP)-INTERVAL '7 days' AND o.created_at<d.day+INTERVAL '1 day'
           AND o.created_at<=CURRENT_TIMESTAMP GROUP BY d.day ORDER BY d.day`,[u.id]);
       const caused=await one(c,`SELECT count(*)::integer AS count FROM nuttracker_orgasms WHERE
-        (caused_by_user_id=$1 AND caused_by_user_id<>user_id)`,[u.id,u.username]);
+        (caused_by_user_id=$1 AND caused_by_user_id<>user_id)`,[u.id]);
       return {nnn_enabled,current,days,total:days.reduce((sum,d)=>sum+d.count,0),caused:caused.count};
     }
     fail(404,'Unknown operation.');
