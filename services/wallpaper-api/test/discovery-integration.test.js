@@ -106,6 +106,8 @@ test('homepage, Browse, search and recommendations with production read-only gra
    for(const hidden of [5,6,7,8,10,11,12])assert.ok(!found.includes(hidden));
    assert.deepEqual(ids(data.new_user_links).sort((a,b)=>a-b),[3,4]);assert.ok(data.graph.abilities.length);assert.equal(data.graph.decorations[0].emoji,'🐱');
    assert.equal(data.graph.leashes[0].flair,'flair');assert.equal(data.graph.memberships[0].is_starred,true);
+   assert.equal(data.links.find(l=>String(l.id)==='4').last_ping,null);
+   assert.deepEqual(data.graph.connected,['4']); // WebSocket-only clients still render online.
   });
   await t.test('search matches words, stems, prefixes, user bios and all supported link fields',async()=>{
    for(const query of ['runs','astronom','PrefixOwn','violet','opal','turquoise','日本語','selectedbiomarker','fallbackbiomarker'])assert.ok((await read('search',{query})).total>0,query);
@@ -120,10 +122,14 @@ test('homepage, Browse, search and recommendations with production read-only gra
    const empty=await read('search',{query:'paginationmarker',page:4});assert.deepEqual(empty.links,[]);assert.equal(empty.total,12);
    const selected=await read('search',{query:'!candidate',page:2});assert.equal(selected.query,'!candidate');assert.ok(selected.total>5);assert.equal(selected.page,2);
    assert.equal((await read('search',{query:'paginationmarker',only_online:true})).total,0);
-   await redis.zAdd('link:20:ws_client_leases', {score:Date.now()/1000,value:'discovery-test'});assert.equal((await read('search',{query:'paginationmarker',only_online:true})).total,1);await redis.del('link:20:ws_client_leases');
+   await redis.zAdd('link:20:ws_client_leases', {score:Date.now()/1000,value:'discovery-test'});
+   const live=await read('search',{query:'paginationmarker',only_online:true});assert.equal(live.total,1);assert.deepEqual(live.graph.connected,['20']);
+   assert.deepEqual((await read('search',{query:'paginationmarker'})).graph.connected,['20']);
+   await redis.del('link:20:ws_client_leases');assert.deepEqual((await read('search',{query:'paginationmarker'})).graph.connected,[]);
   });
   await t.test('subsequent reads immediately remove newly hidden, expired, deleted and disconnected links',async()=>{
-   assert.ok(ids((await read('browse')).links).includes(4));await redis.del('link:4:ws_client_leases');assert.ok(!ids((await read('browse')).links).includes(4));
+   const live=await read('browse');assert.ok(ids(live.links).includes(4));assert.deepEqual(live.graph.connected,['4']);
+   await redis.del('link:4:ws_client_leases');const disconnected=await read('browse');assert.ok(!ids(disconnected.links).includes(4));assert.deepEqual(disconnected.graph.connected,[]);
    await admin.query('UPDATE links SET friends_only=true WHERE id=1');assert.ok(!ids((await read('browse')).links).includes(1));
    assert.ok(!(await read('recent')).recent_posts.some(p=>Number(p.link_id)===1));assert.deepEqual((await read('viewers')).viewers,[]);
    await admin.query('UPDATE links SET friends_only=false WHERE id=1');

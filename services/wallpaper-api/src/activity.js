@@ -42,7 +42,7 @@ export function createActivity({pool,store,redis}) {
   const linkIds=[...new Set(events.map(e=>e.link_id))];
   const links=linkIds.length?await rows(c,`SELECT l.* FROM links l JOIN users owner ON owner.id=l.user_id
    WHERE l.id=ANY($1::bigint[]) AND owner.deleted_at IS NULL AND ${visibleHistoryLink('l','$2')}`,[linkIds,user.id]):[];
-  const result=await discoveryGraph(c,{links});
+  const result=await discoveryGraph(c,{links},{store});
   // The history adapter reuses the card graph. Only currently visible parent
   // links are retained, so changing a fork's privacy cannot expose its card.
   const parentIds=result.graph.parents.map(l=>l.id);

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import copy from './fixtures/original-copy.json' with {type:'json'};
 import {parseDocument} from 'htmlparser2';
-import {form,setup,show,list,selector,e621,e621Results,kinkTools,card,details} from '../src/templates/wallpaper.js';
+import {form,setup,show,list,browse,searchResults,selector,e621,e621Results,kinkTools,card,details} from '../src/templates/wallpaper.js';
 import {html} from '../src/templates/html.js';
 
 const user={id:7,username:'CopyReview',set_count:400,mascot:'ki',pervert:false};
@@ -11,6 +11,28 @@ const view=(changes={})=>({user,users:new Map([['7',user]]),link,links:[link],gr
 const text=value=>String(value).replace(/<[^>]*>/g,' ').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
 function elements(root,predicate){const found=[];function walk(node){if(node.type==='tag'&&predicate(node))found.push(node);for(const child of node.children || [])walk(child);}walk(root);return found;}
 const byId=(root,id)=>elements(root,node=>node.attribs.id===id)[0];
+
+test('browse, search and detail cards agree on WebSocket presence and the configured client label',()=>{
+  const live={...link,last_ping:null,last_ping_user_agent:'WalltakerDesktop/1.0',live_client_started_at:new Date().toISOString()};
+  const v=view({link:live,links:[live],new_user_links:[live],total:1,page:1,has_next:false});
+  v.graph.connected=['12'];v.graph.clients=[{id:1,match_text:'WalltakerDesktop',link_name:'Desktop client',icon_name:'desktop-outline',device_type:'desktop'}];
+  for(const render of [browse,searchResults,show]){
+    const dom=parseDocument(String(render(v))),cards=elements(dom,node=>node.attribs.class==='link');assert.ok(cards.length);
+    for(const item of cards){
+      const presence=elements(item,node=>node.attribs.class==='link--presence')[0];
+      assert.equal(elements(presence,node=>node.name==='strong')[0].attribs.class,'online');
+      assert.ok(elements(presence,node=>node.name==='ion-icon'&&node.attribs.name==='pulse-sharp').length);
+      const device=elements(item,node=>node.attribs.class==='link--device-in-use')[0];
+      assert.equal(elements(device,node=>node.name==='span')[0].children[0].data,'Desktop client');
+      assert.equal(elements(device,node=>node.name==='ion-icon')[0].attribs.name,'desktop-outline');
+    }
+  }
+  v.graph.connected=[];
+  assert.match(String(card(v,live)),/class="offline"/);
+  assert.match(String(card(v,{...live,last_ping:new Date().toISOString()})),/class="online"/);
+  assert.match(String(card(v,{...live,last_ping:new Date(Date.now()-10*60000).toISOString(),last_ping_user_agent:'widgetExtension'})),/class="online"/);
+  assert.match(String(card(v,{...live,last_ping:new Date(Date.now()-2*60000).toISOString()})),/class="offline"/);
+});
 
 test('native new/edit forms retain the original paragraphs and CSS-targeted controls',async()=>{
   for(const creating of [true,false]){

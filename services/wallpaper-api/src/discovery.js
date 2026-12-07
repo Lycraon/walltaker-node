@@ -141,7 +141,7 @@ export function createDiscovery({pool,store,cache,now=Date.now}) {
         case 'viewers':result={viewers:await viewers(c,time)};break;
         default:reject(404,'Unknown discovery operation.');
       }
-      result=await discoveryGraph(c,result);await c.query('COMMIT');return result;
+      result=await discoveryGraph(c,result,{store});await c.query('COMMIT');return result;
     } catch(error) {await c.query('ROLLBACK');throw error;} finally {c.release();}
   };
 }
@@ -154,7 +154,7 @@ export function createDiscoveryCache(redis) {
 }
 
 // Associated records for existing card templates, shared with activity history.
-export async function discoveryGraph(c,result) {
+export async function discoveryGraph(c,result,{store}={}) {
   const rows=async(c,sql,args=[]) => (await c.query(sql,args)).rows;
   const links=[...(result.links||[]),...(result.new_user_links||[])];
   const linkIds=[...new Set([...links.map(l=>l.id),...(result.viewers||[]).map(v=>v.viewing_link_id)])];
@@ -173,5 +173,6 @@ export async function discoveryGraph(c,result) {
   const latest=linkIds.length?await rows(c,'SELECT DISTINCT ON(link_id) * FROM past_links WHERE link_id=ANY($1::bigint[]) ORDER BY link_id,id DESC',[linkIds]):[];
   const clients=links.length?await rows(c,"SELECT * FROM wallpaper_clients WHERE match_text IS NOT NULL AND match_text<>'' ORDER BY position,id"):[];
   const decorations=linkIds.length?await rows(c,'SELECT link_id,emoji FROM emoji_link_decorations WHERE link_id=ANY($1::bigint[])',[linkIds]):[];
-  return {...result,graph:{parents,viewed,users,leashes,memberships,kinks,abilities,latest,clients,decorations}};
+  const connected=store?[...await store.connected(linkIds)]:[];
+  return {...result,graph:{parents,viewed,users,leashes,memberships,kinks,abilities,latest,clients,decorations,connected}};
 }

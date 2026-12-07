@@ -39,7 +39,7 @@ test('activity storage, history, analytics and atomic domain activity with real 
   }
   const rolePool=name=>{url.username=name;url.password='test';return new pg.Pool({connectionString:url.href,max:2});};
   pool=rolePool('node_activity');writer=rolePool('node_activity_writer');social=rolePool('node_activity_social');moderator=rolePool('node_activity_moderation');
-  const manage=createActivity({pool,store:{onlineIds:async()=>['2']},redis:{ping:async()=>true,info:async()=>'used_memory:1234\r\nused_memory_peak:2345\r\n'}});
+  const manage=createActivity({pool,store:{onlineIds:async()=>['2'],connected:async ids=>new Set(ids.map(String).filter(id=>id==='2'))},redis:{ping:async()=>true,info:async()=>'used_memory:1234\r\nused_memory_peak:2345\r\n'}});
   const cmd=(op,input={})=>manage(op,{request_key:randomUUID(),...input});
   const count=async table=>Number((await admin.query('SELECT count(*) FROM '+table)).rows[0].count);
   const visitData={visit_token:randomUUID(),visitor_token:randomUUID(),ip:'198.51.100.84',user_agent:'Browser',browser:'Firefox',os:'Linux',device_type:'Desktop',started_at:new Date(Date.now()-3600000).toISOString(),landing_page:'https://example.test/?api_key=private&x=ok',referrer:'https://example.test/?token=private'};
@@ -103,10 +103,12 @@ test('activity storage, history, analytics and atomic domain activity with real 
     INSERT INTO history_events(user_id,link_id,did_what,created_at,updated_at) VALUES(1,2,0,now(),now()),(1,3,0,now(),now()),(1,4,0,now(),now());
     INSERT INTO history_events(user_id,link_id,did_what,ahoy_visit_id,created_at,updated_at) VALUES(1,1,0,${proof.id},now(),now());`);
    let data=await cmd('history',{actor_id:1});assert.equal(data.events.length,170);assert.deepEqual(data.links.map(l=>l.id),['1']);assert.ok(data.events.some(e=>e.ahoy_visit_id===null));
+   assert.deepEqual(data.graph.connected,[]);
    assert.deepEqual(Object.keys(data.visits[0]).sort(),['id','started_at']);assert.ok(!JSON.stringify(data).includes('private-hash'));assert.ok(!JSON.stringify(data).includes('alice@example.test'));assert.ok(!JSON.stringify(data).includes(proof.visit_token));
    assert.ok(data.events.every((e,i)=>i===0 || BigInt(e.id)<BigInt(data.events[i-1].id)));
    await admin.query('INSERT INTO friendships(id,sender_id,receiver_id,confirmed,created_at,updated_at) VALUES(401,1,2,true,now(),now())');
    data=await cmd('history',{actor_id:1});assert.ok(data.links.some(l=>l.id==='2'));assert.ok(!data.links.some(l=>l.id==='3'));
+   assert.deepEqual(data.graph.connected,['2']);
    await admin.query("INSERT INTO leashes(friendship_id,master_id,pet_id,created_at,updated_at) VALUES(401,1,2,now(),now())");
    assert.ok((await cmd('history',{actor_id:1})).links.some(l=>l.id==='3'));
    await admin.query('DELETE FROM leashes WHERE friendship_id=401;DELETE FROM friendships WHERE id=401');
