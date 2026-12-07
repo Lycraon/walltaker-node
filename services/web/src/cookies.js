@@ -48,6 +48,11 @@ export class Flash {
     this.values[type] = message; this.written[type] = message;
     this.session.flash = {discard:[], flashes:{...this.values}}; this.dirty = true;
   }
+  remove(type) {
+    delete this.values[type]; delete this.written[type];
+    if (this.session.flash) this.session.flash = {discard:[], flashes:{...this.values}};
+    this.dirty = true;
+  }
   consume() {
     if (this.session.flash) {
       if (Object.keys(this.written).length) this.session.flash = {discard:[], flashes:{...this.written}};

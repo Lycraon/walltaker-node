@@ -86,6 +86,7 @@ async function save(ctx,creating=false) {
     ctx.flash.set('notice',`Link was successfully ${creating?'created':'updated'}.`);ctx.redirect(path(result.link));
   } catch(error) {
     if(error.status!==422)throw error;
+    ctx.flash.remove('notice');
     if(jsonRequest(ctx))return ctx.send(422,JSON.stringify(error.errors || {base:[error.message]}),{'content-type':'application/json'});
     return page(ctx,'wallpaper-form',{...data,link:{...data.link,...pick(input,settings)},errors:error.errors || {base:[error.message]},creating,status:422});
   }

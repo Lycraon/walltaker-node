@@ -9,6 +9,7 @@ import {HttpError} from '../src/errors.js';
 import {normalizeSettings} from '../../wallpaper-api/src/link-settings.js';
 import {applyWizard} from '../../wallpaper-api/src/link-wizard.js';
 import {createE621Service} from '../../wallpaper-api/src/e621.js';
+import {createFlashCodec} from '../src/cookies.js';
 
 const user={id:7,username:'Alice',set_count:400,mascot:'ki'},other={id:8,username:'Bob'};
 const initial={id:12,user_id:7,never_expires:true,expires:null,friends_only:false,blacklist:'gore',theme:null,min_score:0,terms:'Hello <script>attack()</script><b>world</b>',post_url:'https://static1.e621.net/data/aa/bb/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg',post_thumbnail_url:'https://static1.e621.net/data/preview/aa/bb/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg',post_description:'Test',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),wizard_page:null};
@@ -92,6 +93,34 @@ test('create/update whitelist settings and preserve submitted validation errors'
   assert.equal(response.status,303);const call=state.calls.find(c=>c.group==='links'&&c.op==='create');assert.deepEqual(call.input.attributes,{terms:'Changed',min_score:'30'});assert.equal(call.input.actor_id,7);
   response=await get('/links/12',form({_method:'patch','link[theme]':'two tags','link[terms]':'Keep <me>'}));assert.equal(response.status,422);assert.match(await response.text(),/Keep &lt;me&gt;/);assert.equal(state.link.terms,'Changed');
   response=await get('/links/12',form({_method:'patch','link[theme]':'cat',commit:'Update and Test'}));assert.equal(response.headers.get('location'),'/links/12/edit');assert.equal(state.link.theme,'cat');
+});
+
+test('Update Link saves long Rails descriptions and redirects back to the link',async t=>{
+  const {state,get}=await fixture(t);
+  state.link.terms='<p>'+ 'Existing Rails description 🦊. '.repeat(30)+'</p>';
+  state.link.blacklist=Array(60).fill('blacklisted_tag').join(' ');
+  const terms=state.link.terms+' More details.';
+  const response=await get('/links/12',form({_method:'patch',commit:'Update Link','link[terms]':terms,'link[blacklist]':state.link.blacklist,'link[min_score]':'0','link[never_expires]':'1'}));
+  assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/links/12');
+  assert.equal(state.link.terms,terms);
+  const cookie=response.headers.getSetCookie().find(c=>c.startsWith('_walltaker_session='));assert.ok(cookie);
+  const codec=createFlashCodec('test-native-wallpapers');
+  assert.equal(codec.read(decodeURIComponent(cookie.split(';')[0].slice('_walltaker_session='.length))).flash.flashes.notice,'Link was successfully updated.');
+});
+
+test('failed link settings save shows validation errors without a stale success notice',async t=>{
+  const {state,get}=await fixture(t),before={...state.link};
+  const codec=createFlashCodec('test-native-wallpapers');
+  const cookie='_walltaker_session='+encodeURIComponent(codec.write({session_id:'existing-session',flash:{discard:[],flashes:{notice:'Link was successfully updated.'}}}));
+  const request=form({_method:'patch',commit:'Update Link','link[terms]':'Submitted text','link[theme]':'two tags'});
+  request.headers.cookie=cookie;
+  const response=await get('/links/12',request);assert.equal(response.status,422);
+  const body=await response.text();assert.match(body,/theme must be only 1 tag/);assert.match(body,/Submitted text/);
+  assert.doesNotMatch(body,/Link was successfully updated\./);assert.equal(response.headers.get('location'),null);
+  assert.deepEqual(state.link,before);
+  const updatedCookie=response.headers.getSetCookie().find(c=>c.startsWith('_walltaker_session='));assert.ok(updatedCookie);
+  const session=codec.read(decodeURIComponent(updatedCookie.split(';')[0].slice('_walltaker_session='.length)));
+  assert.equal(session.session_id,'existing-session');assert.equal(session.flash,undefined);
 });
 test('wallpaper selection uses only verified e621 files and current owner policy',async t=>{
   const {state,get}=await fixture(t,{anonymous:true});

@@ -291,6 +291,16 @@ strong.online::after {
     margin-left: 0.25rem;
 }
 
+.link--presence > strong.online {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.25em;
+}
+
+.link--presence > strong.online::after {
+    margin-left: 0;
+}
+
 strong.offline {
     color: var(--text);
 }

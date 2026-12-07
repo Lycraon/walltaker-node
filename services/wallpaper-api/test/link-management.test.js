@@ -20,6 +20,15 @@ test('settings validation preserves Rails form booleans and link restrictions', 
   }
 });
 
+test('Rails link strings have no implicit 255-character limit on creation or later edits',()=>{
+  const strings={terms:'<p>'+ 'A description with Unicode 🦊 and HTML. '.repeat(30)+'</p>',blacklist:Array(90).fill('blacklisted_tag').join(' '),theme:'a'.repeat(300),custom_url:'link_'.repeat(60)};
+  const saved=normalizeSettings({never_expires:true,min_score:0,...strings},{},300);
+  for(const [key,value] of Object.entries(strings))assert.equal(saved[key],value);
+  const edited=normalizeSettings({friends_only:true},saved,300);
+  for(const [key,value] of Object.entries(strings))assert.equal(edited[key],value);
+  assert.equal(edited.friends_only,true);
+});
+
 test('wizard choices preserve scores, abilities, blacklists, preferences and completion', () => {
   const intro = applyWizard('intro', { gooner: 'true' }, {});
   assert.deepEqual(intro.user, { pervert: true, mascot: 'taylor' }); assert.equal(intro.changes.min_score, 10);

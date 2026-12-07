@@ -42,9 +42,8 @@ export function normalizeSettings(attributes, previous, setCount) {
   if (/\s/.test(result.theme || '')) add('theme', 'must be only 1 tag.');
   if (result.theme?.includes(':')) add('theme', 'must not contain filter or sort tags. (like score:>30) Use the Minimum Score setting instead.');
   if (result.custom_url != null && !/^[a-zA-Z_-]*$/.test(result.custom_url)) add('custom_url', 'must be a valid in a url, with no spaces or special characters');
-  for (const key of ['terms', 'blacklist', 'theme', 'custom_url']) {
-    if (result[key] != null && Array.from(result[key]).length > 255) add(key, 'is too long (maximum is 255 characters)');
-  }
+  // Rails stores these strings as varchar without a length limit. Existing
+  // descriptions and blacklists must survive edits; request bodies are bounded.
   if (Object.keys(errors).length) throw new LinkValidationError(errors);
   return Object.fromEntries(settingFields.map((key) => [key, result[key]]));
 }

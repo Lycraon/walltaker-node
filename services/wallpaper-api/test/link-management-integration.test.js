@@ -14,9 +14,9 @@ test('wallpaper management transactions and production role grants in PostgreSQL
     await admin.query(`
       CREATE TABLE users (id bigserial PRIMARY KEY, email text, api_key text, password_digest text, deleted_at timestamptz,
         set_count integer DEFAULT 300,admin boolean DEFAULT false,mascot text,pervert boolean,viewing_link_id bigint,updated_at timestamptz);
-      CREATE TABLE links (id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES users(id),expires timestamptz,terms varchar(255),
-        blacklist varchar(255),friends_only boolean,never_expires boolean DEFAULT false,theme varchar(255),min_score integer,
-        custom_url varchar(255),wizard_page text,ahoy_visit_id bigint,forked_from_id bigint REFERENCES links(id),post_url text,response_text text,
+      CREATE TABLE links (id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES users(id),expires timestamptz,terms varchar,
+        blacklist varchar,friends_only boolean,never_expires boolean DEFAULT false,theme varchar,min_score integer,
+        custom_url varchar,wizard_page text,ahoy_visit_id bigint,forked_from_id bigint REFERENCES links(id),post_url text,response_text text,
         created_at timestamptz NOT NULL,updated_at timestamptz NOT NULL);
       ALTER TABLE users ADD FOREIGN KEY(viewing_link_id) REFERENCES links(id);
       CREATE TYPE ability AS ENUM ('can_show_videos','can_be_set_by_porn_bot','can_be_set_by_lizard','is_kink_aligned','is_master_only');
@@ -90,6 +90,20 @@ test('wallpaper management transactions and production role grants in PostgreSQL
       await assert.rejects(command('update',{ link_id:first.id,attributes:{ post_url:'injected' } }),{ status:422 });
       const saved = await command('update',{ link_id:first.id,attributes:{ theme:'forest',min_score:42,never_expires:'1',friends_only:'0' } });
       assert.equal(saved.link.theme,'forest'); assert.equal(saved.link.min_score,42);
+    });
+    await t.test('existing Rails descriptions and blacklists over 255 characters survive unrelated edits and can be updated',async()=>{
+      const terms='<p>'+ 'Legacy description with Unicode 🦊. '.repeat(30)+'</p>',blacklist=Array(90).fill('blacklisted_tag').join(' ');
+      await admin.query('UPDATE links SET terms=$2,blacklist=$3 WHERE id=$1',[first.id,terms,blacklist]);
+      const edited=await command('update',{link_id:first.id,attributes:{friends_only:true}});
+      assert.equal(edited.link.terms,terms);assert.equal(edited.link.blacklist,blacklist);
+      const revised=terms+' An additional sentence.';
+      const saved=await command('update',{link_id:first.id,attributes:{terms:revised}});
+      assert.equal(saved.link.terms,revised);
+      assert.equal((await admin.query('SELECT terms FROM links WHERE id=$1',[first.id])).rows[0].terms,revised);
+      const count=async()=>(await admin.query('SELECT count(*) FROM node_link_events')).rows[0].count,before=await count();
+      await assert.rejects(command('update',{link_id:first.id,attributes:{terms:'Rejected changes',theme:'two tags'}}),{status:422});
+      assert.equal((await admin.query('SELECT terms FROM links WHERE id=$1',[first.id])).rows[0].terms,revised);
+      assert.equal(await count(),before);
     });
     await t.test('abilities toggle atomically, retries do not retoggle, and master-only permissions are preserved', async () => {
       const input = { actor_id:1,link_id:first.id,ability:'can_show_videos',request_key:'toggle-once' };
