@@ -39,6 +39,8 @@
 # Ignore environment files (does not include .env.example etc).
 *.env
 *.env.prod
+*.env.production
+
 
 # Local database dumps and Docker volumes
 *.dump

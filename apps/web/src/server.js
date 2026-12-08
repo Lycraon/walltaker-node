@@ -10,6 +10,14 @@ const config = {
   assetsDirectory:process.env.NODE_WEB_ASSET_DIR,
   publicEnv:Object.fromEntries(['COMMIT_HASH','COMMIT_LINK','RELEASE_CREATED_AT'].filter(key => process.env[key]).map(key => [key, process.env[key]])),
 };
+
+const required = ['WALLTAKER_BASE_URL', 'SECRET_KEY_BASE'];
+for (const key of required) {
+  if (!process.env[key]) {
+    throw new Error(`Missing required environment variable: ${key}`);
+  }
+}
+
 const server = createServer(config);
 server.listen(Number(process.env.PORT || 3004), '0.0.0.0', () => console.log('Node web service listening on port ' + server.address().port));
 let stopping = false;

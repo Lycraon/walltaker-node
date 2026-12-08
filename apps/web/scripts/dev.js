@@ -3,7 +3,16 @@ import {buildAssets, watchAssets} from './build-assets.js';
 
 await buildAssets();
 const stopAssets = watchAssets();
-const server = spawn(process.execPath,['--watch','--watch-preserve-output','src/server.js'],{stdio:'inherit'});
+const server = spawn(
+  process.execPath,
+  [
+    '--env-file=.env.dev',
+    '--watch',
+    '--watch-preserve-output',
+    'src/server.js'
+  ],
+  {stdio:'inherit'}
+);
 let stopping = false;
 for (const signal of ['SIGTERM','SIGINT']) process.on(signal,() => {
   if (stopping) return; stopping = true; stopAssets(); server.kill(signal);
