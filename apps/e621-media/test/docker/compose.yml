@@ -16,7 +16,7 @@ services:
   router:
     image: nginx:stable-alpine
     volumes:
-      - ../../../router/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../../../infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [node_web,wallpaper_api,e621_media,cable]
   test:
     image: node:24-alpine

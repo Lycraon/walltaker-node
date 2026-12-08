@@ -3,9 +3,9 @@ services:
   migrate:
     volumes:
       - ./db:/source/db:ro
-      - ./apps/database/migrate.js:/source/services/database/migrate.js:ro
-      - ./apps/database/clients.json:/source/services/database/clients.json:ro
-      - ./apps/database/system-profiles.json:/source/services/database/system-profiles.json:ro
+      - ./apps/database/migrate.js:/source/apps/database/migrate.js:ro
+      - ./apps/database/clients.json:/source/apps/database/clients.json:ro
+      - ./apps/database/system-profiles.json:/source/apps/database/system-profiles.json:ro
       - ./scripts:/source/scripts:ro
   node_web:
     command: ["node", "scripts/dev.js"]
@@ -36,7 +36,7 @@ services:
   router:
     # Mount the directory so atomic editor saves do not leave a stale inode.
     volumes: !override
-      - ./apps/router:/etc/nginx/conf.d:ro
+      - ./infrastructure/network/nginx:/etc/nginx/conf.d:ro
 
   wallpaper_api:
     command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]
