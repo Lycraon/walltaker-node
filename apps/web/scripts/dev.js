@@ -6,6 +6,8 @@ const stopAssets = watchAssets();
 const server = spawn(
   process.execPath,
   [
+    '--import',
+    'tsx',
     '--env-file=.env.dev',
     '--watch',
     '--watch-preserve-output',

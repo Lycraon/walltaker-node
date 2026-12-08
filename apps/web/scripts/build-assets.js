@@ -4,8 +4,7 @@ import {readFile, writeFile, mkdir, readdir, rename, access, copyFile} from 'nod
 import {watch,createReadStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve, join, dirname, relative, extname} from 'node:path';
-import postcss from 'postcss';
-import postcssrc from 'postcss-load-config';
+import processCss from './processors/css.ts';
 
 const webRoot = fileURLToPath(new URL('..',import.meta.url));
 export const sourceRoot = process.env.WALLTAKER_SOURCE_ROOT || fileURLToPath(new URL('../../..',import.meta.url));
@@ -13,7 +12,7 @@ export const outputRoot = process.env.NODE_WEB_ASSET_DIR || join(webRoot,'dist')
 
 
 
-const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,20);
+export const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,20);
 async function filesIn(directory) {
   const result = [];
   for (const entry of await readdir(directory,{withFileTypes:true})) {
@@ -23,17 +22,6 @@ async function filesIn(directory) {
   }
   return result.sort();
 }
-
-async function processCss(name,css) {
-    const config = await postcssrc({}, webRoot);
-    const result = await postcss(config.plugins).process(css, {
-      ...config.options,
-      from: name,
-      to: name
-    });
-
-    return result.css;
-  }
 
 export async function buildAssets() {
   const assets = {};
