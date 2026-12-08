@@ -66,7 +66,7 @@ post objects use the same adapter, including hidden-media null URLs. Result
 caches use `e621:v2:`; the shared rate-limit gate retains its existing keys so
 old and new service processes still coordinate requests during a rollout.
 
-`services/web/test/wallpaper.test.js` covers native routes with the Rails fallback
+`apps/web/test/wallpaper.test.js` covers native routes with the Rails fallback
 unavailable, settings validation/whitelisting, CSRF, privacy failures, ban and
 quarantine guards, verified e621 selection policy, wizard persistence/conflicts,
 outage handling, comments/reactions/abilities, embeds and configuration export.

@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": [
     "packages/*",
-    "services/*"
+    "apps/*"
   ],
   "scripts": {
     "test": "python test\\scripts\\devenv_watch_test.py & npm run test --workspaces --if-present",

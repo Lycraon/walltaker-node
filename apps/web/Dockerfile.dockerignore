@@ -2,21 +2,21 @@
 !package-lock.json
 !package.json
 
-!services/
-!services/web/
-!services/web/src/
-!services/web/src/**
-!services/web/frontend/
-!services/web/frontend/**
-!services/web/scripts/
-!services/web/scripts/**
-!services/web/package*.json
-!services/wallpaper-api/
-!services/wallpaper-api/src/
-!services/wallpaper-api/src/browser-cookies.js
-!services/e621-media/
-!services/e621-media/src/
-!services/e621-media/src/token.js
+!apps/
+!apps/web/
+!apps/web/src/
+!apps/web/src/**
+!apps/web/frontend/
+!apps/web/frontend/**
+!apps/web/scripts/
+!apps/web/scripts/**
+!apps/web/package*.json
+!apps/wallpaper-api/
+!apps/wallpaper-api/src/
+!apps/wallpaper-api/src/browser-cookies.js
+!apps/e621-media/
+!apps/e621-media/src/
+!apps/e621-media/src/token.js
 
 !app/
 !app/javascript/

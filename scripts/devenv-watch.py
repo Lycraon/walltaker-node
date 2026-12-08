@@ -16,13 +16,13 @@ def action_for(path):
     if path in {'.env','.env.example','walltaker.env','docker-compose.yml','docker-compose-devenv.yml'}:
         return 'recreate'
     for folder,action in [('e621-media','build_media'),('wallpaper-api','build_api'),('accounts','build_accounts'),('web','build_node_web'),('database','build_database'),('cable','build_cable')]:
-        if path in {f'services/{folder}/'+name for name in ['package.json','package-lock.json','Dockerfile','Dockerfile.dockerignore','.dockerignore']}:
+        if path in {f'apps/{folder}/'+name for name in ['package.json','package-lock.json','Dockerfile','Dockerfile.dockerignore','.dockerignore']}:
             return action
-    if path.startswith(('db/','services/database/','scripts/provision-')):
+    if path.startswith(('db/','apps/database/','scripts/provision-')):
         return 'migrate'
-    if path.startswith('services/web/scripts/') and path.endswith('.js'):
+    if path.startswith('apps/web/scripts/') and path.endswith('.js'):
         return 'restart_node_web'
-    if path.startswith('services/router/'):
+    if path.startswith('apps/router/'):
         return 'reload_router'
     if path in {'scripts/devenv','scripts/compose','scripts/devenv-watch.py'}:
         return 'restart_watcher'
@@ -30,7 +30,7 @@ def action_for(path):
 
 def snapshot():
     paths=[ROOT/name for name in ['.env','.env.example','walltaker.env','docker-compose.yml','docker-compose-devenv.yml']]
-    for folder in ['services','db','scripts']:
+    for folder in ['apps','db','scripts']:
         for parent,dirs,files in os.walk(ROOT/folder):
             dirs[:]=[name for name in dirs if name not in {'.git','node_modules','tmp','dist','log','vendor','__pycache__'}]
             paths.extend(Path(parent)/name for name in files)
@@ -46,12 +46,12 @@ def run(*args):
 
 def apply_changes(paths):
     actions={action_for(path) for path in paths}
-    builds={'build_media':('services/e621-media/Dockerfile','walltaker-e621_media','services/e621-media',192),
-            'build_api':('services/wallpaper-api/Dockerfile','walltaker-wallpaper_api','services',192),
-            'build_accounts':('services/accounts/Dockerfile','walltaker-accounts','services/accounts',192),
-            'build_node_web':('services/web/Dockerfile','walltaker-node_web','.',256),
-            'build_database':('services/database/Dockerfile','walltaker-migrate','.',192),
-            'build_cable':('services/cable/Dockerfile','walltaker-cable','services/cable',192)}
+    builds={'build_media':('apps/e621-media/Dockerfile','walltaker-e621_media','apps/e621-media',192),
+            'build_api':('apps/wallpaper-api/Dockerfile','walltaker-wallpaper_api','apps',192),
+            'build_accounts':('apps/accounts/Dockerfile','walltaker-accounts','apps/accounts',192),
+            'build_node_web':('apps/web/Dockerfile','walltaker-node_web','.',256),
+            'build_database':('apps/database/Dockerfile','walltaker-migrate','.',192),
+            'build_cable':('apps/cable/Dockerfile','walltaker-cable','apps/cable',192)}
     for action,(dockerfile,tag,context,memory) in builds.items():
         if action in actions:
             subprocess.run(['docker','build',f'--memory={memory}m',f'--memory-swap={memory}m','--cpu-period=100000','--cpu-quota=50000','-f',dockerfile,'-t',tag,context],cwd=ROOT,check=True,timeout=1800)

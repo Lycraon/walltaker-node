@@ -72,9 +72,9 @@ and fast liveness tests. The isolated Redis/process test is enabled with
 `TEST_REDIS_URL`; the dedicated stack runs every check:
 
 ```sh
-docker compose -p walltaker-cable-tests -f services/cable/test/docker/compose.yml up -d redis
-docker compose -p walltaker-cable-tests -f services/cable/test/docker/compose.yml run --rm test
-docker compose -p walltaker-cable-tests -f services/cable/test/docker/compose.yml down --volumes
+docker compose -p walltaker-cable-tests -f apps/cable/test/docker/compose.yml up -d redis
+docker compose -p walltaker-cable-tests -f apps/cable/test/docker/compose.yml run --rm test
+docker compose -p walltaker-cable-tests -f apps/cable/test/docker/compose.yml down --volumes
 ```
 
 `scripts/test` includes this stack. Use only disposable Redis for the integration

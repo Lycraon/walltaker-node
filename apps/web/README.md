@@ -40,7 +40,7 @@ responses; `X-Walltaker-Assets: node` identifies native static delivery. Unknown
 URLs fail locally before parsing forms or looking up a session. Health is `/up`;
 backend outages return safe errors without logging credentials/form contents.
 
-The image builds only with Node. `npm test --prefix services/web` builds assets
+The image builds only with Node. `npm test --prefix apps/web` builds assets
 and runs localhost HTTP/template/asset tests. Optional browser scripts under
 `test/*.mjs` require an explicitly supplied browser and disposable fixture; they
 are not run by the default VPS checks. See the

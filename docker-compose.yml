@@ -2,7 +2,7 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: services/database/Dockerfile
+      dockerfile: apps/database/Dockerfile
     restart: "no"
     mem_limit: 128m
     memswap_limit: 160m
@@ -46,7 +46,7 @@ services:
   node_web:
     build:
       context: .
-      dockerfile: services/web/Dockerfile
+      dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 160m
@@ -72,7 +72,7 @@ services:
   accounts:
     build: 
       context: .
-      dockerfile: services/accounts/Dockerfile
+      dockerfile: apps/accounts/Dockerfile
     restart: unless-stopped
     mem_limit: 160m
     memswap_limit: 192m
@@ -92,7 +92,7 @@ services:
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-3000}:8080"
     volumes:
-      - ./services/router/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./apps/router/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - node_web
       - e621_media
@@ -104,7 +104,7 @@ services:
   e621_media:
     build: 
       context: .
-      dockerfile: services/e621-media/Dockerfile
+      dockerfile: apps/e621-media/Dockerfile
     restart: unless-stopped
     environment:
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
@@ -115,7 +115,7 @@ services:
   wallpaper_api:
     build:
       context: .
-      dockerfile: services/wallpaper-api/Dockerfile
+      dockerfile: apps/wallpaper-api/Dockerfile
     restart: unless-stopped
     mem_limit: 256m
     memswap_limit: 320m
@@ -196,7 +196,7 @@ services:
     image: walltaker-cable
     build: 
       context: .
-      dockerfile: services/cable/Dockerfile
+      dockerfile: apps/cable/Dockerfile
     restart: unless-stopped
     stop_grace_period: 15s
     mem_limit: 128m

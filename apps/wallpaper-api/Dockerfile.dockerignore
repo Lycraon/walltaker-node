@@ -12,12 +12,12 @@
 !e621-media/src/
 !e621-media/src/token.js
 
-!services/wallpaper-api/
-!services/wallpaper-api/package.json
-!services/wallpaper-api/package-lock.json
-!services/wallpaper-api/src/
-!services/wallpaper-api/src/**
-!services/e621-media/
-!services/e621-media/package.json
-!services/e621-media/src/
-!services/e621-media/src/token.js
+!apps/wallpaper-api/
+!apps/wallpaper-api/package.json
+!apps/wallpaper-api/package-lock.json
+!apps/wallpaper-api/src/
+!apps/wallpaper-api/src/**
+!apps/e621-media/
+!apps/e621-media/package.json
+!apps/e621-media/src/
+!apps/e621-media/src/token.js

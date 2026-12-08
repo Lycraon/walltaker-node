@@ -45,4 +45,4 @@
 .docker/volumes/
 __pycache__/
 node_modules/
-/services/web/dist/
+/apps/web/dist/

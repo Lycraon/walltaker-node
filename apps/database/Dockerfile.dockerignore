@@ -2,9 +2,9 @@
 !package-lock.json
 !package.json
 
-!services/
-!services/database/
-!services/database/**
+!apps/
+!apps/database/
+!apps/database/**
 
 !db/
 !db/schema.sql

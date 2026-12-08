@@ -1,8 +1,8 @@
 **
 !package.json
 !package-lock.json
-!services/
-!services/**
+!apps/
+!apps/**
 !app/
 !app/javascript/
 !app/javascript/**
