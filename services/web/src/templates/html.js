@@ -27,11 +27,34 @@ export function timeAgo(value, now = Date.now()) {
   return Math.round(seconds / 86400) + ' days';
 }
 export const plural = (count, word) => `${Number(count) || 0} ${word}${Number(count) === 1 ? '' : 's'}`;
-export const richText = value => {
-  sanitizer ||= require('sanitize-html');
-  return new Fragment(sanitizer(String(value ?? ''),{allowedTags:['p','br','strong','b','em','i','u','s','a','blockquote','ul','ol','li','code','pre','small','span'],allowedAttributes:{a:['href','title','target','rel']},allowedSchemes:['http','https','mailto'],allowProtocolRelative:false,transformTags:{a:sanitizer.simpleTransform('a',{rel:'noopener noreferrer'})}}));
+const textStyles = {
+  'color': [/^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d\s.,%+/-]+\))$/i],
+  'background-color': [/^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d\s.,%+/-]+\))$/i],
+  'text-align': [/^(?:left|right|center|justify|start|end)$/i],
+  'font-size': [/^(?:\d+(?:\.\d+)?(?:px|pt|em|rem|%)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i],
+  'font-family': [/^[\w\s,"'-]+$/],
+  'font-weight': [/^(?:normal|bold|bolder|lighter|[1-9]00)$/i],
+  'font-style': [/^(?:normal|italic|oblique)$/i],
+  'text-decoration': [/^(?:(?:none|underline|overline|line-through)\s*)+$/i],
+  'text-transform': [/^(?:none|capitalize|uppercase|lowercase)$/i],
+  'line-height': [/^(?:normal|\d+(?:\.\d+)?(?:px|pt|em|rem|%)?)$/i]
 };
-export const paragraphs = value => richText(String(value ?? '').replace(/\r\n/g,'\n').split(/\n{2,}/).map(text => '<p>'+text.replaceAll('\n','<br>')+'</p>').join(''));
+const sanitizedText = (value, formatted = false) => {
+  sanitizer ||= require('sanitize-html');
+  return new Fragment(sanitizer(String(value ?? ''),{
+    allowedTags:formatted?sanitizer.defaults.allowedTags:['p','br','strong','b','em','i','u','s','a','blockquote','ul','ol','li','code','pre','small','span'],
+    allowedAttributes:{a:['href','title','target','rel'],...(formatted?{'*':['style']}:{})},
+    ...(formatted?{allowedStyles:{'*':textStyles}}:{}),
+    allowedSchemes:['http','https','mailto'],allowProtocolRelative:false,
+    transformTags:{a:sanitizer.simpleTransform('a',{rel:'noopener noreferrer'})}
+  }));
+};
+export const richText = value => sanitizedText(value);
+const formatParagraphs = value => String(value ?? '').replace(/\r\n/g,'\n').split(/\n{2,}/).map(text => '<p>'+text.replaceAll('\n','<br>')+'</p>').join('');
+export const paragraphs = value => richText(formatParagraphs(value));
+// Link descriptions support basic HTML and text styles; messages and wallpaper
+// captions retain their stricter formatting policy.
+export const linkTerms = value => sanitizedText(formatParagraphs(value),true);
 export const hidden = (name,value) => html`<input type="hidden" name="${name}" value="${value}" autocomplete="off">`;
 export const checked = value => value === true || value === 1 || value === '1' || value === 'true' ? html`checked` : empty;
 export function button(label, action, csrf, {method = 'post', className = '', frame = '', confirm = '', disabled = false, title = '', turbo} = {}) {

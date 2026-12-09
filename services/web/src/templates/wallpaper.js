@@ -1,4 +1,4 @@
-import {html,empty,icon,userPath,safeUrl,timeAgo,plural,paragraphs,hidden,checked,button} from './html.js';
+import {html,empty,icon,userPath,safeUrl,timeAgo,plural,paragraphs,linkTerms,hidden,checked,button} from './html.js';
 
 const capitalize = text => {text=String(text || '');return text.charAt(0).toUpperCase()+text.slice(1).toLowerCase();};
 const linkPath = l => '/links/'+l.id;
@@ -42,7 +42,7 @@ export function card(v,l) {
   ${l.theme || l.min_score>0?html`<div class="link--theme"><strong>${icon('pricetag-outline')}Theme</strong><span>${l.theme} ${l.min_score>0?'score:>'+l.min_score:''}</span></div>`:empty}
   ${(v.graph.abilities || []).some(a=>String(a.link_id)===String(l.id))?html`<div class="link--abilities"><strong>${icon('sparkles')}Abilities</strong>${(v.graph.abilities || []).filter(a=>String(a.link_id)===String(l.id)).map(a=>html`<span title="${a.ability}">${a.ability==='can_be_set_by_lizard'?html`<img src="${v.asset('images/mascot/'+({ki:'Ki',warren:'Warren',taylor:'Taylor'}[u?.mascot] || 'Ki')+'Head.png')}" class="mascot" width="22" height="22" alt="Lizard">`:icon({can_show_videos:'videocam-outline',can_be_set_by_porn_bot:'dice-outline',is_kink_aligned:'bookmark',is_master_only:'lock-closed-outline'}[a.ability] || 'sparkles')}</span>`)}</div>`:empty}
   <div class="link--blacklist"><strong>${icon('cut')}Blacklist</strong><div>${tags.length?tags.map(t=>html`<span>${t}</span>`):'No Blacklisted Tags'}</div></div>
-  <div class="link--terms"><blockquote>${ability(v,l,'is_kink_aligned')?html`<div class="kink_tools" style="margin-bottom: 1rem"><div class="kinks">${kinkList(v,l)}</div></div>`:empty}${paragraphs(l.terms)}</blockquote></div>
+  <div class="link--terms"><blockquote>${ability(v,l,'is_kink_aligned')?html`<div class="kink_tools" style="margin-bottom: 1rem"><div class="kinks">${kinkList(v,l)}</div></div>`:empty}${linkTerms(l.terms)}</blockquote></div>
   ${parent?html`<a class="link--forked-from" href="${linkPath(parent)}">${icon('git-branch')}${owner(v,parent)?.username}#${parent.id}</a>`:empty}
   <div class="link--status-bar">${l.friends_only?html`<abbr class="link--friends-only" title="Friends only">${icon('document-lock')}</abbr>`:empty}<em>${u?.username || 'Deleted user'}</em><div class="link--device-in-use"><span>${client?.link_name}</span>${icon(client?.icon_name || 'help-circle-outline')}</div></div></div>
   ${l.response_text!=null && type!=='disgust'?html`<div class="link--response"><strong>${u?.username} ${type==='horny'?'😍:':type==='came'?'💦 said while cumming:':!l.response_text?'says thanks':':'}</strong> ${l.response_text}</div>`:empty}

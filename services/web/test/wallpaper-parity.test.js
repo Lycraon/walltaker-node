@@ -12,6 +12,30 @@ const text=value=>String(value).replace(/<[^>]*>/g,' ').replace(/&gt;/g,'>').rep
 function elements(root,predicate){const found=[];function walk(node){if(node.type==='tag'&&predicate(node))found.push(node);for(const child of node.children || [])walk(child);}walk(root);return found;}
 const byId=(root,id)=>elements(root,node=>node.attribs.id===id)[0];
 
+test('link cards retain headings, inline formatting and line breaks across browse, search and detail pages',()=>{
+  const formatted={...link,terms:'<p></p><h2 style="color:#ffffff;text-align:center;">Phone Widget!</h2><p></p>\n<br>Taller images work best, but feel free to send anything!'};
+  const v=view({link:formatted,links:[formatted],new_user_links:[formatted],total:1,page:1,has_next:false});
+  for(const render of [browse,searchResults,show]){
+    const output=String(render(v)),dom=parseDocument(output),terms=elements(dom,node=>node.attribs.class==='link--terms');assert.ok(terms.length);
+    assert.ok(text(output).includes('Taller images work best, but feel free to send anything!'));
+    for(const item of terms){
+      const heading=elements(item,node=>node.name==='h2')[0];assert.ok(heading);
+      assert.equal(heading.attribs.style,'color:#ffffff;text-align:center');
+      assert.equal(heading.children[0].data,'Phone Widget!');
+      assert.ok(elements(item,node=>node.name==='br').length);
+    }
+  }
+});
+
+test('link terms keep plain text paragraphs while rejecting executable markup and styles',()=>{
+  let output=String(card(view(),{...link,terms:'First line\r\nSecond line\r\n\r\nNew paragraph'}));
+  assert.match(output,/<p>First line<br \/>Second line<\/p><p>New paragraph<\/p>/);
+  output=String(card(view(),{...link,terms:'<script>attack()</script><style>body{display:none}</style><iframe src="https://example.test"></iframe><h2 onclick="attack()" style="color:red;text-align:center;position:fixed;behavior:url(evil);background-image:url(javascript:attack());font-size:expression(attack())">Heading</h2><a href="javascript:attack()" onmouseover="attack()">Unsafe</a><a href="https://example.test" target="_blank">Safe</a>'}));
+  assert.match(output,/<h2 style="color:red;text-align:center">Heading<\/h2>/);
+  assert.doesNotMatch(output,/attack\(|<script|<style|<iframe|onclick|onmouseover|position:|behavior:|background-image:/);
+  assert.match(output,/<a href="https:\/\/example.test" target="_blank" rel="noopener noreferrer">Safe<\/a>/);
+});
+
 test('browse, search and detail cards agree on WebSocket presence and the configured client label',()=>{
   const live={...link,last_ping:null,last_ping_user_agent:'WalltakerDesktop/1.0',live_client_started_at:new Date().toISOString()};
   const v=view({link:live,links:[live],new_user_links:[live],total:1,page:1,has_next:false});
