@@ -208,6 +208,39 @@ test(
           );
         },
       );
+      await t.test('wallpaper clients are queued before HTML rendering, which still retries on failure', async () => {
+        const past = (
+          await admin.query(
+            "INSERT INTO past_links(user_id,link_id,set_by_id,post_url,created_at,updated_at) VALUES(1,1,2,'https://static1.e621.net/data/aa/bb/test.jpg',now(),now()) RETURNING id",
+          )
+        ).rows[0].id;
+        const events = {
+          wallpaper: (
+            await admin.query(
+              "INSERT INTO node_wallpaper_events(request_key,payload_digest,link_id,past_link_id,created_at,updated_at) VALUES(md5(random()::text),repeat('a',64),1,$1,now(),now()) RETURNING id",
+              [past],
+            )
+          ).rows[0].id,
+          reaction: (
+            await admin.query(
+              "INSERT INTO node_reaction_events(request_key,payload_digest,link_id,created_at,updated_at) VALUES(md5(random()::text),repeat('a',64),1,now(),now()) RETURNING id",
+            )
+          ).rows[0].id,
+        };
+        for (const [kind, id] of Object.entries(events)) {
+          const delivered = async () =>
+            (await admin.query(`SELECT delivered_at FROM node_${kind}_events WHERE id=$1`, [id])).rows[0].delivered_at;
+          queued.length = 0;
+          failPublish = true;
+          await assert.rejects(delivery.deliver(kind, id));
+          failPublish = false;
+          assert.deepEqual(queued, ['link:1']);
+          assert.equal(await delivered(), null);
+          await delivery.deliver(kind, id);
+          assert.ok(await delivered());
+          assert.equal(queued.filter((job) => job === 'link:1').length, 2);
+        }
+      });
     } finally {
       await pool?.end();
       await browser?.end();
