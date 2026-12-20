@@ -6,7 +6,7 @@ services:
       args:
         APP_DIR: apps/accounts
         WORKSPACE: "@walltaker/accounts"
-    command: ["npm", "test"]
+    command: ["npm", "test", "--workspace=@walltaker/accounts"]
     mem_limit: 160m
     memswap_limit: 192m
     cpus: 0.5
@@ -51,7 +51,7 @@ services:
       args:
         APP_DIR: apps/wallpaper-api
         WORKSPACE: "@walltaker/wallpaper-api"
-    command: ["npm", "test"]
+    command: ["npm", "test", "--workspace=@walltaker/wallpaper-api"]
     volumes:
       - ..:/app/wallpaper-api/test:ro
       - ../../src:/app/wallpaper-api/src:ro

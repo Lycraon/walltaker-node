@@ -11,7 +11,7 @@ services:
       args:
         APP_DIR: apps/cable
         WORKSPACE: "@walltaker/cable"
-    command: [npm, test]
+    command: ["npm", "test", "--workspace=@walltaker/cable"]
     mem_limit: 160m
     memswap_limit: 192m
     cpus: 0.5
