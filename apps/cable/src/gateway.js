@@ -4,13 +4,14 @@ import {performance} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {WebSocketServer,WebSocket} from 'ws';
 
-const forwardedHeaders=['cookie','origin','user-agent','joihow','user_agent','wallpaper-engine-client'];
+const credentialHeaders=['authorization','x-api-key'];
+const forwardedHeaders=['cookie','origin','user-agent','joihow','user_agent','wallpaper-engine-client',...credentialHeaders];
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const parse=value=>{try{return JSON.parse(value);}catch{return null;}};
 
 export function createGateway({rpc,isReady=()=>true,logger=console,now=()=>performance.now(),pingInterval=3000,pongTimeout=60000,presenceInterval=30000,maxConnections=1000,maxSubscriptions=1024,maxPending=1024,maxQueuedBytes=4*1024*1024,maxBufferedBytes=4*1024*1024,maxPayload=65536,closeTimeout=1000}={}){
   if(typeof rpc!=='function')throw Error('Realtime RPC is required');
-  const connections=new Set(),streams=new Map(),cleanups=new Set();
+  const connections=new Set(),streams=new Map(),cleanups=new Set(),revocations=new Map();
   // A profile can render 500 live cards. Allow initial subscription/navigation
   // bursts while retaining a 30-command/second sustained rate and byte bounds.
   const burst=maxSubscriptions*2+32;
@@ -80,6 +81,9 @@ export function createGateway({rpc,isReady=()=>true,logger=console,now=()=>perfo
     const result=await rpc('command',{command,identifier,...(command==='message'?{data}:{}),identifiers:session.identifiers,env:{headers:session.headers,cstate:session.cstate,istate:subscription.istate}});
     mergeState(session,result,subscription);
     if(session.closed||session.closing)return;
+    // A policy change can arrive while a subscription's RPC response is in flight.
+    const revoked=revocations.get('Link::'+subscription.istate.node_link_id);
+    if(revoked&&BigInt(subscription.istate.node_link_policy_version || 0)<revoked.version){close(session,'server_restart',true);return;}
     // Attach streams before sending the server's confirmation/initial payload.
     if(result.status===1)bind(session,identifier,subscription,result);
     for(const transmission of result.transmissions || [])send(session,transmission);
@@ -115,7 +119,10 @@ export function createGateway({rpc,isReady=()=>true,logger=console,now=()=>perfo
     connections.add(session);
     ws.on('message',(data,binary)=>received(session,data,binary));ws.on('pong',data=>pong(session,data));ws.on('close',()=>ended(session));ws.on('error',()=>ws.terminate());
     session.tail=(async()=>{
-      const result=await rpc('connect',{env:{headers}});mergeState(session,result);session.identifiers=result.identifiers || '{}';
+      const apiKey=new URL(req.url,'http://localhost').searchParams.get('api_key');
+      const result=await rpc('connect',{env:{headers,...(apiKey==null?{}:{connection_params:{api_key:apiKey}})}});mergeState(session,result);session.identifiers=result.identifiers || '{}';
+      // Credentials belong only to the handshake; later RPCs use the verified ID.
+      for(const name of credentialHeaders)delete session.headers[name];
       if(session.closed)return;
       if(result.status===1&&session.cstate.node_connection){session.ready=true;session.deadline=now()+pongTimeout;for(const transmission of result.transmissions || [])send(session,transmission);}
       else{for(const transmission of result.transmissions || [])send(session,transmission);close(session,'unauthorized',false,1008,!(result.transmissions || []).some(value=>parse(value)?.type==='disconnect'));}
@@ -134,6 +141,7 @@ export function createGateway({rpc,isReady=()=>true,logger=console,now=()=>perfo
   });
   const timer=setInterval(()=>{
     const time=now();
+    for(const [stream,revoked] of revocations)if(time>=revoked.expires)revocations.delete(stream);
     for(const session of connections){
       if(session.closed||session.closing)continue;
       if(time>=session.deadline){close(session,'server_restart',true,1001);continue;}
@@ -147,7 +155,17 @@ export function createGateway({rpc,isReady=()=>true,logger=console,now=()=>perfo
   return {server,
     broadcast(encoded){
       if(typeof encoded!=='string'||Buffer.byteLength(encoded)>16*1024*1024)return;
-      const envelope=parse(encoded);if(!object(envelope)||typeof envelope.stream!=='string'||!Object.hasOwn(envelope,'data'))return;
+      const envelope=parse(encoded);if(!object(envelope)||typeof envelope.stream!=='string')return;
+      if(envelope.disconnect===true){
+        if(!/^Link::\d{1,19}$/.test(envelope.stream)||!/^\d{1,19}$/.test(String(envelope.version))||BigInt(envelope.version)<=0n)return;
+        const version=BigInt(envelope.version),previous=revocations.get(envelope.stream);
+        if(!previous||version>previous.version)revocations.set(envelope.stream,{version,expires:now()+60000});
+        for(const subscription of streams.get(envelope.stream) || []){
+          if(BigInt(subscription.istate.node_link_policy_version || 0)<version)close(subscription.session,'server_restart',true);
+        }
+        return;
+      }
+      if(!Object.hasOwn(envelope,'data'))return;
       let message=envelope.data;if(typeof message==='string'){try{message=JSON.parse(message);}catch{return;}}
       for(const subscription of streams.get(envelope.stream) || [])send(subscription.session,{identifier:subscription.identifier,message});
     },

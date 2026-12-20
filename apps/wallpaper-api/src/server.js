@@ -37,6 +37,7 @@ import { createE621Service } from './e621.js';
 import { createE621Store } from './e621-store.js';
 import { createE621Handler } from './e621-handler.js';
 import { createLinkManager } from './link-manager.js';
+import { createLinkDisconnector } from './link-connections.js';
 import { createLinkHandler } from './link-handler.js';
 import { createInternalHandler } from './internal.js';
 import { createRealtimeQueue, startRealtimeDelivery } from './realtime-queue.js';
@@ -188,7 +189,7 @@ const server = createApiServer({
   socialHandler: socialPool ? createSocialHandler({ secretKeyBase: process.env.SECRET_KEY_BASE, manage: manageSocial }) : undefined,
   realtimeHandler,
   linkHandler: managerPool ? createLinkHandler({ secretKeyBase: process.env.SECRET_KEY_BASE,
-    manage: createLinkManager(managerPool, { baseUrl: process.env.WALLTAKER_BASE_URL }) }) : undefined,
+    manage: createLinkManager(managerPool, { baseUrl: process.env.WALLTAKER_BASE_URL, disconnectLink: createLinkDisconnector(redis) }) }) : undefined,
   e621Handler: e621Service ? createE621Handler({ secretKeyBase: process.env.SECRET_KEY_BASE, service:e621Service }) : undefined,
   writeReaction,
   authenticateKey, sessionViewer, readUser,

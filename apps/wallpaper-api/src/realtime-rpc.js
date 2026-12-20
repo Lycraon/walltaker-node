@@ -29,13 +29,19 @@ export function createRealtimeRpc({ repository, presence, publisher, readUser, s
         return { status: 2, transmissions: [JSON.stringify({ type: 'disconnect', reason: 'invalid_request', reconnect: false })] };
       }
       const userId = await sessionViewer(headers);
+      const connectionKey = env.connection_params?.api_key ?? headers['x-api-key'] ??
+        (/^Bearer\s+(.+)$/i.exec(headers.authorization || '')?.[1]);
+      // Invalid or empty keys leave the socket anonymous. Each link decides
+      // whether a verified API identity is required before granting access.
+      const apiUserId = connectionKey == null ? null : await authenticateKey(connectionKey);
       return { status: 1, identifiers: '{}', transmissions: [JSON.stringify({ type: 'welcome' })],
-        env: { cstate: { node_connection: randomUUID(), node_user: JSON.stringify(userId), node_links: '{}' } } };
+        env: { cstate: { node_connection: randomUUID(), node_user: JSON.stringify(userId), node_api_user: JSON.stringify(apiUserId), node_links: '{}' } } };
     }
     const cstate = { ...env.cstate };
     const connectionId = cstate.node_connection;
     if (!connectionId) return { status: 2, disconnect: true };
     const viewerId = parse(cstate.node_user, null);
+    const apiViewerId = parse(cstate.node_api_user, null);
     const links = parse(cstate.node_links);
     if (method === 'disconnect') {
       for (const { id, token } of Object.values(links)) await presence.leave(id, token);
@@ -68,6 +74,10 @@ export function createRealtimeRpc({ repository, presence, publisher, readUser, s
         if (linkIdentifier == null) return reject();
         const row = await findLink();
         if (row) {
+          const policy = await repository.connectionPolicy(row.id);
+          if (policy.required && (!apiViewerId || String(apiViewerId) !== String(row.user_id))) return reject();
+          istate.node_link_id = String(row.id);
+          istate.node_link_policy_version = policy.version;
           await watchLink(row); result.streams.push(`Link::${row.id}`);
           transmit(await publisher.linkPayload(await repository.find(String(row.id))));
         } else transmit({ success: false, why: `Link ${linkIdentifier} does not exist.` });
@@ -94,7 +104,7 @@ export function createRealtimeRpc({ repository, presence, publisher, readUser, s
           else {
             // Preserve the LinkChannel contract: invalid API keys fall back to
             // the authenticated connection, unlike the REST user-status route.
-            const user = await readUser({ username, viewerId: await authenticateKey(data.api_key) || viewerId });
+            const user = await readUser({ username, viewerId: (data.api_key == null ? null : await authenticateKey(data.api_key)) || apiViewerId || viewerId });
             if (!user) transmit({ type: 'user', success: false, why: `User ${username} does not exist.` });
             else {
               stopUser();

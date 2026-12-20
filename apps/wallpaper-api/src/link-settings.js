@@ -6,7 +6,7 @@ export class LinkValidationError extends CommandError {
 export const validId = (id) => (typeof id === 'string' || Number.isSafeInteger(id)) &&
   /^\d{1,19}$/.test(String(id)) && BigInt(id) > 0n && BigInt(id) <= 9223372036854775807n;
 export const settingFields = ['expires', 'terms', 'blacklist', 'friends_only', 'never_expires', 'theme', 'min_score', 'custom_url'];
-export const abilities = ['can_show_videos', 'can_be_set_by_porn_bot', 'can_be_set_by_lizard', 'is_kink_aligned', 'is_master_only'];
+export const abilities = ['can_show_videos', 'can_be_set_by_porn_bot', 'can_be_set_by_lizard', 'is_kink_aligned', 'is_master_only', 'requires_api_key'];
 const falseValues = [false, 0, '0', 'f', 'F', 'false', 'FALSE', 'off', 'OFF'];
 export const boolean = (value) => value == null || value === '' ? null : !falseValues.includes(value);
 

@@ -16,6 +16,8 @@ test('Node schema setup handles fresh/existing data, locks, SQL migrations, roll
     await boot.query('CREATE DATABASE '+name);const url=new URL(process.env.TEST_DATABASE_URL);url.pathname='/'+name;pool=new pg.Pool({connectionString:url.href,max:2});
     directory=await mkdtemp(join(tmpdir(),'node-schema-'));await cp(schemaDirectory,directory,{recursive:true});const options={directory,logger:{log(){}}};
     await migrate(pool,options);await migrate(pool,{...options,check:true});
+    assert.equal((await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,'requires_api_key');
+    assert.equal((await pool.query("SELECT to_regclass('index_node_link_events_on_link_id_and_id') AS name")).rows[0].name,'index_node_link_events_on_link_id_and_id');
     assert.ok((await pool.query("SELECT similarity('native','native') AS score")).rows[0].score>0.9);
     assert.equal((await pool.query('SELECT count(*) FROM users')).rows[0].count,'8');assert.equal((await pool.query('SELECT count(*) FROM wallpaper_clients')).rows[0].count,'19');
     // Rebaseline an existing installation without erasing its SQL migration
@@ -90,7 +92,8 @@ test('genuine populated Rails databases upgrade automatically and preserve all a
     assert.deepEqual(await applicationSnapshot(pool),data);
     await validateBaseline(pool,schemaDirectory);
     await migrate(pool,{...options,check:true});
-    assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count,'3');
+    assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count,'4');
+    assert.equal((await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,'requires_api_key');
     assert.equal((await pool.query('SELECT count(*) FROM node_newsroom_states')).rows[0].count,'1');
     assert.equal((await pool.query('SELECT count(*) FROM node_bot_settings')).rows[0].count,'4');
     assert.equal((await pool.query("SELECT walltaker_api_authenticate('oldkey01') AS id")).rows[0].id,'1');
@@ -167,6 +170,7 @@ test('legacy checksum/history preflight rejects tampering before changing applic
 
 test('incompatible legacy schemas fail with actionable errors and roll back all upgrade changes',{skip:!process.env.TEST_DATABASE_URL},async t=>{
   const cases=[
+    {name:'incompatible enum order',sql:"ALTER TYPE ability RENAME VALUE 'can_show_videos' TO 'unexpected_ability'",error:/ability.*enum labels differ/},
     {name:'unsupported Rails version',sql:"INSERT INTO schema_migrations(version) VALUES('20270101000000')",error:/unsupported latest version 20270101000000/},
     {name:'missing Rails history',sql:'DROP TABLE schema_migrations',error:/no Rails migration history/},
     {name:'incompatible column type',sql:'ALTER TABLE users ALTER COLUMN details TYPE text',error:/users.details.*expected character varying, found text/},

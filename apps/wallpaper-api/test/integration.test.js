@@ -7,6 +7,7 @@ import { createRedisStore } from '../src/redis.js';
 import { createWallpaperWriter } from '../src/updates.js';
 import { createHistoryReader } from '../src/history.js';
 import { setTimeout } from 'node:timers/promises';
+import { readFileSync } from 'node:fs';
 
 test('real PostgreSQL filtering, read permissions, Redis presence and rate limits', {
   skip: !process.env.TEST_DATABASE_URL,
@@ -32,16 +33,32 @@ test('real PostgreSQL filtering, read permissions, Redis presence and rate limit
         (6,1,true,false,null,null), (7,1,true,false,now()-interval '21 minutes','widgetExtension');
       UPDATE links SET expires = now()-interval '1 day' WHERE id = 4;
       CREATE ROLE node_reader LOGIN PASSWORD 'test';
+      CREATE TABLE link_abilities(link_id bigint,ability text);
+      CREATE TABLE node_link_events(id bigint,link_id bigint);
       GRANT USAGE ON SCHEMA public TO node_reader;
       GRANT SELECT (id,username,deleted_at) ON users TO node_reader;
       GRANT SELECT ON links TO node_reader;
     `);
+    const connectionGrants=readFileSync(new URL('../../../scripts/provision-wallpaper-api-reader.sh',import.meta.url),'utf8')
+      .split('\n').filter(line=>line.includes(' ON link_abilities TO ')||line.includes(' ON node_link_events TO '));
+    assert.equal(connectionGrants.length,2);
+    for(const line of connectionGrants)await admin.query(/^SELECT format\('([^']+)'/.exec(line)[1].replace('%I','node_reader'));
     const url = new URL(process.env.TEST_DATABASE_URL);
     url.username = 'node_reader'; url.password = 'test';
     reader = new pg.Pool({ connectionString: url.href, options: '-c default_transaction_read_only=on', max: 1 });
     const repository = createRepository(reader);
     const store = createRedisStore(redis);
     const now = Date.now();
+    await t.test('connection policy reads saved abilities through the restricted reader role',async()=>{
+      assert.deepEqual(await repository.connectionPolicy('1'),{required:false,version:'0'});
+      await admin.query("INSERT INTO link_abilities VALUES(1,'can_show_videos'),(2,'requires_api_key')");
+      await admin.query('INSERT INTO node_link_events VALUES(1,2),(2,2),(3,1)');
+      assert.deepEqual(await repository.connectionPolicy('1'),{required:false,version:'3'});
+      assert.deepEqual(await repository.connectionPolicy('2'),{required:true,version:'2'});
+      await admin.query("DELETE FROM link_abilities WHERE link_id=2");
+      await admin.query('INSERT INTO node_link_events VALUES(4,2)');
+      assert.deepEqual(await repository.connectionPolicy('2'),{required:false,version:'4'});
+    });
     await t.test('deleted owners are hidden, individual private and expired links remain retrievable', async () => {
       assert.equal(await repository.find('3'), null);
       assert.equal((await repository.find('2')).id, '2');

@@ -82,6 +82,19 @@ test('setup preserves original instructions, download/widget presentation and st
   assert.ok(text(output).includes('either enter your Feed ID: "12" or import one of the following files:'));
   const configs=elements(dom,node=>node.attribs.class==='client-configs')[0];assert.ok(configs);const widget=elements(configs,node=>node.attribs['data-controller']==='widget-installer')[0];assert.equal(widget.attribs.class,'as-link no-underline');assert.ok(elements(configs,node=>node.name==='a'&&'download' in node.attribs).length);assert.ok(text(output).includes('Install iOS Widget beta'));
 });
+test('WebSocket API key ability shows both toggle states without exposing a key',()=>{
+  for(const enabled of [false,true]){
+    const v=view();v.user={...user,api_key:'PRIVATE-KEY-SENTINEL'};
+    v.graph.abilities=enabled?[{link_id:12,ability:'requires_api_key'}]:[];
+    const output=String(form(v)),dom=parseDocument(output),frame=byId(dom,'link_form_abilities');
+    const toggle=elements(frame,node=>node.name==='form'&&node.attribs.action==='/links/12/abilities/requires_api_key')[0];
+    assert.ok(toggle);assert.equal(toggle.attribs.method,'post');
+    assert.equal(elements(toggle,node=>node.name==='input'&&node.attribs.name==='authenticity_token')[0].attribs.value,'test');
+    assert.ok(text(output).includes(enabled?'Make API key optional':'Require API key'));
+    assert.ok(text(output).includes('API key '+(enabled?'required':'optional')));
+    assert.doesNotMatch(output,/PRIVATE-KEY-SENTINEL/);
+  }
+});
 test('list/detail toolbars keep un-underlined links and visible heading icon spacing',()=>{
   const output=String(list(view())),dom=parseDocument(output);assert.match(output,/<ion-icon[^>]+name="document"[^>]*><\/ion-icon> Your Links/);
   assert.equal(elements(dom,node=>node.name==='a'&&node.attribs.href==='/links/wizard')[0].attribs.class,'no-underline');

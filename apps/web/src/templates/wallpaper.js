@@ -40,7 +40,7 @@ export function card(v,l) {
   <div class="link--presence"><strong class="${online?'online':'offline'}">${online?'Online':l.last_ping || l.live_client_started_at?html`<abbr title=">1 minute since last ping">Offline</abbr>`:html`<abbr title="New link with nothing currently connected">New</abbr>`}${connected?icon('pulse-sharp'):empty}</strong></div>
   <div class="link--expires">${l.never_expires?html`<em>${icon('infinite')} Never expires</em>`:html`<strong>${expired?'Expired:':'Expires:'}</strong> ${expired?new Date(l.expires).toUTCString():'in '+timeAgo(l.expires,Date.now()+2*(new Date(l.expires)-Date.now()))}`}</div>
   ${l.theme || l.min_score>0?html`<div class="link--theme"><strong>${icon('pricetag-outline')}Theme</strong><span>${l.theme} ${l.min_score>0?'score:>'+l.min_score:''}</span></div>`:empty}
-  ${(v.graph.abilities || []).some(a=>String(a.link_id)===String(l.id))?html`<div class="link--abilities"><strong>${icon('sparkles')}Abilities</strong>${(v.graph.abilities || []).filter(a=>String(a.link_id)===String(l.id)).map(a=>html`<span title="${a.ability}">${a.ability==='can_be_set_by_lizard'?html`<img src="${v.asset('images/mascot/'+({ki:'Ki',warren:'Warren',taylor:'Taylor'}[u?.mascot] || 'Ki')+'Head.png')}" class="mascot" width="22" height="22" alt="Lizard">`:icon({can_show_videos:'videocam-outline',can_be_set_by_porn_bot:'dice-outline',is_kink_aligned:'bookmark',is_master_only:'lock-closed-outline'}[a.ability] || 'sparkles')}</span>`)}</div>`:empty}
+  ${(v.graph.abilities || []).some(a=>String(a.link_id)===String(l.id))?html`<div class="link--abilities"><strong>${icon('sparkles')}Abilities</strong>${(v.graph.abilities || []).filter(a=>String(a.link_id)===String(l.id)).map(a=>html`<span title="${a.ability}">${a.ability==='can_be_set_by_lizard'?html`<img src="${v.asset('images/mascot/'+({ki:'Ki',warren:'Warren',taylor:'Taylor'}[u?.mascot] || 'Ki')+'Head.png')}" class="mascot" width="22" height="22" alt="Lizard">`:icon({can_show_videos:'videocam-outline',can_be_set_by_porn_bot:'dice-outline',is_kink_aligned:'bookmark',is_master_only:'lock-closed-outline',requires_api_key:'key'}[a.ability] || 'sparkles')}</span>`)}</div>`:empty}
   <div class="link--blacklist"><strong>${icon('cut')}Blacklist</strong><div>${tags.length?tags.map(t=>html`<span>${t}</span>`):'No Blacklisted Tags'}</div></div>
   <div class="link--terms"><blockquote>${ability(v,l,'is_kink_aligned')?html`<div class="kink_tools" style="margin-bottom: 1rem"><div class="kinks">${kinkList(v,l)}</div></div>`:empty}${linkTerms(l.terms)}</blockquote></div>
   ${parent?html`<a class="link--forked-from" href="${linkPath(parent)}">${icon('git-branch')}${owner(v,parent)?.username}#${parent.id}</a>`:empty}
@@ -336,7 +336,7 @@ export function form(v) {
     `}`;
 }
 export function abilities(v,l) {
-  const videos=ability(v,l,'can_show_videos'),bot=ability(v,l,'can_be_set_by_porn_bot'),lizardOn=ability(v,l,'can_be_set_by_lizard'),aligned=ability(v,l,'is_kink_aligned');
+  const videos=ability(v,l,'can_show_videos'),bot=ability(v,l,'can_be_set_by_porn_bot'),lizardOn=ability(v,l,'can_be_set_by_lizard'),aligned=ability(v,l,'is_kink_aligned'),keyRequired=ability(v,l,'requires_api_key');
   const lizard=['ki','warren','taylor'].includes(v.user?.mascot)?v.user.mascot:'ki',name=lizard[0].toUpperCase()+lizard.slice(1);
   const toggle=(enabled,abilityName,label)=>button(label,linkPath(l)+'/abilities/'+abilityName,v.csrf,{className:enabled?'enabled':'disabled'});
   return html`<turbo-frame id="link_form_abilities"><div class="abilities">
@@ -384,6 +384,13 @@ export function abilities(v,l) {
         </div></div></turbo-frame>`:empty}
       </div>
       <div class="abilities__ability__controls">${toggle(aligned,'is_kink_aligned',aligned?'Be less strict':'Be strict')}</div>
+    </div>
+    <div class="abilities__ability">
+      <div class="abilities__ability__title">
+        <strong>${icon(keyRequired?'key':'lock-open-outline')} API key ${keyRequired?'required':'optional'}</strong>
+        <p>${keyRequired?'Clients can only connect to this link with an API key.':'Clients can connect to this link without an API key. (Default)'}</p>
+      </div>
+      <div class="abilities__ability__controls">${toggle(keyRequired,'requires_api_key',keyRequired?'Make API key optional':'Require API key')}</div>
     </div>
   </div></turbo-frame>`;
 }

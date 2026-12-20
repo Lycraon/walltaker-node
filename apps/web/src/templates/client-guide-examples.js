@@ -9,6 +9,7 @@ async function setWallpaper(url) {
   console.log("Set wallpaper to", url);
 }
 
+// Protected links: append ?api_key=YOUR_URL_ENCODED_API_KEY to the socket URL.
 const consumer = createConsumer(WALLTAKER_SOCKET_URL);
 let currentPostUrl = null;
 let latestLink = null;
@@ -125,6 +126,7 @@ async def main():
     worker = asyncio.create_task(apply_latest())
     try:
         # The library answers native WebSocket pings and backs off on connection errors.
+        # Protected links: add additional_headers={"Authorization": "Bearer YOUR_API_KEY"}.
         async for socket in connect(WALLTAKER_SOCKET_URL,
                                     subprotocols=["actioncable-v1-json"],
                                     max_size=16 * 1024 * 1024):
@@ -198,6 +200,7 @@ int main() {
   ix::initNetSystem();
   ix::WebSocket socket;
   socket.setUrl(WALLTAKER_SOCKET_URL);
+  // Protected links: socket.setExtraHeaders({{"Authorization", "Bearer YOUR_API_KEY"}});
   socket.addSubProtocol("actioncable-v1-json");
   socket.enablePong();
   socket.enableAutomaticReconnection();

@@ -519,6 +519,21 @@ return html`
 </p>
 
 <p>
+  Link owners can enable <strong>Require API key</strong> under Abilities. For those links, connect to
+  <code>${v.baseUrl.replace(/^http/,'ws')+'/cable?api_key=YOUR_API_KEY'}</code> using the link owner's account API key.
+  Native clients can instead send <code>Authorization: Bearer YOUR_API_KEY</code> or <code>X-API-Key: YOUR_API_KEY</code>
+  as a handshake header. Authentication runs once per connection; subscription parameters stay the same.
+  Missing, empty, or invalid keys leave the socket anonymous and do not prevent connections to unprotected links.
+  Protected links receive <code>reject_subscription</code> unless the connection supplies the owner's valid key,
+  before any wallpaper data is sent or the link is marked online. A browser login does not replace the required
+  API key. API features that require a valid key remain unavailable with an invalid key.
+</p>
+<p>
+  Enabling the requirement immediately disconnects all sockets subscribed to that link, including authenticated
+  clients. Reconnect with the owner's API key. The option is off by default.
+</p>
+
+<p>
   You can also pass a client identifier during subscription, however this will only appear if a site admin adds your client to the list.
 </p>
 

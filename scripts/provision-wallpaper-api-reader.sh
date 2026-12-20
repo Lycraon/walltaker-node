@@ -16,6 +16,8 @@ SELECT format('GRANT SELECT (id, expires, terms, blacklist, post_url, post_thumb
 SELECT format('GRANT SELECT (id, username, deleted_at) ON users TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (set_count, is_reporter, is_cutie, is_supporter) ON users TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (custom_url) ON links TO %I', :'api_user') \gexec
+SELECT format('GRANT SELECT (link_id, ability) ON link_abilities TO %I', :'api_user') \gexec
+SELECT format('GRANT SELECT (id, link_id) ON node_link_events TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (id, sender_id, receiver_id, confirmed) ON friendships TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (id, friendship_id, master_id, pet_id, flair) ON leashes TO %I', :'api_user') \gexec
 -- schema.rb cannot represent SQL functions. Also install this after schema:load.

@@ -46,7 +46,11 @@ async function enableAbility(client, id, ability) {
   }
 }
 
-export function createLinkManager(pool, { baseUrl }) {
+export function createLinkManager(pool, { baseUrl, disconnectLink }) {
+  if (typeof disconnectLink !== 'function') throw Error('Link disconnector is required');
+  const disconnectIfRequired = async (result, version) => {
+    if (result.ability === 'requires_api_key' && result.enabled) await disconnectLink(result.link.id, version);
+  };
   return async (operation, input) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new CommandError(422, 'Invalid link command.');
     if (operation === 'export') {
@@ -67,6 +71,7 @@ export function createLinkManager(pool, { baseUrl }) {
     if (!creating && !validId(input.link_id)) throw new CommandError(404, 'This link does not exist.');
     const digest = createHash('sha256').update(JSON.stringify(canonical({ ...input, operation }))).digest('hex');
     const client = await pool.connect();
+    let committed = false;
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['link-command:' + input.request_key]);
@@ -76,6 +81,8 @@ export function createLinkManager(pool, { baseUrl }) {
         // Recheck the caller even on a retry; deletion replay needs no link row.
         await activeUser(client, input.actor_id, input.surrender_id, true);
         await client.query('COMMIT');
+        committed = true;
+        await disconnectIfRequired(prior.result, prior.id);
         return { ...prior.result, event_id: prior.id, replayed: true };
       }
       let link = creating ? null : (await client.query(linkQuery + ' FOR UPDATE OF l', [input.link_id])).rows[0];
@@ -136,9 +143,11 @@ export function createLinkManager(pool, { baseUrl }) {
         VALUES ($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id`,
       [input.request_key, digest, link.id, ownerId, operation, JSON.stringify(result)])).rows[0];
       await client.query('COMMIT');
+      committed = true;
+      await disconnectIfRequired(result, event.id);
       return { ...result, event_id: event.id, replayed: false };
     } catch (error) {
-      await client.query('ROLLBACK');
+      if (!committed) await client.query('ROLLBACK');
       throw error;
     } finally { client.release(); }
   };

@@ -16,6 +16,17 @@ Channel policy stays in the existing Node realtime API:
 
 - `LinkChannel`: initial/current wallpaper payload, native client identity,
   presence, and `watch_user`/`unwatch_user` audience streams.
+  Links with the `requires_api_key` ability require the owner's API key at
+  connection time, via `/cable?api_key=...`, `Authorization: Bearer ...`, or
+  `X-API-Key`. Authentication runs once and only the user ID survives in
+  connection state; credentials are stripped from subsequent RPCs.
+  Empty or invalid keys leave the connection anonymous, so unprotected links
+  still work. Protected subscriptions still require the owner's valid key.
+  The default remains public. Enabling the ability immediately closes sockets
+  subscribed to that link with the existing reconnect signal. A private Redis
+  control message carries the committed link event ID, preventing both
+  in-flight subscriptions and delivery retries from restoring old access or
+  disconnecting clients that already reconnected under the current policy.
 - `WebPresenceChannel`: signed-in browser viewing state and navigation.
 - `Turbo::StreamsChannel`: signed stream names and current private-channel
   authorization for cards, chat, comments, notifications and newsroom updates.

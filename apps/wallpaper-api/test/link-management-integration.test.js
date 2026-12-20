@@ -39,6 +39,7 @@ test('wallpaper management transactions and production role grants in PostgreSQL
       INSERT INTO friendships(id,sender_id,receiver_id,confirmed) VALUES (1,1,3,true);
       INSERT INTO leashes(friendship_id,master_id,pet_id) VALUES (1,3,1);
     `);
+    await admin.query(readFileSync(new URL('../../../db/migrations/20261219190000_add_websocket_api_key_ability.sql',import.meta.url),'utf8'));
     // Execute the GRANT statements from the deployment script, rather than a
     // separate approximation of the production permission set.
     const script = readRepositoryFile('scripts','provision-link-manager.sh');
@@ -53,7 +54,14 @@ test('wallpaper management transactions and production role grants in PostgreSQL
     }
     url.username = 'node_link_manager'; url.password = 'test';
     manager = new pg.Pool({ connectionString: url.href, max: 2 });
-    const manage = createLinkManager(manager, { baseUrl: 'https://example.test' });
+    const disconnections=[];
+    let failDisconnect=false;
+    const manage = createLinkManager(manager, { baseUrl: 'https://example.test',disconnectLink:async(id,version)=>{
+      // Publication must observe the committed setting and its durable receipt.
+      assert.equal((await admin.query('SELECT id FROM node_link_events WHERE id=$1',[version])).rowCount,1);
+      if(failDisconnect)throw Error('Redis unavailable');
+      disconnections.push([String(id),String(version)]);
+    } });
     let sequence = 0;
     const command = (operation, values = {}) => manage(operation, { actor_id: 1,request_key: 'test:' + (++sequence),...values });
     const settings = { never_expires: true,min_score: 0,blacklist: '',theme: '',friends_only: false };
@@ -105,6 +113,28 @@ test('wallpaper management transactions and production role grants in PostgreSQL
       await assert.rejects(command('update',{link_id:first.id,attributes:{terms:'Rejected changes',theme:'two tags'}}),{status:422});
       assert.equal((await admin.query('SELECT terms FROM links WHERE id=$1',[first.id])).rows[0].terms,revised);
       assert.equal(await count(),before);
+    });
+    await t.test('only the link owner can toggle the API key requirement and retries do not retoggle',async()=>{
+      const input={actor_id:1,link_id:first.id,ability:'requires_api_key',request_key:'require-key-once'};
+      const [a,b]=await Promise.all([manage('toggle-ability',input),manage('toggle-ability',input)]);
+      assert.equal(a.enabled,true);assert.equal(b.enabled,true);
+      assert.deepEqual(disconnections,[[first.id,a.event_id],[first.id,a.event_id]]);
+      assert.equal((await admin.query("SELECT count(*) FROM link_abilities WHERE link_id=$1 AND ability='requires_api_key'",[first.id])).rows[0].count,'1');
+      for(const actor_id of [2,3])await assert.rejects(command('toggle-ability',{actor_id,link_id:first.id,ability:'requires_api_key'}),{status:403});
+      assert.equal((await command('toggle-ability',{link_id:first.id,ability:'requires_api_key'})).enabled,false);
+      assert.equal(disconnections.length,2);
+    });
+    await t.test('failed disconnect publication retries the committed enable instead of toggling it off',async()=>{
+      const input={actor_id:1,link_id:first.id,ability:'requires_api_key',request_key:'require-key-publish-failure'};
+      failDisconnect=true;await assert.rejects(manage('toggle-ability',input),/Redis unavailable/);failDisconnect=false;
+      assert.equal((await admin.query("SELECT count(*) FROM link_abilities WHERE link_id=$1 AND ability='requires_api_key'",[first.id])).rows[0].count,'1');
+      const replay=await manage('toggle-ability',input);assert.equal(replay.replayed,true);assert.equal(replay.enabled,true);
+      assert.deepEqual(disconnections.at(-1),[first.id,replay.event_id]);
+      await command('toggle-ability',{link_id:first.id,ability:'requires_api_key'});
+      const before=disconnections.length;
+      await assert.rejects(manage('toggle-ability',{...input,request_key:'force-failure'}),{code:'23514'});
+      assert.equal(disconnections.length,before);
+      assert.equal((await admin.query("SELECT count(*) FROM link_abilities WHERE link_id=$1 AND ability='requires_api_key'",[first.id])).rows[0].count,'0');
     });
     await t.test('abilities toggle atomically, retries do not retoggle, and master-only permissions are preserved', async () => {
       const input = { actor_id:1,link_id:first.id,ability:'can_show_videos',request_key:'toggle-once' };

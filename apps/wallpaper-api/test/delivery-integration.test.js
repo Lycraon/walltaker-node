@@ -48,5 +48,14 @@ test('native rendering and durable deliveries acknowledge only after publication
    const event=async generation=>(await admin.query("INSERT INTO node_automation_events(request_key,generation,effects,created_at,updated_at) VALUES(md5(random()::text),$1,$2,now(),now()) RETURNING id",[generation,JSON.stringify({actions:[{target:'chyron',message:'News'}]})])).rows[0].id;
    const stale=await event(9),fresh=await event(10),before=published.length;await delivery.deliver('automation',stale);assert.equal(published.length,before);await delivery.deliver('automation',fresh);assert.equal(published.length,before+1);assert.equal(String((await admin.query('SELECT rendered_event_id FROM node_newsroom_states WHERE id=1')).rows[0].rendered_event_id),String(fresh));
   });
+  await t.test('durable link delivery retries a required disconnect before publishing wallpaper updates',async()=>{
+   const event=(await admin.query(`INSERT INTO node_link_events(request_key,payload_digest,operation,user_id,link_id,result,created_at,updated_at)
+    VALUES('require-key',repeat('a',64),'toggle-ability',1,1,'{"ability":"requires_api_key","enabled":true}',now(),now()) RETURNING id`)).rows[0];
+   failPublish=true;await assert.rejects(delivery.deliver('link',event.id));
+   assert.equal((await admin.query('SELECT delivered_at FROM node_link_events WHERE id=$1',[event.id])).rows[0].delivered_at,null);
+   failPublish=false;const before=published.length;await delivery.deliver('link',event.id);
+   assert.deepEqual(published[before],{channel:'__anycable__',stream:'Link::1',disconnect:true,version:event.id});
+   assert.ok((await admin.query('SELECT delivered_at FROM node_link_events WHERE id=$1',[event.id])).rows[0].delivered_at);
+  });
  }finally{await pool?.end();await browser?.end();await admin?.end();await bootstrap.end();}
 });

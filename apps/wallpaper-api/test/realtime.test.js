@@ -12,14 +12,14 @@ const signed = (stream) => {
   const key = pbkdf2Sync(secret, 'turbo/signed_stream_verifier_key', 1000, 64, 'sha256');
   return `${data}--${createHmac('sha256', key).update(data).digest('hex')}`;
 };
-function fixture() {
+function fixture({ keyRequired = false } = {}) {
   const calls = [];
   const row = { id: '1', user_id: '7' };
-  const repository = { findIdentifier: async (id) => ['1','slug'].includes(id) ? row : null, find: async () => row };
+  const repository = { connectionPolicy: async () => ({required:keyRequired,version:'1'}), findIdentifier: async (id) => ['1','slug'].includes(id) ? row : null, find: async () => row };
   const presence = Object.fromEntries(['join','leave','view','announce','heartbeat'].map((name) => [name, async (...args) => { calls.push([name,...args]); return true; }]));
   const rpc = createRealtimeRpc({ repository, presence, publisher: { linkPayload: async () => ({ success: true,id: 1,online: true }) },
     readUser: async ({ username, viewerId }) => username === 'missing' ? null : { username,authenticated: !!viewerId,self: viewerId === 7,friend: false },
-    sessionViewer: async (headers) => headers.cookie ? 7 : null, authenticateKey: async (key) => key === 'valid' ? 7 : null, secretKeyBase: secret, baseUrl });
+    sessionViewer: async (headers) => headers.cookie ? 7 : null, authenticateKey: async (key) => { calls.push(['authenticate',key]); return key === 'valid' ? 7 : key === 'other-user' ? 8 : null; }, secretKeyBase: secret, baseUrl });
   return { calls, rpc };
 }
 test('Turbo subscriptions verify Rails-compatible signatures and reject tampering and non-string payloads', () => {
@@ -74,6 +74,68 @@ test('watch_user switches audience streams and unwatch stops the previous subscr
   const stop = await rpc('command',{ command:'message',identifier,env:second.env,data:JSON.stringify({ action:'unwatch_user' }) });
   assert.deepEqual(stop.stopped_streams,['User::Bob::self']);
   assert.equal(JSON.parse(stop.transmissions[0]).message.watching,false);
+});
+test('protected links require connection authentication before presence or wallpaper delivery', async () => {
+  for (const link of [{id:1},{link_id:'slug'}]) for (const cookie of [undefined,'signed']) {
+    const { rpc,calls } = fixture({keyRequired:true});
+    for (const key of [undefined,'','invalid','other-user']) {
+      const env = (await rpc('connect',{env:{headers:{cookie},connection_params:{api_key:key}}})).env;
+      // A subscription key cannot replace handshake authentication.
+      const identifier = JSON.stringify({channel:'LinkChannel',...link,api_key:'valid'});
+      const result = await rpc('command',{command:'subscribe',identifier,env});
+      assert.equal(result.status,2);
+      assert.deepEqual(result.streams,[]);
+      assert.deepEqual(result.transmissions.map(JSON.parse),[{identifier,type:'reject_subscription'}]);
+      assert.equal(result.env.cstate.node_links,'{}');
+      assert.equal(calls.filter(([kind])=>kind==='join').length,0);
+    }
+    const env = (await rpc('connect',{env:{headers:{cookie},connection_params:{api_key:'valid'}}})).env;
+    assert.equal(env.cstate.node_api_user,'7');
+    assert.doesNotMatch(JSON.stringify(env),/valid/);
+    const identifier = JSON.stringify({channel:'LinkChannel',...link});
+    const result = await rpc('command',{command:'subscribe',identifier,env});
+    assert.equal(result.status,1);
+    assert.deepEqual(result.streams,['Link::1']);
+    assert.equal(JSON.parse(result.transmissions[0]).type,'confirm_subscription');
+    assert.equal(JSON.parse(result.transmissions[1]).message.id,1);
+    assert.equal(calls.filter(([kind])=>kind==='join').length,1);
+    await rpc('command',{command:'unsubscribe',identifier,env:result.env});
+    assert.equal(calls.filter(([kind])=>kind==='leave').length,1);
+  }
+});
+test('handshake authenticates keys once using URL parameters or native headers and leaves invalid keys anonymous',async()=>{
+  for(const credentials of [
+    {connection_params:{api_key:'valid'}},
+    {headers:{authorization:'Bearer valid'}},
+    {headers:{'X-API-Key':'valid'}},
+  ]){
+    const {rpc,calls}=fixture({keyRequired:true});
+    const connected=await rpc('connect',{env:credentials});assert.equal(connected.status,1);
+    for(const id of [1,'slug'])await rpc('command',{command:'subscribe',identifier:JSON.stringify({channel:'LinkChannel',id}),env:connected.env});
+    assert.deepEqual(calls.filter(([kind])=>kind==='authenticate'),[['authenticate','valid']]);
+    const watch=await rpc('command',{command:'message',identifier:JSON.stringify({channel:'LinkChannel',id:1}),env:connected.env,data:JSON.stringify({action:'watch_user',username:'Alice'})});
+    assert.equal(JSON.parse(watch.transmissions[0]).message.user.self,true);
+  }
+  for(const api_key of ['','invalid',{},['valid']]){
+    const {rpc}=fixture();
+    const result=await rpc('connect',{env:{headers:{cookie:'signed'},connection_params:{api_key}}});
+    assert.equal(result.status,1);assert.equal(result.env.cstate.node_api_user,'null');
+    assert.deepEqual(result.transmissions.map(JSON.parse),[{type:'welcome'}]);
+  }
+});
+test('public link subscriptions keep accepting anonymous and other authenticated users', async () => {
+  const {rpc} = fixture();
+  for (const api_key of [undefined,'','invalid','valid','other-user']) {
+    const env = (await rpc('connect',{env:{connection_params:{api_key}}})).env;
+    const result = await rpc('command',{command:'subscribe',identifier:JSON.stringify({channel:'LinkChannel',id:1}),env});
+    assert.equal(result.status,1);
+    assert.deepEqual(result.streams,['Link::1']);
+    if (!api_key || api_key==='invalid') {
+      const watch=await rpc('command',{command:'message',identifier:JSON.stringify({channel:'LinkChannel',id:1}),env:result.env,data:JSON.stringify({action:'watch_user',username:'Alice'})});
+      assert.equal(JSON.parse(watch.transmissions[0]).message.user.authenticated,false);
+      assert.deepEqual(watch.streams,['User::Alice::anonymous']);
+    }
+  }
 });
 test('subscription RPC retries reuse presence membership even when the first response was lost', async () => {
   const { rpc,calls } = fixture();

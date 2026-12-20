@@ -2,9 +2,11 @@ import{browserEventSeeds}from'./browser-events.js';
 import{browserGraph}from'./browser-graph.js';
 const reference=(_type,id)=>id;
 import{filterProfileDomains}from'./profile-domains.js';
+import{createLinkDisconnector}from'./link-connections.js';
 const kinds=['wallpaper','reaction','link','account','social','tracker','moderation','automation'];
 const tables=Object.fromEntries(kinds.map(kind=>[kind,'node_'+kind+'_events']));
 export function createNativeDelivery({pool,browserPool,renderer,redis,queue,discovery,automation,moderation,accounts,sendReset,store,logger=console}) {
+ const disconnectLink=createLinkDisconnector(redis);
  const publish=(stream,html)=>redis.publish('__anycable__',JSON.stringify({stream,data:JSON.stringify(html)}));
  const turbo=(action,target,html='')=>`<turbo-stream action="${action}" target="${target}">${action==='remove'?'':`<template>${html}</template>`}</turbo-stream>`;
  const recordStream=(type,id)=>Buffer.from(`gid://walltaker/${type}/${id}`).toString('base64url');
@@ -64,6 +66,8 @@ export function createNativeDelivery({pool,browserPool,renderer,redis,queue,disc
   await c.query('UPDATE node_moderation_events SET effects=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1',[event.id,JSON.stringify({...event.effects,scrub_cursor:result.profiles.at(-1).id})]);return false;
  }
  async function effects(c,kind,event){
+  if(kind==='link'&&event.result?.ability==='requires_api_key'&&event.result.enabled)
+   await disconnectLink(event.link_id,event.id);
   if(kind==='automation'){await newsroom(c,event);return true;}
   if(kind==='moderation'&&event.effects.scrub&&!await scrub(c,event))return false;
   if(kind==='account'&&event.operation==='reset-request'){
