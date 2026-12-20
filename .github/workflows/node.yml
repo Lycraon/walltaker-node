@@ -1,10 +1,11 @@
-name: Node services
+name: Node tests
 on:
   push:
     branches: [node, main, 'dev-*']
   pull_request:
 jobs:
   test:
+    name: Test suites
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
