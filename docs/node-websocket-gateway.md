@@ -10,7 +10,7 @@ The host port and public `wss://devenv.playctrl.me/cable` endpoint are unchanged
 membership and notification audiences still use the existing Node authority.
 No frontend forms, wording, layout or client API URLs change in this migration.
 
-The [gateway documentation](../services/cable/README.md) describes protocol
+The [gateway documentation](../apps/cable/README.md) describes protocol
 compatibility, bounds, deployment, native ping/pong and presence cleanup.
 Its existing 3-second pings, 60-second native-pong timeout, 30-second lease
 renewal and five-minute fallback leases are preserved. The gateway automatically

@@ -1,8 +1,10 @@
+# first ignore everything
 **
+# then only allow the directories we allow
 !package.json
 !package-lock.json
-!services/
-!services/**
+!apps/
+!apps/**
 !app/
 !app/javascript/
 !app/javascript/**
@@ -10,18 +12,46 @@
 !app/assets/**
 !public/
 !public/**
+# allow db files
 !db/
 !db/schema.sql
 !db/baseline.json
 !db/migrations/
 !db/migrations/**
+
+# allow script files
 !scripts/
 !scripts/provision-*.sh
+
+# refilter the unwanted files 
+**/.git
+**/.gitignore
+**/.dockerignore
+**/.idea
+**/.vscode
+**/.cache
+**/.next
+**/.turbo
+**/.bundle
+**/coverage
+**/__pycache__
+**/.eslintcache
+**/.prettiercache
+**/eslint.config.*
+**/.eslintrc*
+**/.prettierrc*
 **/node_modules
 **/dist
+**/build
 **/tmp
 **/log
+**/logs
+**/storage
+**/*.tsbuildinfo
+**/*.pyc
+**/*.sqlite3
+**/*.sqlite3-*
 **/*.env
+**/*.env.*
 **/*.dump
-
-public/assets/
+**/public/assets/

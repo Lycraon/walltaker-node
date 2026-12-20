@@ -1,0 +1,43 @@
+services:
+  migrate:
+    build:
+      context: .turbo/prune/database/full
+      dockerfile: apps/database/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""
+  accounts:
+    build:
+      context: .turbo/prune/accounts/full
+      dockerfile: apps/accounts/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""
+  e621_media:
+    build:
+      context: .turbo/prune/e621-media/full
+      dockerfile: apps/e621-media/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""
+  wallpaper_api:
+    build:
+      context: .turbo/prune/wallpaper-api/full
+      dockerfile: apps/wallpaper-api/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""
+  node_web:
+    build:
+      context: .turbo/prune/web/full
+      dockerfile: apps/web/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""
+  cable:
+    build:
+      context: .turbo/prune/cable/full
+      dockerfile: apps/cable/Dockerfile
+      args:
+        APP_DIR: .
+        WORKSPACE: ""

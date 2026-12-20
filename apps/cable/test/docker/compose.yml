@@ -1,0 +1,25 @@
+services:
+  redis:
+    image: redis:7-alpine
+    mem_limit: 32m
+    memswap_limit: 48m
+    cpus: 0.25
+  test:
+    build:
+      context: ../../../../
+      dockerfile: apps/cable/Dockerfile
+      args:
+        APP_DIR: apps/cable
+        WORKSPACE: "@walltaker/cable"
+    command: ["npm", "test", "--workspace=@walltaker/cable"]
+    mem_limit: 160m
+    memswap_limit: 192m
+    cpus: 0.5
+    volumes:
+      - ..:/app/apps/cable/test:ro
+      - ../../src:/app/apps/cable/src:ro
+      - ../../../wallpaper-api/src:/app/apps/wallpaper-api/src:ro
+      - ../../../wallpaper-api/package.json:/app/apps/wallpaper-api/package.json:ro
+    environment:
+      TEST_REDIS_URL: redis://redis:6379/0
+    depends_on: [redis]

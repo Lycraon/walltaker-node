@@ -219,7 +219,7 @@ These are controls/redirects, not additional read-only pages. Test deliberately 
 - Blazer upload pages (`/blazer/uploads`, `/new`, `/<upload_id>`, `/<upload_id>/edit`) exist only when uploads are configured; uploads are not enabled in the checked-in configuration.
 - `/_internal/*` and `/_anycable*` are private service endpoints and should not be browsable publicly.
 
-Sources: `config/routes.rb`, `nuttracker/config/routes.rb`, `services/web/src/routes.js`, implemented controller actions, and the installed Blazer engine routes.
+Sources: `config/routes.rb`, `nuttracker/config/routes.rb`, `apps/web/src/routes.js`, implemented controller actions, and the installed Blazer engine routes.
 
 Wallpaper/search/wizard browser flows now use native Node templates. See the
 [focused page and interaction checklist](wallpaper-browser-verification.md).

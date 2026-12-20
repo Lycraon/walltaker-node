@@ -39,10 +39,24 @@
 # Ignore environment files (does not include .env.example etc).
 *.env
 *.env.prod
+*.env.production
+
 
 # Local database dumps and Docker volumes
 *.dump
 .docker/volumes/
 __pycache__/
 node_modules/
-/services/web/dist/
+/apps/web/dist/
+
+# Turborepo
+.turbo
+
+
+# TypeScript build metadata
+*.tsbuildinfo
+
+# Build outputs
+dist/
+build/
+.next/

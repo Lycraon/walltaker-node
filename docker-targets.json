@@ -1,0 +1,23 @@
+{
+  "accounts": {
+    "dockerfile": "apps/accounts/Dockerfile"
+  },
+  "cable": {
+    "dockerfile": "apps/cable/Dockerfile"
+  },
+  "database": {
+    "dockerfile": "apps/database/Dockerfile",
+    "prune": ["db", "scripts"]
+  },
+  "e621-media": {
+    "dockerfile": "apps/e621-media/Dockerfile"
+  },
+  "wallpaper-api": {
+    "dockerfile": "apps/wallpaper-api/Dockerfile",
+    "prune": ["apps/e621-media/src/token.js"]
+  },
+  "web": {
+    "dockerfile": "apps/web/Dockerfile",
+    "prune": ["app", "public", "apps/wallpaper-api/src/browser-cookies.js", "apps/e621-media/src/token.js"]
+  }
+}

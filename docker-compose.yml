@@ -2,7 +2,10 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: services/database/Dockerfile
+      dockerfile: apps/database/Dockerfile
+      args:
+        APP_DIR: apps/database
+        WORKSPACE: "@walltaker/database"
     restart: "no"
     mem_limit: 128m
     memswap_limit: 160m
@@ -46,7 +49,13 @@ services:
   node_web:
     build:
       context: .
-      dockerfile: services/web/Dockerfile
+      dockerfile: apps/web/Dockerfile
+      args:
+        APP_DIR: apps/web
+        WORKSPACE: "@walltaker/web"
+        COMMIT_HASH: ${COMMIT_HASH:-${WALLTAKER_GIT_COMMIT_HASH:-}}
+        RELEASE_CREATED_AT: ${RELEASE_CREATED_AT:-${WALLTAKER_GIT_COMMIT_TIME:-}}
+        COMMIT_LINK: ${COMMIT_LINK:-}
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 160m
@@ -60,9 +69,6 @@ services:
       NODE_WEB_ASSET_DIR: /app/web/dist
       # Outer TLS proxy and the internal Nginx router.
       NODE_WEB_TRUST_PROXY_HOPS: "2"
-      COMMIT_HASH: ${COMMIT_HASH:-${WALLTAKER_GIT_COMMIT_HASH:-}}
-      COMMIT_LINK: ${COMMIT_LINK:-}
-      RELEASE_CREATED_AT: ${RELEASE_CREATED_AT:-${WALLTAKER_GIT_COMMIT_TIME:-}}
     depends_on:
       - wallpaper_api
     networks:
@@ -72,13 +78,16 @@ services:
   accounts:
     build: 
       context: .
-      dockerfile: services/accounts/Dockerfile
+      dockerfile: apps/accounts/Dockerfile
+      args:
+        APP_DIR: apps/accounts
+        WORKSPACE: "@walltaker/accounts"
     restart: unless-stopped
     mem_limit: 160m
     memswap_limit: 192m
     cpus: 0.5
     environment:
-      DATABASE_URL: postgres://${ACCOUNTS_DB_USER}:${ACCOUNTS_DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
+      DATABASE_URL: postgres://${ACCOUNTS_DB_USER:?ACCOUNTS_DB_USER is required}:${ACCOUNTS_DB_PASSWORD:?ACCOUNTS_DB_PASSWORD is required}@${DB_HOST}:${DB_PORT}/${DB_NAME}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
     depends_on:
       migrate:
@@ -92,7 +101,7 @@ services:
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-3000}:8080"
     volumes:
-      - ./services/router/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - node_web
       - e621_media
@@ -104,7 +113,10 @@ services:
   e621_media:
     build: 
       context: .
-      dockerfile: services/e621-media/Dockerfile
+      dockerfile: apps/e621-media/Dockerfile
+      args:
+        APP_DIR: apps/e621-media
+        WORKSPACE: "@walltaker/e621-media"
     restart: unless-stopped
     environment:
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
@@ -115,7 +127,10 @@ services:
   wallpaper_api:
     build:
       context: .
-      dockerfile: services/wallpaper-api/Dockerfile
+      dockerfile: apps/wallpaper-api/Dockerfile
+      args:
+        APP_DIR: apps/wallpaper-api
+        WORKSPACE: "@walltaker/wallpaper-api"
     restart: unless-stopped
     mem_limit: 256m
     memswap_limit: 320m
@@ -169,7 +184,7 @@ services:
     environment:
       POSTGRES_USER: ${DB_ADMIN_USER}
       POSTGRES_DB: ${DB_NAME}
-      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?DB_ADMIN_PASSWORD is required}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
       interval: 30s
@@ -196,7 +211,10 @@ services:
     image: walltaker-cable
     build: 
       context: .
-      dockerfile: services/cable/Dockerfile
+      dockerfile: apps/cable/Dockerfile
+      args:
+        APP_DIR: apps/cable
+        WORKSPACE: "@walltaker/cable"
     restart: unless-stopped
     stop_grace_period: 15s
     mem_limit: 128m
