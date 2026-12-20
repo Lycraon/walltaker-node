@@ -9,7 +9,12 @@ services:
     image: node:24-alpine
     command: [node, -e, "require('node:http').createServer((req,res)=>res.end('gateway')).listen(8080,'0.0.0.0')"]
   e621_media:
-    build: ../..
+    build:
+      context: ../../../../
+      dockerfile: apps/e621-media/Dockerfile
+      args:
+        APP_DIR: apps/e621-media
+        WORKSPACE: "@walltaker/e621-media"
     environment:
       SECRET_KEY_BASE: node-proxy-test-secret
       E621_USER_AGENT: Walltaker-test (by test on e621)

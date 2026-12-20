@@ -1,6 +1,11 @@
 services:
   accounts_test:
-    build: ../../../accounts
+    build:
+      context: ../../../../
+      dockerfile: apps/accounts/Dockerfile
+      args:
+        APP_DIR: apps/accounts
+        WORKSPACE: "@walltaker/accounts"
     command: ["npm", "test"]
     mem_limit: 160m
     memswap_limit: 192m
@@ -41,8 +46,11 @@ services:
     memswap_limit: 224m
     cpus: 0.5
     build:
-      context: ../../..
-      dockerfile: wallpaper-api/Dockerfile
+      context: ../../../../
+      dockerfile: apps/wallpaper-api/Dockerfile
+      args:
+        APP_DIR: apps/wallpaper-api
+        WORKSPACE: "@walltaker/wallpaper-api"
     command: ["npm", "test"]
     volumes:
       - ..:/app/wallpaper-api/test:ro

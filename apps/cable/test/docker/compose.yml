@@ -5,7 +5,12 @@ services:
     memswap_limit: 48m
     cpus: 0.25
   test:
-    build: ../..
+    build:
+      context: ../../../../
+      dockerfile: apps/cable/Dockerfile
+      args:
+        APP_DIR: apps/cable
+        WORKSPACE: "@walltaker/cable"
     command: [npm, test]
     mem_limit: 160m
     memswap_limit: 192m
