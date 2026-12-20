@@ -13,23 +13,24 @@ const signed=name=>{const payload=Buffer.from(JSON.stringify(name)).toString('ba
 const identifier=(channel,params={})=>JSON.stringify({channel,...params});
 async function until(predicate,timeout=1500){const end=Date.now()+timeout;while(!predicate()){if(Date.now()>=end)assert.fail('Timed out waiting for gateway state');await delay(5);}}
 async function setup(t,options={}){
-  const state={calls:[],joins:new Map(),views:new Map(),heartbeats:0,leaves:0,ready:true};
+  const state={calls:[],joins:new Map(),views:new Map(),heartbeats:0,leaves:0,ready:true,policyVersion:'0'};
   const row={id:'1',user_id:'1',post_description:'x'.repeat(20000)};
   const rpc=createRealtimeRpc({secretKeyBase:secret,baseUrl,
-    repository:{async findIdentifier(id){return ['1','slug'].includes(id)?row:null;},async find(){return row;}},
+    repository:{async connectionPolicy(){return {required:state.keyRequired===true,version:state.policyVersion};},async findIdentifier(id){return ['1','slug'].includes(id)?row:null;},async find(){return row;}},
     presence:{async join(id,token){state.joins.set(token,id);return true;},async leave(id,token){state.joins.delete(token);state.leaves++;},async view(id,connection,link){if(!id)return;if(link)state.views.set(connection,link);else state.views.delete(connection);},async heartbeat(){state.heartbeats++;},async announce(){}},
     publisher:{async linkPayload(){return {...row,success:true};}},
     readUser:async({username,viewerId})=>username==='missing'?null:{username,authenticated:!!viewerId,self:viewerId===1,friend:viewerId===2},
     sessionViewer:async headers=>headers.cookie==='user=1'?1:headers.cookie==='user=2'?2:null,
-    authenticateKey:async key=>key==='owner-key'?1:null,
+    authenticateKey:async key=>key==='owner-key'?1:key==='other-key'?2:null,
     authorizeStream:async(stream,user)=>!stream.startsWith('private:')||stream==='private:'+user,
   });
   const gateway=createGateway({rpc:async(method,input)=>{state.calls.push({method,input:structuredClone(input)});return options.rpc?options.rpc(method,input,rpc):rpc(method,input);},isReady:()=>state.ready,logger:{warn(){}},...options.gateway});
   await new Promise(resolve=>gateway.server.listen(0,'127.0.0.1',resolve));
   const address='ws://127.0.0.1:'+gateway.server.address().port+'/cable';
   t.after(()=>gateway.stop({timeout:1500}));
-  async function client({headers={},autoPong=true,protocols=['actioncable-v1-json','actioncable-unsupported']}={}){
-    const ws=new WebSocket(address,protocols,{headers,autoPong,perMessageDeflate:false}),messages=[];let closed=false,code;
+  async function client({headers={},apiKey,autoPong=true,protocols=['actioncable-v1-json','actioncable-unsupported']}={}){
+    const url=new URL(address);if(apiKey!==undefined)url.searchParams.set('api_key',apiKey);
+    const ws=new WebSocket(url,protocols,{headers,autoPong,perMessageDeflate:false}),messages=[];let closed=false,code;
     ws.on('message',data=>messages.push(JSON.parse(data)));ws.on('close',value=>{closed=true;code=value;});ws.on('error',()=>{});
     await until(()=>ws.readyState!==WebSocket.CONNECTING);t.after(()=>ws.terminate());
     const next=async(predicate=()=>true)=>{await until(()=>messages.some(predicate)||closed);const index=messages.findIndex(predicate);assert.notEqual(index,-1,'Connection closed before expected message');return messages.splice(index,1)[0];};
@@ -55,6 +56,84 @@ test('signed Turbo streams and private channel policy are enforced by the existi
   const {client,gateway}=await setup(t),c=await client({headers:{cookie:'user=1',origin:baseUrl}});await c.next();
   for(const id of [identifier('Turbo::StreamsChannel',{signed_stream_name:'forged'}),identifier('Turbo::StreamsChannel',{signed_stream_name:signed('private:2')}),identifier('UnknownChannel')]){c.send('subscribe',id);assert.equal((await c.next()).type,'reject_subscription');}
   const id=identifier('Turbo::StreamsChannel',{signed_stream_name:signed('private:1')});c.send('subscribe',id);await c.next();gateway.broadcast(JSON.stringify({stream:'private:1',data:JSON.stringify('<turbo-stream>HTML</turbo-stream>')}));assert.deepEqual(await c.next(),{identifier:id,message:'<turbo-stream>HTML</turbo-stream>'});assert.equal(gateway.stats().subscriptions,1);
+});
+test('protected links reject unauthorized clients without presence or broadcasts and accept the owner key',async t=>{
+  const {client,state,gateway}=await setup(t);state.keyRequired=true;
+  const denied=await client({headers:{cookie:'user=1',origin:baseUrl}});await denied.next();
+  for(const api_key of [undefined,'owner-key']){
+    const id=identifier('LinkChannel',{link_id:'slug',api_key});denied.send('subscribe',id);
+    assert.deepEqual(await denied.next(),{identifier:id,type:'reject_subscription'});
+    denied.send('message',id,{action:'check'});
+  }
+  assert.equal(state.joins.size,0);assert.equal(gateway.stats().subscriptions,0);assert.equal(gateway.stats().streams,0);
+  const allowed=await client({apiKey:'owner-key'});await allowed.next();const id=identifier('LinkChannel',{id:1});
+  allowed.send('subscribe',id);assert.equal((await allowed.next()).type,'confirm_subscription');assert.equal((await allowed.next()).message.success,true);
+  gateway.broadcast(JSON.stringify({stream:'Link::1',data:JSON.stringify({updated:true})}));
+  assert.equal((await allowed.next()).message.updated,true);assert.equal(state.joins.size,1);
+  await delay(20);assert.equal(denied.messages.length,0);
+  allowed.send('unsubscribe',id);await until(()=>state.joins.size===0);
+  state.keyRequired=false;const publicId=identifier('LinkChannel',{link_id:'slug'});denied.send('subscribe',publicId);
+  assert.equal((await denied.next()).type,'confirm_subscription');assert.equal((await denied.next()).message.success,true);
+});
+test('handshake URL and header keys authenticate once and credentials do not travel with later commands',async t=>{
+  const {client,state}=await setup(t);state.keyRequired=true;
+  for(const credentials of [{apiKey:'owner-key'},{headers:{authorization:'Bearer owner-key'}},{headers:{'x-api-key':'owner-key'}}]){
+    const c=await client(credentials);assert.equal((await c.next()).type,'welcome');
+    const id=identifier('LinkChannel',{id:1});c.send('subscribe',id);assert.equal((await c.next()).type,'confirm_subscription');await c.next();
+    c.send('message',id,{action:'heartbeat'});await until(()=>state.calls.at(-1).input.command==='message');
+    const env=state.calls.at(-1).input.env;assert.equal(env.cstate.node_api_user,'1');
+    assert.doesNotMatch(JSON.stringify(env),/owner-key|Bearer/);
+  }
+  for(const apiKey of ['','invalid']){
+    const c=await client({apiKey});assert.deepEqual(await c.next(),{type:'welcome'});
+    c.send('subscribe',identifier('LinkChannel',{id:1}));assert.equal((await c.next()).type,'reject_subscription');assert.equal(c.closed,false);
+  }
+  const other=await client({apiKey:'other-key'});await other.next();other.send('subscribe',identifier('LinkChannel',{id:1}));assert.equal((await other.next()).type,'reject_subscription');
+});
+test('empty and invalid connection keys allow public links while protected links and authenticated user data stay restricted',async t=>{
+  const {client,state}=await setup(t);
+  for(const credentials of [
+    {apiKey:''},{apiKey:'invalid'},
+    {headers:{authorization:'Bearer invalid'}},
+    {headers:{'x-api-key':''}},{headers:{'x-api-key':'invalid'}},
+  ]){
+    state.keyRequired=false;
+    const c=await client(credentials);assert.equal((await c.next()).type,'welcome');
+    const id=identifier('LinkChannel',{link_id:'slug'});
+    c.send('subscribe',id);assert.equal((await c.next()).type,'confirm_subscription');assert.equal((await c.next()).message.success,true);
+    c.send('message',id,{action:'watch_user',username:'Alice'});
+    const user=(await c.next()).message.user;assert.equal(user.authenticated,false);assert.equal(user.self,false);
+    c.send('unsubscribe',id);await until(()=>state.joins.size===0);
+    state.keyRequired=true;c.send('subscribe',id);assert.equal((await c.next()).type,'reject_subscription');assert.equal(state.joins.size,0);assert.equal(c.closed,false);
+    state.keyRequired=false;c.send('subscribe',id);assert.equal((await c.next()).type,'confirm_subscription');await c.next();
+    c.ws.close();await until(()=>c.closed&&state.joins.size===0);
+  }
+});
+test('enabling the requirement closes all existing link sockets and replayed disconnects spare new authenticated connections',async t=>{
+  const {client,state,gateway}=await setup(t),anonymous=await client(),authenticated=await client({apiKey:'owner-key'}),unrelated=await client();
+  for(const c of [anonymous,authenticated,unrelated])await c.next();
+  const id=identifier('LinkChannel',{link_id:'slug'});
+  for(const c of [anonymous,authenticated]){c.send('subscribe',id);await c.next();await c.next();}
+  unrelated.send('subscribe',identifier('WebPresenceChannel'));await unrelated.next();
+  state.keyRequired=true;state.policyVersion='1';
+  const revoke=JSON.stringify({stream:'Link::1',disconnect:true,version:'1'});gateway.broadcast(revoke);
+  gateway.broadcast(JSON.stringify({stream:'Link::1',data:JSON.stringify({private:'must not arrive'})}));
+  for(const c of [anonymous,authenticated]){assert.deepEqual(await c.next(),{type:'disconnect',reason:'server_restart',reconnect:true});await until(()=>c.closed);assert.equal(c.messages.length,0);}
+  await until(()=>state.joins.size===0);assert.equal(unrelated.closed,false);
+  const reconnect=await client({apiKey:'owner-key'});await reconnect.next();reconnect.send('subscribe',id);await reconnect.next();await reconnect.next();
+  gateway.broadcast(revoke);gateway.broadcast(JSON.stringify({stream:'Link::1',data:JSON.stringify({fresh:true})}));assert.equal((await reconnect.next()).message.fresh,true);assert.equal(reconnect.closed,false);
+  const denied=await client();await denied.next();denied.send('subscribe',id);assert.equal((await denied.next()).type,'reject_subscription');
+  state.keyRequired=false;state.policyVersion='2';denied.send('subscribe',id);assert.equal((await denied.next()).type,'confirm_subscription');await denied.next();
+  gateway.broadcast(revoke);await delay(20);assert.equal(denied.closed,false);
+  state.keyRequired=true;state.policyVersion='3';gateway.broadcast(JSON.stringify({stream:'Link::1',disconnect:true,version:'3'}));
+  for(const c of [denied,reconnect]){assert.equal((await c.next()).type,'disconnect');await until(()=>c.closed);}
+});
+test('a policy change during subscribe closes the socket before its confirmation or initial payload',async t=>{
+  let release,entered=false;const gate=new Promise(resolve=>{release=resolve;});
+  const {client,state,gateway}=await setup(t,{rpc:async(method,input,rpc)=>{const result=await rpc(method,input);if(input.command==='subscribe'){entered=true;await gate;}return result;}});
+  const c=await client();await c.next();c.send('subscribe',identifier('LinkChannel',{id:'slug'}));await until(()=>entered);
+  state.keyRequired=true;state.policyVersion='1';gateway.broadcast(JSON.stringify({stream:'Link::1',disconnect:true,version:'1'}));release();
+  assert.equal((await c.next()).type,'disconnect');await until(()=>c.closed&&state.joins.size===0);assert.equal(c.messages.length,0);
 });
 test('one stream can feed two identifiers without cross-unsubscribe or cross-client leakage',async t=>{
   const {client,gateway}=await setup(t),a=await client(),b=await client();await a.next();await b.next();const id1=identifier('Turbo::StreamsChannel',{signed_stream_name:signed('public')}),id2=identifier('Turbo::StreamsChannel',{signed_stream_name:signed('public'),extra:1});
@@ -128,7 +207,7 @@ test('HTTP RPC uses its own HMAC credential, bounded concurrency and Node respon
   const bad=createRpcClient({url:'http://realtime/rpc',secretKeyBase:secret,fetchImpl:async()=>Response.json({status:99})});await assert.rejects(bad('connect',{}),/Invalid/);await assert.rejects(client('forged',{}),/Invalid/);
 });
 test('actual authenticated HTTP RPC transport preserves the protocol and graceful shutdown removes presence',async t=>{
-  let leaves=0;const rpc=createRealtimeRpc({secretKeyBase:secret,baseUrl,repository:{async findIdentifier(){return {id:'1'};},async find(){return {id:'1'};}},presence:{async join(){return true;},async leave(){leaves++;},async view(){},async heartbeat(){}},publisher:{async linkPayload(){return {id:'1',success:true};}},sessionViewer:async()=>null,authenticateKey:async()=>null,readUser:async()=>null});
+  let leaves=0;const rpc=createRealtimeRpc({secretKeyBase:secret,baseUrl,repository:{async connectionPolicy(){return {required:false,version:'0'};},async findIdentifier(){return {id:'1'};},async find(){return {id:'1'};}},presence:{async join(){return true;},async leave(){leaves++;},async view(){},async heartbeat(){}},publisher:{async linkPayload(){return {id:'1',success:true};}},sessionViewer:async()=>null,authenticateKey:async()=>null,readUser:async()=>null});
   const handler=createRealtimeHandler({rpc,secretKeyBase:secret}),api=http.createServer((req,res)=>handler(req,res,new URL(req.url,'http://localhost')));await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{api.close(resolve);api.closeAllConnections();}));
   const gateway=createGateway({rpc:createRpcClient({url:'http://127.0.0.1:'+api.address().port+'/_internal/realtime-rpc',secretKeyBase:secret})});await new Promise(resolve=>gateway.server.listen(0,'127.0.0.1',resolve));t.after(()=>gateway.stop({timeout:100}));
   const ws=new WebSocket('ws://127.0.0.1:'+gateway.server.address().port+'/cable','actioncable-v1-json');ws.on('error',()=>{});const messages=[];ws.on('message',data=>messages.push(JSON.parse(data)));await until(()=>messages.some(m=>m.type==='welcome'));ws.send(JSON.stringify({command:'subscribe',identifier:identifier('LinkChannel',{id:1})}));await until(()=>messages.some(m=>m.message?.success));await gateway.stop({timeout:1000});assert.equal(leaves,1);assert.ok(messages.some(m=>m.type==='disconnect'&&m.reconnect));

@@ -7,6 +7,11 @@ const SELECT = `SELECT l.id, l.expires, l.terms, l.blacklist, l.post_url, l.post
 
 export function createRepository(pool) {
   return {
+    async connectionPolicy(id) {
+      return (await pool.query(`SELECT EXISTS(SELECT 1 FROM link_abilities
+        WHERE link_id=$1 AND ability::text='requires_api_key') AS required,
+        COALESCE((SELECT id FROM node_link_events WHERE link_id=$1 ORDER BY id DESC LIMIT 1),0)::text AS version`, [id])).rows[0];
+    },
     async findIdentifier(identifier) {
       if (!identifier || identifier.length > 255) return null;
       if (/^\d{1,19}$/.test(identifier) && BigInt(identifier) <= 9223372036854775807n) {

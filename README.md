@@ -40,9 +40,15 @@ You can make your own Walltaker client! A user should be able to supply any link
 
 ### Connect To A Link
 
-🔓 No API key required
+🔓/🔑 API key required when the link owner enables **Require API key** under Abilities
 
 Open a WebSocket connection to Walltaker at wss://walltaker.lycraon.online/cable, then subscribe to LinkChannel. Supply the user's link ID as link_id (or id). Both numeric and custom link IDs are accepted.
+
+For protected links, supply the link owner's account API key when opening the socket:
+`wss://walltaker.lycraon.online/cable?api_key=YOUR_API_KEY`.
+Native clients can instead send `Authorization: Bearer YOUR_API_KEY` or `X-API-Key: YOUR_API_KEY` in the handshake. The key is authenticated once per connection; subscription identifiers stay unchanged. Missing, empty, or invalid keys leave the socket anonymous and do not prevent connections to unprotected links. Protected link subscriptions receive `reject_subscription` unless the connection supplied the owner's valid key, before any wallpaper data is sent or the link is marked online. Browser sessions do not replace this key. API features that require a valid key remain unavailable with an invalid key.
+
+Enabling this ability immediately disconnects every socket subscribed to that link, including authenticated clients. Clients reconnect using the same URL and protocol with the owner's API key. Other links are unaffected unless they share the disconnected socket. The option is off by default.
 
 You can also pass a client identifier during subscription, however this will only appear on the site if a site admin adds your client identifier to the list of clients.
 

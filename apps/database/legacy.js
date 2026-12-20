@@ -40,7 +40,7 @@ async function catalog(client, schema) {
       FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_class c ON c.oid=x.indrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_constraint k ON k.conindid=i.oid
       WHERE n.nspname=$1 AND k.oid IS NULL ORDER BY i.relname`),
-    enums: await query(`SELECT t.typname AS name, array_agg(e.enumlabel ORDER BY e.enumsortorder) AS labels
+    enums: await query(`SELECT t.typname AS name, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
       FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace JOIN pg_enum e ON e.enumtypid=t.oid
       WHERE n.nspname=$1 GROUP BY t.typname`),
     functions: await query(`SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS arguments,
@@ -87,7 +87,8 @@ export async function upgradeLegacy(client, baseline) {
   for (const type of expected.enums) {
     const found = actual.enums.find(t => t.name === type.name);
     if (!found) await client.query(`CREATE TYPE ${tableName(type.name)} AS ENUM (${type.labels.map(literal).join(',')})`);
-    else if (JSON.stringify(found.labels) !== JSON.stringify(type.labels)) unsafe(type.name, 'enum labels differ from the Node baseline');
+    // Later Node migrations may append enum values before a database is re-adopted.
+    else if (JSON.stringify(found.labels.slice(0, type.labels.length)) !== JSON.stringify(type.labels)) unsafe(type.name, 'enum labels differ from the Node baseline');
   }
   for (const table of expected.tables) {
     if (!tables.has(table.name)) await client.query('CREATE TABLE ' + tableName(table.name) + ' ()');
