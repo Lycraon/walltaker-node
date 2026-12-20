@@ -1,17 +1,36 @@
-name: Node tests
+name: Node services
 on:
   push:
     branches: [node, main, 'dev-*']
   pull_request:
+env:
+  NODE_VERSION: '24'
 jobs:
-  test:
-    name: Test suites
+  build:
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: npm run build --if-present
+
+  test:
+    name: Test suites
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Run Node services test suite
         run: ./scripts/test
