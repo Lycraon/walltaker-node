@@ -20,6 +20,7 @@ export function clientIp(req, hops = 0) {
 
 export function publicBaseUrl(req, configuredBaseUrl, allowedHosts = []) {
   const configured = new URL(configuredBaseUrl);
+  if (!allowedHosts.length) return configured.origin;
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
   const hostHeader = forwardedHost || String(req.headers.host || '').split(',')[0].trim();
