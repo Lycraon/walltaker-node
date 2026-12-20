@@ -165,10 +165,14 @@ test('SQL service checks authority before metadata/queries and always rolls back
 });
 test('native help preserves original static paragraphs, hosts its images natively, and generates origin-specific guide examples',async t=>{
   const {get}=await fixture(t,{anonymous:true});
-  for(const name of ['index','faq','client_guide','deprecated_client_guide']){
+  for(const name of ['index','faq','client_guide','deprecated_client_guide']) {
     const response=await get('/help'+(name==='index'?'':'/'+name));const output=await response.text(),plain=s=>s.replace(/<[^>]*>/g,' ').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim();
-    for(const paragraph of copy.help[name])assert.ok(plain(output).includes(paragraph),name+': '+paragraph);
-    if(name==='index')assert.match(output,/\/node-assets\/images\/help\//);
-    if(name==='client_guide'){assert.match(output,/ws:\/\/localhost\/cable/);assert.match(output,/data-example="reaction-response"/);assert.match(output,/class="client-guide"/);}
+    for(const paragraph of copy.help[name])
+      assert.ok(plain(output).includes(paragraph),name+': '+paragraph);
+    if(name==='index')
+      assert.match(output,/\/node-assets\/images\/help\//);
+    if(name==='client_guide') {
+      assert.ok(output.includes(new URL(response.url).origin.replace(/^http/,'ws')+'/cable'));assert.match(output,/data-example="reaction-response"/);assert.match(output,/class="client-guide"/);
+    }
   }
 });

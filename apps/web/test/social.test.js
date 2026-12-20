@@ -67,10 +67,24 @@ async function fixture(t,{anonymous=false,e621Service=null}={}){
     }
     throw Error('Unexpected '+group+'/'+op);
   };
-  const router=new Router();addSocialRoutes(router);
+  const router=new Router();
+  addSocialRoutes(router);
   const server=http.createServer(createApp({baseUrl:'http://localhost',secretKeyBase:'social-tests',backendUrl:'http://localhost'},{router,backend,proxy:()=>{throw Error('Rails unavailable');},logger:{error(){}}}));
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
-  return {state,get:(path,options={})=>fetch('http://localhost:'+server.address().port+path,{redirect:'manual',...options})};
+  await new Promise(resolve=>
+    server.listen(0,'127.0.0.1',resolve)
+  );
+  t.after(()=>new Promise(resolve=>
+    {server.close(resolve);server.closeAllConnections();}
+  ));
+
+  const baseUrl='http://localhost:'+server.address().port;
+
+  return {
+    state,
+    baseUrl,
+    get:(path,options={})=>
+      fetch(baseUrl+path,{redirect:'manual',...options })
+  };
 }
 test('all social/community pages and frame fragments render natively with the Rails fallback unavailable',async t=>{
   const {get}=await fixture(t);
