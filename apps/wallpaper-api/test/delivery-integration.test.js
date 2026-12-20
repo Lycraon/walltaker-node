@@ -1,5 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';import pg from'pg';import{readFileSync}from'node:fs';
 import{createBroadcastRenderer}from'../../web/src/broadcasts.js';import{createNativeDelivery}from'../src/delivery.js';
+import { readRepositoryFile } from './repository-files.js';
 pg.types.setTypeParser(1114,value=>new Date(value+'Z'));
 test('native rendering and durable deliveries acknowledge only after publication using restricted production roles',{skip:!process.env.TEST_DATABASE_URL},async t=>{
  const bootstrap=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL,max:1});let admin,pool,browser;
@@ -16,7 +17,7 @@ test('native rendering and durable deliveries acknowledge only after publication
    INSERT INTO messages(id,message_thread_id,from_user_id,content,created_at,updated_at) VALUES(1,1,2,'Message text',now(),now());`);
   // Browser tables are required only by its grants; render delivery never reads auth credentials.
   await admin.query(readFileSync(new URL('./fixtures/browser-schema.sql',import.meta.url),'utf8'));
-  for(const file of ['provision-browser.sh','provision-delivery.sh'])for(const line of readFileSync(new URL('../../../scripts/'+file,import.meta.url),'utf8').split('\n')){
+  for(const file of ['provision-browser.sh','provision-delivery.sh'])for(const line of readRepositoryFile('scripts',file).split('\n')){
    const match=/^SELECT format\('(GRANT [^']+)', (.+?)\) \\gexec$/.exec(line);if(!match)continue;let sql=match[1];for(const key of match[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+({browser_user:'node_delivery_browser',delivery_user:'node_delivery',database_name:'node_delivery_test'}[key[1]])+'"');await admin.query(sql);
   }
   const role=name=>{url.username=name;url.password='test';return new pg.Pool({connectionString:url.href,max:2});};pool=role('node_delivery');browser=role('node_delivery_browser');

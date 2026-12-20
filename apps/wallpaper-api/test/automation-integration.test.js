@@ -10,6 +10,7 @@ import { createLegacyAutomationImporter } from '../src/automation-legacy.js';
 import { createNewsroom } from '../src/newsroom.js';
 import {changeBot} from '../src/bot-settings.js';
 import {createE621Service} from '../src/e621.js';
+import { readRepositoryFile } from './repository-files.js';
 
 pg.types.setTypeParser(1114,value=>new Date(value+'Z'));
 const post={id:321,file:{url:'https://static1.e621.net/data/aa/test.jpg',ext:'jpg'},sample:{url:'https://static1.e621.net/data/thumb.jpg'},preview:{url:null},description:'A wallpaper',tags:{general:['forest'],species:['canine']},rating:'e'};
@@ -22,7 +23,7 @@ test('persistent automation with production grants, races, restart recovery, for
   admin=new pg.Pool({connectionString:url.href,max:2});
   await admin.query(readFileSync(new URL('./fixtures/moderation-schema.sql',import.meta.url),'utf8'));
   await admin.query(readFileSync(new URL('./fixtures/automation-schema.sql',import.meta.url),'utf8'));
-  await admin.query(readFileSync(new URL('../../../db/migrations/20261026050000_add_bot_controls.sql',import.meta.url),'utf8'));
+  await admin.query(readRepositoryFile('db/migrations','20261026050000_add_bot_controls.sql'));
   await admin.query(`CREATE ROLE node_automation LOGIN PASSWORD 'test';CREATE ROLE node_automation_writer LOGIN PASSWORD 'test';
     INSERT INTO users(id,username,email,password_digest,api_key,mascot,system_account,created_at,updated_at) VALUES
       (1,'Alice','private@example.test','private-hash','privkey','ki',false,now(),now()),
@@ -33,7 +34,7 @@ test('persistent automation with production grants, races, restart recovery, for
     INSERT INTO links(id,user_id,never_expires,friends_only,min_score,blacklist,theme,last_ping,created_at,updated_at) SELECT n,CASE WHEN n=5 THEN 4 ELSE 1 END,true,false,0,'','',now(),now(),now() FROM generate_series(1,8)n;
     SELECT setval('links_id_seq',8);`);
   for(const name of ['provision-wallpaper-writer.sh','provision-automation.sh']) {
-   const script=readFileSync(new URL('../../../scripts/'+name,import.meta.url),'utf8');
+   const script=readRepositoryFile('scripts',name);
    for(const line of script.split('\n')) {
     const match=/^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);if(!match)continue;
     let sql=match[1];for(const value of match[2].matchAll(/:'([^']+)'/g)) {

@@ -3,6 +3,7 @@ import{readFileSync}from'node:fs';import{createClient}from'redis';import{randomU
 import{createBrowserSessions,createBrowserLimiter}from'../src/browser-sessions.js';
 import{createAccounts}from'../../accounts/src/accounts.js';
 import{createBrowserData}from'../src/browser-data.js';import{createSocial}from'../src/social.js';import{createSessionViewer}from'../src/auth.js';
+import { readRepositoryFile } from './repository-files.js';
 pg.types.setTypeParser(1114,v=>new Date(v+'Z'));
 const fixtures=JSON.parse(readFileSync(new URL('./fixtures/browser-cookies.json',import.meta.url)));
 const cookie=doc=>doc.cookies?.map(v=>v.name+'='+encodeURIComponent(v.value)).join('; ') || '';
@@ -19,7 +20,7 @@ test('browser session lifecycle and render data use production grants and real P
    UPDATE links SET expires=now()-interval '1 day' WHERE id=3;
    INSERT INTO profiles(id,user_id,content,name,public,created_at,updated_at) VALUES(1,42,'Profile content','Style',true,now(),now());UPDATE users SET profile_id=1 WHERE id=42;`);
   await admin.query("CREATE TABLE node_moderation_events(id bigserial PRIMARY KEY,request_key varchar(160) UNIQUE,payload_digest varchar(64),operation text,user_id bigint,result jsonb,effects jsonb,delivered_at timestamp,delivery_attempts integer DEFAULT 0,available_at timestamp DEFAULT now(),created_at timestamp,updated_at timestamp)");
-  const script=readFileSync(new URL('../../../scripts/provision-browser.sh',import.meta.url),'utf8');
+  const script=readRepositoryFile('scripts','provision-browser.sh');
   for(const line of script.split('\n')){
    const m=/^SELECT format\('(GRANT [^']+)', (.+?)\) \\gexec$/.exec(line);if(!m)continue;
    let sql=m[1];for(const value of m[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+({browser_user:'node_browser',database_name:'node_browser_test'}[value[1]])+'"');await admin.query(sql);

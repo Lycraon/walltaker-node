@@ -8,6 +8,7 @@ import { createRealtimeQueue, QUEUE_KEYS } from '../src/realtime-queue.js';
 import { createRealtimePublisher } from '../src/realtime-publisher.js';
 import { createRedisStore } from '../src/redis.js';
 import { createRepository } from '../src/repository.js';
+import { readRepositoryFile } from './repository-files.js';
 
 test('live updates and presence with real PostgreSQL grants and Redis', {
   skip: !process.env.TEST_DATABASE_URL || !process.env.TEST_REDIS_URL,
@@ -29,7 +30,7 @@ test('live updates and presence with real PostgreSQL grants and Redis', {
       UPDATE users SET deleted_at=now() WHERE id=3;
       INSERT INTO links(id,user_id,custom_url,post_description) VALUES(1,1,'slug',repeat('description',30)),(2,2,NULL,''),(3,3,NULL,NULL);
       CREATE ROLE node_realtime LOGIN PASSWORD 'test';`);
-    const script = readFileSync(new URL('../../../scripts/provision-realtime.sh',import.meta.url),'utf8');
+    const script = readRepositoryFile('scripts','provision-realtime.sh');
     for (const line of script.split('\n')) {
       const match = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
       if (!match) continue;

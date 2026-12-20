@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {createTracker} from '../src/tracker.js';
 import {createReactionWriter} from '../src/reactions.js';
 import {setTimeout} from 'node:timers/promises';
+import { readRepositoryFile } from './repository-files.js';
 
 test('tracker and pledges: real permissions, atomic writes, cooldown races and statistics', {skip:!process.env.TEST_DATABASE_URL},async t=>{
  const bootstrap=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});let admin,pool;
@@ -32,7 +33,7 @@ test('tracker and pledges: real permissions, atomic writes, cooldown races and s
    INSERT INTO past_links(user_id,link_id,set_by_id,post_url,created_at) VALUES(1,1,2,'https://example.test/current.jpg',now()),(1,1,4,'deleted',now());
    INSERT INTO site_settings VALUES('nnn_enabled','true');
    CREATE ROLE node_tracker LOGIN PASSWORD 'test';`);
-  const script=readFileSync(new URL('../../../scripts/provision-tracker.sh',import.meta.url),'utf8');
+  const script=readRepositoryFile('scripts','provision-tracker.sh');
   for(const line of script.split('\n')) {
    const m=/^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);if(!m)continue;
    let sql=m[1];for(const name of m[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+(name[1]==='database_name'?'node_tracker_test':'node_tracker')+'"');await admin.query(sql);

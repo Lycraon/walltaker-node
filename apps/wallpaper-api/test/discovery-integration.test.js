@@ -5,6 +5,7 @@ import {createClient} from 'redis';
 import {readFileSync} from 'node:fs';
 import {createDiscovery,createDiscoveryCache,parseSearch} from '../src/discovery.js';
 import {createRedisStore} from '../src/redis.js';
+import { readRepositoryFile } from './repository-files.js';
 
 test('discovery validation bounds query complexity, preserves selectors and validates paging',()=>{
  assert.deepEqual(parseSearch({query:'fox !canine !canine',page:'2',only_online:'1'}),{query:'fox !canine !canine',text:'fox',selectors:['canine'],page:2,only_online:true});
@@ -34,7 +35,7 @@ test('homepage, Browse, search and recommendations with production read-only gra
    CREATE TABLE friendships(id bigint PRIMARY KEY,sender_id bigint,receiver_id bigint,confirmed boolean);
    CREATE TABLE emoji_link_decorations(id bigint PRIMARY KEY,link_id bigint,emoji text);
    CREATE ROLE node_discovery LOGIN PASSWORD 'test';`);
-  const script=readFileSync(new URL('../../../scripts/provision-discovery.sh',import.meta.url),'utf8');
+  const script=readRepositoryFile('scripts','provision-discovery.sh');
   for(const line of script.split('\n')) {
    const m=/^SELECT format\('((?:GRANT |ALTER ROLE %I SET default_transaction_read_only=on)[^']*)', (.+)\) \\gexec$/.exec(line);if(!m)continue;
    let sql=m[1];for(const name of m[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+(name[1]==='database_name'?'node_discovery_test':'node_discovery')+'"');await admin.query(sql);

@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {createSocial} from '../src/social.js';
 import {createSocialStreamAuthorizer} from '../src/social-streams.js';
+import { readRepositoryFile } from './repository-files.js';
 
 test('social transactions, permissions, concurrency and production grants', {skip:!process.env.TEST_DATABASE_URL}, async t=>{
  const bootstrap=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});let admin,pool;
@@ -35,7 +36,7 @@ test('social transactions, permissions, concurrency and production grants', {ski
    UPDATE users SET deleted_at=now() WHERE id=5; UPDATE users SET admin=true WHERE id=6;
    INSERT INTO links(id,user_id) VALUES(1,2),(2,3);UPDATE links SET friends_only=true WHERE id=2;
    CREATE ROLE node_social LOGIN PASSWORD 'test';`);
-  const provision=readFileSync(new URL('../../../scripts/provision-social.sh',import.meta.url),'utf8');
+  const provision=readRepositoryFile('scripts','provision-social.sh');
   for(const line of provision.split('\n')) {
    const m=/^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);if(!m)continue;
    let sql=m[1];for(const v of m[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+(v[1]==='database_name'?'node_social_test':'node_social')+'"');

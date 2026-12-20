@@ -13,9 +13,10 @@ services:
     volumes:
       - ../../../accounts/src:/app/src:ro
       - ../../../accounts/test:/app/test:ro
-      - ../../../../scripts:/app/scripts:ro
+      - ../../../../scripts:/scripts:ro
     environment:
       TEST_DATABASE_URL: postgres://postgres:test@database:5432/wallpaper_api_test
+      TEST_REPOSITORY_ROOT: /
     depends_on:
       database:
         condition: service_healthy
@@ -55,13 +56,14 @@ services:
     volumes:
       - ..:/app/wallpaper-api/test:ro
       - ../../src:/app/wallpaper-api/src:ro
-      - ../../../../scripts:/app/scripts:ro
+      - ../../../../scripts:/scripts:ro
       - ../../../web:/app/web:ro
       - ../../../../db/migrations:/db/migrations:ro
       - ../../../accounts/src:/app/accounts/src:ro
       - ../../../accounts/package.json:/app/accounts/package.json:ro
     environment:
       NODE_OPTIONS: --max-old-space-size=64
+      TEST_REPOSITORY_ROOT: /
       TEST_DATABASE_URL: postgres://postgres:test@database:5432/wallpaper_api_test
       TEST_REDIS_URL: redis://redis:6379/0
     depends_on:

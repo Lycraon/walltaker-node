@@ -8,6 +8,7 @@ import { writeActivityRecord } from '../src/activity-common.js';
 import { createWallpaperWriter } from '../src/updates.js';
 import { createSocial } from '../src/social.js';
 import { purgeUser } from '../src/moderation-purge.js';
+import { readRepositoryFile } from './repository-files.js';
 
 pg.types.setTypeParser(1114,value=>new Date(value+'Z'));
 test('activity storage, history, analytics and atomic domain activity with real schema and production grants',{skip:!process.env.TEST_DATABASE_URL},async t=>{
@@ -16,7 +17,7 @@ test('activity storage, history, analytics and atomic domain activity with real 
   await bootstrap.query('CREATE DATABASE node_activity_test');
   const url=new URL(process.env.TEST_DATABASE_URL);url.pathname='/node_activity_test';admin=new pg.Pool({connectionString:url.href,max:2});
   for(const file of ['moderation-schema.sql','automation-schema.sql','activity-schema.sql'])await admin.query(readFileSync(new URL('./fixtures/'+file,import.meta.url),'utf8'));
-  await admin.query(readFileSync(new URL('../../../db/migrations/20261026050000_add_bot_controls.sql',import.meta.url),'utf8'));
+  await admin.query(readRepositoryFile('db/migrations','20261026050000_add_bot_controls.sql'));
   await admin.query(`CREATE ROLE node_activity LOGIN PASSWORD 'test';CREATE ROLE node_activity_writer LOGIN PASSWORD 'test';CREATE ROLE node_activity_social LOGIN PASSWORD 'test';CREATE ROLE node_activity_moderation LOGIN PASSWORD 'test';
    INSERT INTO users(id,username,email,password_digest,api_key,admin,created_at,updated_at) VALUES
     (1,'Alice','alice@example.test','private-hash','alicekey',false,now(),now()),(2,'Bob','bob@example.test','private-hash','bobkey',false,now(),now()),
@@ -29,7 +30,7 @@ test('activity storage, history, analytics and atomic domain activity with real 
    UPDATE links SET expires=now()-interval '1 day' WHERE id=3;
    SELECT setval('links_id_seq',4);`);
   for(const name of ['provision-wallpaper-writer.sh','provision-social.sh','provision-activity.sh','provision-moderation.sh']) {
-   const script=readFileSync(new URL('../../../scripts/'+name,import.meta.url),'utf8');
+   const script=readRepositoryFile('scripts',name);
    for(const line of script.split('\n')) {
     const match=/^SELECT format\('(GRANT [^']+)', (.+?)\)(?: WHERE .+)? \\gexec$/.exec(line);if(!match)continue;
     let sql=match[1];const names={database_name:'node_activity_test',activity_user:'node_activity',writer_user:'node_activity_writer',social_user:'node_activity_social',moderation_user:'node_activity_moderation'};

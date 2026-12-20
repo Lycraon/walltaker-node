@@ -3,6 +3,7 @@ import test from 'node:test';
 import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { createLinkManager } from '../src/link-manager.js';
+import { readRepositoryFile } from './repository-files.js';
 
 test('wallpaper management transactions and production role grants in PostgreSQL', { skip: !process.env.TEST_DATABASE_URL }, async (t) => {
   const bootstrap = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
@@ -40,7 +41,7 @@ test('wallpaper management transactions and production role grants in PostgreSQL
     `);
     // Execute the GRANT statements from the deployment script, rather than a
     // separate approximation of the production permission set.
-    const script = readFileSync(new URL('../../../scripts/provision-link-manager.sh', import.meta.url), 'utf8');
+    const script = readRepositoryFile('scripts','provision-link-manager.sh');
     for (const line of script.split('\n')) {
       const match = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
       if (!match) continue;

@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {createModeration} from '../src/moderation.js';
 import {normalizeDomain,domainDecision} from '../src/moderation-domains.js';
 import {createAccounts} from '../../accounts/src/accounts.js';
+import { readRepositoryFile } from './repository-files.js';
 
 const READS=['admin-session','dashboard','invites','emoji-links','user-icons','clients','domains','system','activity','user','deleted-users','quarantine','events','reports','report','bots'];
 const WRITES=['setting-toggle','invite-create','invite-delete','emoji-create','emoji-update','emoji-delete','icon-create','icon-update','icon-delete','client-create','client-update','client-delete','client-move','domain-update','user-update','user-restore','user-purge','user-assume','user-quarantine','user-ipban','event-ipban','password-reset','report-close','link-delete','bot-update','bot-start','bot-stop'];
@@ -23,7 +24,7 @@ test('moderation with production grants, schema foreign keys, concurrency and re
   const url=new URL(process.env.TEST_DATABASE_URL);url.pathname='/node_moderation_test';admin=new pg.Pool({connectionString:url.href,max:2});
   await admin.query(readFileSync(new URL('./fixtures/moderation-schema.sql',import.meta.url),'utf8'));
   await admin.query(readFileSync(new URL('./fixtures/automation-schema.sql',import.meta.url),'utf8'));
-  await admin.query(readFileSync(new URL('../../../db/migrations/20261026050000_add_bot_controls.sql',import.meta.url),'utf8'));
+  await admin.query(readRepositoryFile('db/migrations','20261026050000_add_bot_controls.sql'));
   await admin.query(`CREATE TABLE node_moderation_events(id bigserial PRIMARY KEY,request_key varchar(160) NOT NULL UNIQUE CHECK(request_key<>'force-failure'),payload_digest varchar(64) NOT NULL,operation text NOT NULL,user_id bigint,result jsonb NOT NULL,effects jsonb NOT NULL,delivered_at timestamp,delivery_attempts integer DEFAULT 0,available_at timestamp DEFAULT now(),created_at timestamp NOT NULL,updated_at timestamp NOT NULL);
    CREATE ROLE node_moderation LOGIN PASSWORD 'test';
    REVOKE ALL ON FUNCTION public.walltaker_api_authenticate(text) FROM PUBLIC;
@@ -42,7 +43,7 @@ test('moderation with production grants, schema foreign keys, concurrency and re
    INSERT INTO past_links(id,user_id,link_id,set_by_id,post_url,post_thumbnail_url,created_at,updated_at) VALUES(1,2,1,3,'https://example.test/current.jpg','https://example.test/thumb.jpg',now(),now());
    INSERT INTO ahoy_visits(id,user_id,ip,user_agent,started_at) VALUES(1,2,'198.51.100.42','Moderation test',now()),(2,2,'198.51.100.42','Moderation test',now()),(3,2,'','Empty IP',now());
    INSERT INTO ahoy_events(id,visit_id,user_id,name,properties,time) VALUES(1,1,2,'nefarious:example','{"past_link_id":1}',now()),(2,NULL,NULL,'nefarious:orphan','{}',now());`);
-  const script=readFileSync(new URL('../../../scripts/provision-moderation.sh',import.meta.url),'utf8');
+  const script=readRepositoryFile('scripts','provision-moderation.sh');
   for(const line of script.split('\n')) {
    const m=/^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);if(!m)continue;
    let sql=m[1];for(const name of m[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+(name[1]==='database_name'?'node_moderation_test':'node_moderation')+'"');await admin.query(sql);

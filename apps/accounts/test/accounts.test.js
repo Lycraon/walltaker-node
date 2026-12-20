@@ -5,6 +5,7 @@ import pg from 'pg';
 import { createAccounts } from '../src/accounts.js';
 import { createPasswords,validatePassword } from '../src/passwords.js';
 import { createServer,accountToken } from '../src/app.js';
+import { readRepositoryFile } from './repository-files.js';
 
 test('password handling preserves bcrypt and rejects oversized UTF-8 and confirmation mismatches',async()=>{
   const passwords=createPasswords({rounds:4});
@@ -62,7 +63,7 @@ test('accounts and profiles use atomic PostgreSQL transactions and the actual re
         user_id bigint,operation text,previous_username text,notification_id bigint,result jsonb,delivered_at timestamptz,
         delivery_attempts integer DEFAULT 0,available_at timestamptz DEFAULT now(),created_at timestamptz,updated_at timestamptz);
       CREATE ROLE node_accounts LOGIN PASSWORD 'test';`);
-    const script=readFileSync(new URL('../../../scripts/provision-accounts.sh',import.meta.url),'utf8');
+    const script=readRepositoryFile('scripts','provision-accounts.sh');
     for(const line of script.split('\n')){
       const match=/^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);if(!match)continue;
       let sql=match[1];for(const key of match[2].matchAll(/:'([^']+)'/g))sql=sql.replace('%I','"'+(key[1]==='database_name'?'node_accounts_test':'node_accounts')+'"');
