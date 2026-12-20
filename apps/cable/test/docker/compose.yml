@@ -16,10 +16,10 @@ services:
     memswap_limit: 192m
     cpus: 0.5
     volumes:
-      - ..:/app/test:ro
-      - ../../src:/app/src:ro
-      - ../../../wallpaper-api/src:/wallpaper-api/src:ro
-      - ../../../wallpaper-api/package.json:/wallpaper-api/package.json:ro
+      - ..:/app/apps/cable/test:ro
+      - ../../src:/app/apps/cable/src:ro
+      - ../../../wallpaper-api/src:/app/apps/wallpaper-api/src:ro
+      - ../../../wallpaper-api/package.json:/app/apps/wallpaper-api/package.json:ro
     environment:
       TEST_REDIS_URL: redis://redis:6379/0
     depends_on: [redis]

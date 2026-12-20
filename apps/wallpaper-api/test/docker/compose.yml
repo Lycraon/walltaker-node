@@ -11,8 +11,8 @@ services:
     memswap_limit: 192m
     cpus: 0.5
     volumes:
-      - ../../../accounts/src:/app/src:ro
-      - ../../../accounts/test:/app/test:ro
+      - ../../../accounts/src:/app/apps/accounts/src:ro
+      - ../../../accounts/test:/app/apps/accounts/test:ro
       - ../../../../scripts:/scripts:ro
     environment:
       TEST_DATABASE_URL: postgres://postgres:test@database:5432/wallpaper_api_test
