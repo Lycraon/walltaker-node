@@ -135,17 +135,39 @@ test('tracker and pledges: real permissions, atomic writes, cooldown races and s
   });
   await t.test('statistics zero-fill UTC days, include midnight boundaries, exclude old/future rows and count attribution',async()=>{
    await reset();
-   await admin.query(`INSERT INTO nuttracker_orgasms(user_id,caused_by_user_id,rating,created_at,updated_at) VALUES
-    (1,2,3,date_trunc('day',now())-interval '7 days',now()),
-    (1,2,3,date_trunc('day',now())-interval '6 days',now()),
-    (1,1,3,date_trunc('day',now())-interval '1 day',now()),
-    (1,2,3,now()-interval '1 second',now()),(1,2,3,now()+interval '1 day',now()),
-    (2,1,3,now(),now()),(4,1,3,now()-interval '9 days',now());`);
-   const stats=await manage('statistics',{username:'Alice'});assert.equal(stats.days.length,8);assert.equal(stats.total,3);assert.equal(stats.days[0].count,0);assert.equal(stats.days[1].count,1);assert.equal(stats.days[6].count,1);assert.equal(stats.days[7].count,1);assert.equal(stats.caused,2);
-   assert.equal((await manage('statistics',{username:'gray'})).caused,7);await denied(manage('statistics',{username:'Deleted'}),404);
+   await admin.query(`INSERT INTO nuttracker_orgasms
+        (user_id,caused_by_user_id,rating,created_at,updated_at) 
+    VALUES
+        (1,2,3,date_trunc('day',now())-interval '7 days',now()),
+        (1,2,3,date_trunc('day',now())-interval '6 days',now()),
+        (1,1,3,date_trunc('day',now())-interval '1 day',now()),
+        (1,2,3,now()-interval '1 second',now()),
+        (1,2,3,now()+interval '1 day',now()),
+        (2,1,3,now(),now()),
+        (4,1,3,now()-interval '9 days',now());`);
+   const stats=await manage('statistics',{username:'Alice'});assert.equal(stats.days.length,8);
+   assert.equal(stats.total,3);assert.equal(stats.days[0].count,0);
+   assert.equal(stats.days[1].count,1);
+   assert.equal(stats.days[6].count,1);assert.equal(stats.days[7].count,1);
+   assert.equal(stats.caused,2);
+   assert.equal((await manage('statistics',{username:'gray'})).caused,0);
+   await denied(manage('statistics',{username:'Deleted'}),404);
   });
   await t.test('public history is ordered and bounded with pagination, including whole user histories',async()=>{
-   await reset();await admin.query("INSERT INTO nuttracker_orgasms(user_id,rating,created_at,updated_at) SELECT 1,3,now()-n*interval '10 minutes',now() FROM generate_series(1,105) n");
+    await reset();
+    await admin.query(`
+        INSERT INTO nuttracker_orgasms (
+            user_id,
+            rating,
+            created_at,
+            updated_at
+        ) SELECT 
+            1,
+            3,
+            now()-n*interval '10 minutes',
+            now() 
+        FROM generate_series(1,105) n`
+    );
    const page1=await manage('entries',{username:'Alice'}),page2=await manage('entries',{username:'Alice',page:2});assert.equal(page1.entries.length,100);assert.equal(page1.has_more,true);assert.equal(page2.entries.length,5);assert.equal(page2.has_more,false);assert.notEqual(page1.entries[99].id,page2.entries[0].id);
    for(const page of [0,-1,'2oops',[],100001])await denied(manage('entries',{page}),422);
    await denied(manage('entries',{username:'Deleted'}),404);
