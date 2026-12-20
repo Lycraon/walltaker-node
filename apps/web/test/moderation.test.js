@@ -77,9 +77,25 @@ async function fixture(t,{anonymous=false,admin=true,lizard=false}={}){
     }
     throw Error('Unexpected '+group+'/'+op);
   };
-  const router=new Router();addModerationRoutes(router);addBlazerRoutes(router);const server=http.createServer(createApp({baseUrl:'http://localhost',secretKeyBase:'moderation-tests',backendUrl:'http://localhost'},{router,backend,proxy:()=>{throw Error('Rails unavailable');},logger:{error(){}}}));
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
-  return {state,get:(path,options={})=>fetch('http://localhost:'+server.address().port+path,{redirect:'manual',...options})};
+  const config={
+    baseUrl:'http://localhost',
+    secretKeyBase:'moderation-tests',
+    backendUrl:'http://localhost',
+    allowedHosts:['localhost','127.0.0.1'],
+    trustProxyHops:0
+  };
+  const router=new Router();
+  addModerationRoutes(router);
+  addBlazerRoutes(router);
+  const server=http.createServer(createApp(config,{router,backend,proxy:()=>{throw Error('Rails unavailable');},logger:{error(){}}}));
+  await new Promise(resolve=>
+    server.listen(0,'127.0.0.1',resolve));
+    t.after(()=>new Promise(resolve=>{
+      server.close(resolve);server.closeAllConnections();
+    })
+  );
+  config.baseUrl='http://localhost:'+server.address().port;
+  return {state,get:(path,options={})=>fetch(config.baseUrl+path,{redirect:'manual',...options})};
 }
 test('all help, moderation, lizard and configured Blazer pages render natively without Rails',async t=>{
   const {get}=await fixture(t);
