@@ -54,13 +54,13 @@ services:
         WORKSPACE: "@walltaker/wallpaper-api"
     command: ["npm", "test", "--workspace=@walltaker/wallpaper-api"]
     volumes:
-      - ..:/app/wallpaper-api/test:ro
-      - ../../src:/app/wallpaper-api/src:ro
+      - ..:/app/apps/wallpaper-api/test:ro
+      - ../../src:/app/apps/wallpaper-api/src:ro
       - ../../../../scripts:/scripts:ro
-      - ../../../web:/app/web:ro
+      - ../../../web:/app/apps/web:ro
       - ../../../../db/migrations:/db/migrations:ro
-      - ../../../accounts/src:/app/accounts/src:ro
-      - ../../../accounts/package.json:/app/accounts/package.json:ro
+      - ../../../accounts/src:/app/apps/accounts/src:ro
+      - ../../../accounts/package.json:/app/apps/accounts/package.json:ro
     environment:
       NODE_OPTIONS: --max-old-space-size=64
       TEST_REPOSITORY_ROOT: /
