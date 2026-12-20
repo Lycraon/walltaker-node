@@ -2,10 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export NODE_OPTIONS=--max-old-space-size=96
-npm ci --prefix apps/web --no-audit --no-fund
+npm ci --no-audit --no-fund
 npm test --prefix apps/web
 node --test apps/e621-media/test/*.test.js
-npm ci --prefix apps/cable --no-audit --no-fund
 npm test --prefix apps/cable
 python3 -m unittest discover -s test/scripts -p '*_test.py'
 test_compose=(docker compose -p walltaker-node-tests -f apps/wallpaper-api/test/docker/compose.yml)
