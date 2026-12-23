@@ -56,9 +56,9 @@ services:
     volumes:
       - ..:/app/apps/wallpaper-api/test:ro
       - ../../src:/app/apps/wallpaper-api/src:ro
-      - ../../../../scripts:/app/scripts:ro
+      - ../../../../scripts:/scripts:ro
       - ../../../web:/app/apps/web:ro
-      - ../../../../db/migrations:/app/db/migrations:ro
+      - ../../../../db/migrations:/db/migrations:ro
       - ../../../accounts/src:/app/apps/accounts/src:ro
       - ../../../accounts/package.json:/app/apps/accounts/package.json:ro
     environment:
