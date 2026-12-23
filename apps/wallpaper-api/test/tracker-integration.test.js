@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createTracker } from '../src/tracker.js';
 import { createReactionWriter } from '../src/reactions.js';
-import { setTimeout } from 'node:timers/promises';
 import { readRepositoryFile } from './repository-files.js';
 
 test(
@@ -20,7 +18,7 @@ test(
       url.pathname = '/node_tracker_test';
       admin = new pg.Pool({ connectionString: url.href, max: 2 });
       await admin.query(`
-   CREATE TABLE users(id bigint PRIMARY KEY,username text,mascot text,admin boolean DEFAULT false,deleted_at timestamptz,updated_at timestamptz,email text,password_digest text,api_key text,password_reset_token text,system_account boolean DEFAULT false,system_account boolean DEFAULT false);
+   CREATE TABLE users(id bigint PRIMARY KEY,username text,mascot text,admin boolean DEFAULT false,deleted_at timestamptz,updated_at timestamptz,email text,password_digest text,api_key text,password_reset_token text,system_account boolean DEFAULT false);
    CREATE TABLE friendships(id bigserial PRIMARY KEY,sender_id bigint,receiver_id bigint,confirmed boolean);
    CREATE TABLE surrenders(id bigserial PRIMARY KEY,user_id bigint,controller_user_id bigint,friendship_id bigint,pending boolean,accepted_consequences boolean,expires_at timestamptz,logged_in boolean);
    CREATE TABLE links(id bigint PRIMARY KEY,user_id bigint,set_by_id bigint,post_url text,response_type integer,response_text text,updated_at timestamptz);
