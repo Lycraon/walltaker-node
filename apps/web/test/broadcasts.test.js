@@ -67,7 +67,7 @@ test('every broadcast uses native fragments, escaped content and current native 
     ['comments/comment', { comment: 8 }, 'id="comment_8"'],
     ['message_thread/single_message', { message: 9 }, 'id="message_9"'],
     ['application/notifications', { notifications: [10] }, 'id="header_notifications"'],
-    ['layouts/surrender', { surrender: 11, revoked: true }, 'no longer has access'],
+    ['layouts/surrender', { surrender: 11, revoked: true }, /no\s+longer\s+has\s+access/],
     ['dashboard/recent_posts', { recent_posts: [5] }, 'id="recent_posts"'],
     ['dashboard/users_viewing_links', { users_viewing_links: [2] }, "Who's Browsing"],
     ['application/chyron', { message: '<script>news</script>' }, 'WTN'],
@@ -86,7 +86,7 @@ test('every broadcast uses native fragments, escaped content and current native 
           : graph,
       locals,
     });
-    assert.ok(output.includes(expected), template);
+    assert.ok(typeof expected === 'string' ? output.includes(expected) : expected.test(output), template);
     assert.doesNotMatch(output, /<script>|<%|\/assets\//, template);
     if (template === 'links/link') assert.equal(output.match(/id="link_4"/g).length, 1);
   }
@@ -122,9 +122,17 @@ test('live link viewers preserve the page panel, visibility threshold and profil
       }),
     );
     const output = await render({ template: 'links/viewing_users', graph: currentGraph, locals: { link: '4' } });
-    assert.equal(output, /<turbo-frame id="link_viewing_users_4">[\s\S]*?<\/turbo-frame>/.exec(page)?.[0]);
+    const compact = (value) =>
+      value
+        .replace(/\s+/g, ' ')
+        .replace(/\s*>\s*/g, '>')
+        .replace(/\s*</g, '<')
+        .replace(/<\/turbo-frame\s*>/g, '</turbo-frame>');
+    const pagePanel = compact(page).match(/<turbo-frame id="link_viewing_users_4"[^>]*>[\s\S]*?<\/turbo-frame>/)?.[0];
+    assert.equal(compact(output), pagePanel);
     assert.doesNotMatch(output, /Elsewhere|Deleted/);
-    if (count < 2) assert.equal(output, '<turbo-frame id="link_viewing_users_4"></turbo-frame>');
+    if (count < 2)
+      assert.equal(compact(output), '<turbo-frame id="link_viewing_users_4"></turbo-frame>');
     else {
       assert.match(output, /class="accent-block"/);
       assert.match(output, /class="accent-block__charm"[\s\S]*Who's here right now/);

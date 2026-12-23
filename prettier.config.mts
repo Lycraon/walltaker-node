@@ -6,6 +6,9 @@ import { type Config } from "prettier";
 const config: Config = {
   printWidth: 120,
   semi: true,
+  // The JS templates in apps/web emit HTML. Formatting template contents changes
+  // generated markup and makes formatter output part of the rendered payload.
+  embeddedLanguageFormatting: "off",
 
   overrides: [
     {

@@ -172,7 +172,10 @@ test('account pages render natively without Rails; settings and key changes requ
 test('signup preserves safe fields and invite validation, whitelists attributes, rotates identity and authenticates the visit', async (t) => {
   const { state, get } = await fixture(t, { anonymous: true, inviteOnly: true });
   const form = await get('/signup?invite_code=INVITE');
-  assert.match(await form.text(), /id="invite_code" value="INVITE" autocomplete="one-time-code" required/);
+  assert.match(
+    await form.text(),
+    /id="invite_code"[\s\S]*?value="INVITE"[\s\S]*?autocomplete="one-time-code"[\s\S]*?required/,
+  );
   const bad = await get(
     '/users',
     post({
@@ -273,7 +276,10 @@ test('settings preserve original form controls and use server-selected identity 
   const body = await page.text();
   assert.match(body, /Alice&#39;s settings/);
   assert.match(body, /settings__field-grid settings__password-fields/);
-  assert.match(body, /id="user_colour_preference_auto" value="auto" checked/);
+  assert.match(
+    body,
+    /id="user_colour_preference_auto"[\s\S]*?value="auto"[\s\S]*?checked/,
+  );
   assert.match(body, /data-turbo-confirm="Delete your account\?/);
   assert.doesNotMatch(body, /current-secret/);
   let response = await get(

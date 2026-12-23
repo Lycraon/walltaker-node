@@ -324,7 +324,10 @@ test('bot settings expose four escaped forms and actor-scoped saves/start/stop w
   assert.equal((body.match(/class="accent-block bot-tools__bot"/g) || []).length, 4);
   assert.match(body, /&lt;\/textarea&gt;&lt;script&gt;/);
   assert.doesNotMatch(body, /<script>alert/);
-  assert.match(body, /id="bot_ki_cooldown_seconds" name="bot\[cooldown_seconds\]" value="600" min="0"/);
+  assert.match(
+    body,
+    /id="bot_ki_cooldown_seconds"[^>]*name="bot\[cooldown_seconds\]"[^>]*value="600"[^>]*min="0"/,
+  );
   const save = await get(
     '/mod_tools/bots/ki',
     post({

@@ -297,7 +297,7 @@ test('custom profile content stays inside its document and report controls remai
   assert.equal(document.status, 200);
   assert.equal(document.headers.get('x-robots-tag'), 'noindex, nofollow');
   const content = await document.text();
-  assert.match(content, /<base target="_top">/);
+  assert.match(content, /<base\s+target="_top"\s*\/?>/);
   assert.match(content, /<h1>Original/);
   assert.doesNotMatch(content, /OWNER-KEY/);
   assert.equal((await get('/users/Alice/edit')).headers.get('location'), '/login');
@@ -479,7 +479,7 @@ test('admin login from a user profile submits a protected POST and rotates the s
       body,
     );
   assert.ok(form);
-  assert.match(body, /<base target="_top">/);
+  assert.match(body, /<base\s+target="_top"\s*\/?>/);
   assert.match(form[2], /data-turbo-frame="_top"/);
   assert.match(form[2], /data-turbo="false"/);
   assert.match(form[3], /Log in as Bob/);

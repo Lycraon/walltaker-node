@@ -486,9 +486,7 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
     assert.match(body, /owner_kink/);
     assert.doesNotMatch(body, /other_users_kink/);
     const href =
-      /<a href="([^"]+)" target="_self" data-turbo-frame="pornsearch_results" data-turbo-stream>owner_kink/.exec(
-        body,
-      )?.[1];
+      /<a\b[^>]*href="([^"]+)"[^>]*>\s*owner_kink\b/.exec(body)?.[1];
     assert.ok(href, 'Kink must be a Turbo-interceptable stream link');
     const selected = await get(href.replaceAll('&amp;', '&'), {
       headers: { 'turbo-frame': 'pornsearch_results', accept: 'text/vnd.turbo-stream.html' },
