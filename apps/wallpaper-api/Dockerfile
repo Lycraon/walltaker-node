@@ -16,10 +16,6 @@ COPY ${APP_DIR}/ ./apps/wallpaper-api/
 # Shared e621 token implementation
 COPY apps/e621-media/src/token.js ./apps/e621-media/src/token.js
 
-#files needed for testing
-COPY scripts/ ./scripts/
-COPY db/ ./db/
-
 # install packages
 RUN set -eu; \
     set -- npm ci --omit=dev --no-audit --no-fund; \
