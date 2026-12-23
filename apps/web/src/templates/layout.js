@@ -69,18 +69,18 @@ export function surrenderBanner(view) {
   if (view.surrender || !surrender) return empty;
   const controller = view.users.get(String(surrender.controller_user_id));
   if (view.revoked || !(view.graph.surrender_valid || []).map(String).includes(String(surrender.id)))
-    return html`<turbo-frame id="surrender_status" target="_top"
-      ><div class="surrender-status accent-block">
+    return html`<turbo-frame id="surrender_status" target="_top">
+      <div class="surrender-status accent-block">
         <div class="surrender-status__status">
           <div class="surrender-status__circle surrender-status__circle--invalid">${icon('checkmark')}</div>
-          <span
-            >${controller ? html`<a href="${userPath(controller)}">${controller.username}</a>` : 'The other user'} no
-            longer has access to your account.</span
-          >
+          <span>
+            ${controller ? html`<a href="${userPath(controller)}">${controller.username}</a>` : 'The other user'} no
+            longer has access to your account.
+          </span>
         </div>
         ${button('Next steps', '/surrenders', view.csrf, { method: 'get', className: 'accent-block__button' })}
-      </div></turbo-frame
-    >`;
+      </div>
+    </turbo-frame>`;
   const pending = !!surrender.pending && !surrender.started_at;
   return html`${view.stream(view.globalStream('Surrender', surrender.id))}<turbo-frame
       id="surrender_status"
@@ -125,10 +125,12 @@ export function layout(view, content, pageTitle) {
       <head>
         <meta charset="utf-8">
         <title>${pageTitle}</title>
-        ${view.profileDocument ? html`<base target="_top" /><meta name="robots" content="noindex, nofollow" />` : empty}
+        ${view.profileDocument ? html`<base target="_top" />
+        <meta name="robots" content="noindex, nofollow" />` : empty}
         <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1">
         <meta name="rating" content="adult">
-        <meta property="og:type" content="website"><meta property="og:title" content="(18+) ${pageTitle}">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="(18+) ${pageTitle}">
         <meta property="og:description" content="Take control of your friends wallpapers">
         <meta property="og:url" content="${view.originalUrl}">
         <meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}">

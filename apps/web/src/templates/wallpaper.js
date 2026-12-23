@@ -91,8 +91,13 @@ export function card(v, l) {
   );
   const type =
     typeof l.response_type === 'number' ? ['horny', 'came', 'disgust', 'ok'][l.response_type] : l.response_type;
-  return html`${v.stream(v.globalStream('Link', l.id))}<turbo-frame id="link_${l.id}" target="_top"
-      >${expired ? html`<div class="accent-block accent-block--link"><div class="accent-block__charm">${icon('eye-off')}Only you ${(v.graph.leashes || []).some((edge) => String(edge.pet_id) === String(l.user_id)) ? 'and your owner ' : ''}see this because it's expired</div></div>` : empty}
+  return html`${v.stream(v.globalStream('Link', l.id))}<turbo-frame id="link_${l.id}" target="_top">
+  ${expired ? html`
+    <div class="accent-block accent-block--link">
+      <div class="accent-block__charm">
+        ${icon('eye-off')}Only you ${(v.graph.leashes || []).some((edge) => String(edge.pet_id) === String(l.user_id)) ? 'and your owner ' : ''}see this because it's expired
+      </div>
+  ` : empty }
       <div class="link" data-feed-number="${decor?.emoji || l.id}">
         ${l.post_thumbnail_url ? html`<div class="link--backdrop"><img src="${v.media(l.post_thumbnail_url)}" alt="" /></div>` : empty}
         <div class="link--presence">
@@ -124,9 +129,12 @@ export function card(v, l) {
           </div>
         </div>
       </div>
-      ${l.response_text != null && type !== 'disgust' ? html`<div class="link--response"><strong>${u?.username} ${type === 'horny' ? '😍:' : type === 'came' ? '💦 said while cumming:' : !l.response_text ? 'says thanks' : ':'}</strong> ${l.response_text}</div>` : empty}
-      ${expired ? html`</div>` : empty}</turbo-frame
-    >`;
+      ${l.response_text != null && type !== 'disgust' ? html`
+        <div class="link--response"><strong>${u?.username} ${type === 'horny' ? '😍:' : type === 'came' ? '💦 said while cumming:' : !l.response_text ? 'says thanks' : ':'}</strong> ${l.response_text}</div>
+      ` : empty }
+    ${expired ? html`</div>` : empty}
+  </turbo-frame>
+  `;
 }
 export function details(v, l) {
   const u = owner(v, l),
