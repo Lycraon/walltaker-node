@@ -106,16 +106,17 @@ function dashboard(view) {
     <div class="dashboard">
       <div class="dashboard__recent">
         <div class="dashboard__recent__content">
-          ${view.stream('dashboard_recent_posts')}<turbo-frame id="recent_posts" target="_top"
-            >${(data.recent_posts || []).map((post) => {
+          ${view.stream('dashboard_recent_posts')}
+          <turbo-frame id="recent_posts" target="_top">
+            ${(data.recent_posts || []).map((post) => {
               const owner = view.users.get(String(post.user_id));
               return html`<a href="${userPath(owner)}"
                 ><img
                   src="${view.media(post.post_thumbnail_url)}"
                   alt="Recent wallpaper for ${owner?.username || 'a user'}"
               /></a>`;
-            })}</turbo-frame
-          >
+            })}
+          </turbo-frame>
         </div>
       </div>
       <div class="dashboard__online">
