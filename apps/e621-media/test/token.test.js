@@ -17,11 +17,16 @@ test('requires a secret and rejects tokens signed with another key', () => {
 
 test('rejects invalid signatures, malformed metadata and unsupported Marshal values', () => {
   for (const token of [
-    null, '', 'x'.repeat(2049), `${fixture.token}changed`, fixture.token.replace(/^./, 'X'),
+    null,
+    '',
+    'x'.repeat(2049),
+    `${fixture.token}changed`,
+    fixture.token.replace(/^./, 'X'),
     sign(fixture.source, { purpose: 'other-purpose' }),
     sign(fixture.source, { serialized: Buffer.from([4, 8, 0x6f]) }),
     sign(fixture.source, { serialized: Buffer.concat([Buffer.from([4, 8, 0x49, 0x22, 5]), Buffer.from('junk')]) }),
-  ]) assert.equal(resolve(token), null);
+  ])
+    assert.equal(resolve(token), null);
 });
 
 test('enforces expiry when supplied by Rails', () => {
@@ -42,8 +47,11 @@ test('valid signatures cannot turn this into an open proxy', () => {
     fixture.source.replace('.jpg', '.svg'),
     fixture.source.replace('/ab/cd/', '/preview/ab/cd/'),
     'https://static1.e621.net/posts.json',
-    `${fixture.source}?x=1`, `${fixture.source}#fragment`, `${fixture.source}\n`,
-  ]) assert.equal(resolve(sign(source)), null, source);
+    `${fixture.source}?x=1`,
+    `${fixture.source}#fragment`,
+    `${fixture.source}\n`,
+  ])
+    assert.equal(resolve(sign(source)), null, source);
 });
 
 test('supports the existing media extensions and explicit TLS port', () => {

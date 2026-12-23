@@ -11,19 +11,25 @@ const logger = { warn() {} };
 async function listen(t, server) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => new Promise((resolve) => {
-    server.closeAllConnections();
-    server.close(resolve);
-  }));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(resolve);
+      }),
+  );
   return `http://127.0.0.1:${server.address().port}`;
 }
 
 async function setup(t, handler, options = {}) {
   const requests = [];
-  const origin = await listen(t, http.createServer((req, res) => {
-    requests.push(req);
-    handler(req, res);
-  }));
+  const origin = await listen(
+    t,
+    http.createServer((req, res) => {
+      requests.push(req);
+      handler(req, res);
+    }),
+  );
   const proxy = createMediaServer({
     secretKeyBase: fixture.secretKeyBase,
     userAgent: 'Walltaker-test (by test on e621)',
@@ -40,16 +46,24 @@ async function setup(t, handler, options = {}) {
 test('streams media with expected headers and does not forward credentials', async (t) => {
   const { base, requests } = await setup(t, (req, res) => {
     res.writeHead(200, {
-      'content-type': 'image/jpeg', 'content-length': 6, 'accept-ranges': 'bytes',
-      etag: '"abc"', 'last-modified': 'Wed, 21 Oct 2015 07:28:00 GMT',
-      'set-cookie': 'upstream=secret', 'x-private-header': 'hidden',
+      'content-type': 'image/jpeg',
+      'content-length': 6,
+      'accept-ranges': 'bytes',
+      etag: '"abc"',
+      'last-modified': 'Wed, 21 Oct 2015 07:28:00 GMT',
+      'set-cookie': 'upstream=secret',
+      'x-private-header': 'hidden',
     });
     res.write('abc');
     setTimeout(() => res.end('def'), 10);
   });
-  const response = await fetch(base + mediaPath, { headers: {
-    cookie: 'session=secret', authorization: 'Bearer secret', 'user-agent': 'untrusted',
-  } });
+  const response = await fetch(base + mediaPath, {
+    headers: {
+      cookie: 'session=secret',
+      authorization: 'Bearer secret',
+      'user-agent': 'untrusted',
+    },
+  });
   assert.equal(response.status, 200);
   assert.equal(await response.text(), 'abcdef');
   assert.equal(response.headers.get('content-length'), '6');
@@ -140,10 +154,14 @@ test('turns connection failures and timeouts into 502', async (t) => {
     assert.equal((await fetch(base + mediaPath)).status, 502);
   });
   await t.test('stalled body is terminated', async (t) => {
-    const { base } = await setup(t, (req, res) => {
-      res.writeHead(200, { 'content-length': 100 });
-      res.write('partial');
-    }, { readTimeout: 30 });
+    const { base } = await setup(
+      t,
+      (req, res) => {
+        res.writeHead(200, { 'content-length': 100 });
+        res.write('partial');
+      },
+      { readTimeout: 30 },
+    );
     const response = await fetch(base + mediaPath);
     await assert.rejects(response.text());
   });
@@ -151,7 +169,9 @@ test('turns connection failures and timeouts into 502', async (t) => {
 
 test('client disconnect cancels the upstream download', { timeout: 2000 }, async (t) => {
   let closed;
-  const disconnected = new Promise((resolve) => { closed = resolve; });
+  const disconnected = new Promise((resolve) => {
+    closed = resolve;
+  });
   const { base } = await setup(t, (req, res) => {
     res.on('close', closed);
     res.writeHead(200);
@@ -159,7 +179,10 @@ test('client disconnect cancels the upstream download', { timeout: 2000 }, async
   });
   await new Promise((resolve, reject) => {
     const request = http.get(base + mediaPath, (response) => {
-      response.once('data', () => { response.destroy(); resolve(); });
+      response.once('data', () => {
+        response.destroy();
+        resolve();
+      });
     });
     request.on('error', reject);
   });

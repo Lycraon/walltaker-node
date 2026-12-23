@@ -1,23 +1,83 @@
-import {html,empty,safeUrl} from './html.js';
-import {javascriptExample,pythonExample,cppExample} from './client-guide-examples.js';
+import { html, empty, safeUrl } from './html.js';
+import { javascriptExample, pythonExample, cppExample } from './client-guide-examples.js';
 
-const clients=v=>html`<table class="wallpaper-clients"><thead><tr><th>Client</th><th>Platform</th></tr></thead><tbody>${(v.clients || []).map(c=>html`<tr><td><a href="${safeUrl(c.url)}" target="_blank" rel="noopener" class="${c.deprecated?'subdued':''}">${c.name}</a><strong>${c.deprecated?'(Deprecated)':''}</strong></td><td>${c.platform}</td></tr>`)}</tbody></table>`;
-export const helpHeads={
-client_guide:html`
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai.min.css" integrity="sha384-88Jvj9Q2LiBDwL7w3yciRTcH5q2zzvMFYIm4xX9/evqxJsxA33Xk9XYKcvUlPITo" crossorigin="anonymous">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/cpp.min.js" integrity="sha384-pF0kkJHJ7iLK/GTjymCseh94/WcMBVV6C9lKk2HdA+dut+ACEizCpQbrzWE4fpfv" crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js" integrity="sha384-FWJTgPmIGm1+zpNhubuHRC/ulS1UK7hAZ7qiUUmKD8yGfPcn5ZXYBd2qRgi6L8Tu" crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/javascript.min.js" integrity="sha384-44q2s9jxk8W5N9gAB0yn7UYLi9E2oVw8eHyaTZLkDS3WuZM/AttkAiVj6JoZuGS4" crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/http.min.js" integrity="sha384-wt2eEhJoUmjz8wmTq0k9WvI19Pumi9/h7B87i0wc7QMYwnCJ0dcuyfcYo/ui1M6t" crossorigin="anonymous"></script>
-`,
-deprecated_client_guide:html`
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai.min.css" integrity="sha384-88Jvj9Q2LiBDwL7w3yciRTcH5q2zzvMFYIm4xX9/evqxJsxA33Xk9XYKcvUlPITo" crossorigin="anonymous">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/http.min.js" integrity="sha384-wt2eEhJoUmjz8wmTq0k9WvI19Pumi9/h7B87i0wc7QMYwnCJ0dcuyfcYo/ui1M6t" crossorigin="anonymous"></script>
-`,
+const clients = (v) =>
+  html`<table class="wallpaper-clients">
+    <thead>
+      <tr>
+        <th>Client</th>
+        <th>Platform</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${(v.clients || []).map(
+        (c) =>
+          html`<tr>
+            <td>
+              <a href="${safeUrl(c.url)}" target="_blank" rel="noopener" class="${c.deprecated ? 'subdued' : ''}"
+                >${c.name}</a
+              ><strong>${c.deprecated ? '(Deprecated)' : ''}</strong>
+            </td>
+            <td>${c.platform}</td>
+          </tr>`,
+      )}
+    </tbody>
+  </table>`;
+export const helpHeads = {
+  client_guide: html`
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai.min.css"
+      integrity="sha384-88Jvj9Q2LiBDwL7w3yciRTcH5q2zzvMFYIm4xX9/evqxJsxA33Xk9XYKcvUlPITo"
+      crossorigin="anonymous"
+    />
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"
+      integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/cpp.min.js"
+      integrity="sha384-pF0kkJHJ7iLK/GTjymCseh94/WcMBVV6C9lKk2HdA+dut+ACEizCpQbrzWE4fpfv"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"
+      integrity="sha384-FWJTgPmIGm1+zpNhubuHRC/ulS1UK7hAZ7qiUUmKD8yGfPcn5ZXYBd2qRgi6L8Tu"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/javascript.min.js"
+      integrity="sha384-44q2s9jxk8W5N9gAB0yn7UYLi9E2oVw8eHyaTZLkDS3WuZM/AttkAiVj6JoZuGS4"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/http.min.js"
+      integrity="sha384-wt2eEhJoUmjz8wmTq0k9WvI19Pumi9/h7B87i0wc7QMYwnCJ0dcuyfcYo/ui1M6t"
+      crossorigin="anonymous"
+    ></script>
+  `,
+  deprecated_client_guide: html`
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai.min.css"
+      integrity="sha384-88Jvj9Q2LiBDwL7w3yciRTcH5q2zzvMFYIm4xX9/evqxJsxA33Xk9XYKcvUlPITo"
+      crossorigin="anonymous"
+    />
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"
+      integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/http.min.js"
+      integrity="sha384-wt2eEhJoUmjz8wmTq0k9WvI19Pumi9/h7B87i0wc7QMYwnCJ0dcuyfcYo/ui1M6t"
+      crossorigin="anonymous"
+    ></script>
+  `,
 };
-export function index(v){return html`<h2>
+export function index(v) {
+  return html`<h2>
   <ion-icon role="presentation" name="information-circle" class="big"></ion-icon>
   Help!
 </h2>
@@ -90,8 +150,8 @@ export function index(v){return html`<h2>
               Once you have achieved the silver trophy (by having set 300 wallpapers to other users), then you will be
               able to set a custom URL.
               This means that in addition to your regular walltaker link URL
-              (<code>${v.baseUrl+'/links/1'}</code>), you can provide your own
-              text for a custom url. It will also be accessible as <strong>${v.baseUrl+'/links/'}
+              (<code>${v.baseUrl + '/links/1'}</code>), you can provide your own
+              text for a custom url. It will also be accessible as <strong>${v.baseUrl + '/links/'}
               <mark>your-text-here</mark>
             </strong>
             </p>
@@ -306,7 +366,7 @@ export function index(v){return html`<h2>
 
     <p>
       Now it's time to share your link! This couldn't be easier. Just copy and paste the URL from your browser. it
-      should look like <code>${v.baseUrl+'/links/420'}</code> where the last number is your link ID.
+      should look like <code>${v.baseUrl + '/links/420'}</code> where the last number is your link ID.
       <strong>
         Share this with anyone you want! This is where people edit your wallpaper.
       </strong>
@@ -325,8 +385,10 @@ export function index(v){return html`<h2>
     <br>
   </div>
 </section>
-`;}
-export function faq(v){return html`<h2>
+`;
+}
+export function faq(v) {
+  return html`<h2>
   <ion-icon role="presentation" name="information-circle" class="big"></ion-icon>
   FAQs
 </h2>
@@ -481,195 +543,244 @@ export function faq(v){return html`<h2>
     </section>
     <br>
   </div>
-</section>`;}
-export function client_guide(v){const linkExample={success:true,id:1,expires:'2026-12-31T00:00:00.000Z',username:'gray',terms:"I'm trying out something new, break this please! :)",blacklist:'feet blood',post_url:'https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png',post_url_backup:v.baseUrl+'/e621-media?token=SIGNED_TOKEN',post_thumbnail_url:'https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg',post_description:'',created_at:'2022-03-08T01:01:50.142Z',updated_at:'2026-10-18T12:00:00.000Z',set_by:'apple',response_type:'horny',response_text:'mmph nice',online:true};
-const omit=(obj,keys)=>Object.fromEntries(Object.entries(obj).filter(([key])=>!keys.includes(key))),reactionExample=omit(linkExample,['success','post_description']),userExample={type:'user',success:true,watching:true,user:{username:'apple',id:24,set_count:540,is_reporter:false,is_cutie:false,is_supporter:false,online:true,authenticated:true,links:[{...omit(linkExample,['success','set_by','post_description']),username:'apple'}],flair:'',master:false,pets:[],friend:true,self:false}};
-return html`
+</section>`;
+}
+export function client_guide(v) {
+  const linkExample = {
+    success: true,
+    id: 1,
+    expires: '2026-12-31T00:00:00.000Z',
+    username: 'gray',
+    terms: "I'm trying out something new, break this please! :)",
+    blacklist: 'feet blood',
+    post_url: 'https://static1.e621.net/data/5d/87/5d87428c4839b0dc7d585b87a25af61a.png',
+    post_url_backup: v.baseUrl + '/e621-media?token=SIGNED_TOKEN',
+    post_thumbnail_url: 'https://static1.e621.net/data/preview/5d/87/5d87428c4839b0dc7d585b87a25af61a.jpg',
+    post_description: '',
+    created_at: '2022-03-08T01:01:50.142Z',
+    updated_at: '2026-10-18T12:00:00.000Z',
+    set_by: 'apple',
+    response_type: 'horny',
+    response_text: 'mmph nice',
+    online: true,
+  };
+  const omit = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([key]) => !keys.includes(key))),
+    reactionExample = omit(linkExample, ['success', 'post_description']),
+    userExample = {
+      type: 'user',
+      success: true,
+      watching: true,
+      user: {
+        username: 'apple',
+        id: 24,
+        set_count: 540,
+        is_reporter: false,
+        is_cutie: false,
+        is_supporter: false,
+        online: true,
+        authenticated: true,
+        links: [{ ...omit(linkExample, ['success', 'set_by', 'post_description']), username: 'apple' }],
+        flair: '',
+        master: false,
+        pets: [],
+        friend: true,
+        self: false,
+      },
+    };
+  return html`
+    <h2>
+      <ion-icon name="build" class="big"></ion-icon>
+      Client Guide
+    </h2>
 
+    <p>
+      <img
+        src="${v.asset('images/mascot/WarrenAPIExtrodinaire.png')}"
+        alt="Warren making a client with great difficulty"
+        class="mascot float-right"
+        width="240"
+      />
+      You can make your own Walltaker client! A user should be able to supply any link ID, that you can then use to open
+      a websocket to that instance. The server sends the current wallpaper when the subscription opens, then sends a new
+      wallpaper whenever the link changes.
+    </p>
 
-<h2>
-  <ion-icon name="build" class="big"></ion-icon>
-  Client Guide
-</h2>
+    <br />
 
-<p>
-  <img src="${v.asset('images/mascot/WarrenAPIExtrodinaire.png')}" alt="Warren making a client with great difficulty" class="mascot float-right" width="240">
-  You can make your own Walltaker client! A user should be able to supply any link ID, that you can then use to open a websocket to that instance. The server sends the current wallpaper when the
-  subscription opens, then sends a new wallpaper whenever the link changes.
-</p>
+    <p>Older polling clients still work <strong>for now.</strong></p>
+    <p>
+      HTTP polling is now
+      <a href="/help/deprecated_client_guide">deprecated</a>.
+    </p>
+    <br />
 
-<br>
+    <hr />
 
-<p>
-  Older polling clients still work <strong>for now.</strong>
-</p>
-<p>
-  HTTP polling is now
-  <a href="/help/deprecated_client_guide">deprecated</a>.
-</p>
-<br>
+    <h5><code>Connect To A Link</code></h5>
 
-<hr>
+    <p>
+      Open a WebSocket connection to Walltaker at <code>${v.baseUrl.replace(/^http/, 'ws') + '/cable'}</code>, then
+      subscribe to <code>LinkChannel</code>. Supply the user's link ID as <code>link_id</code> (or <code>id</code>).
+      Both numeric and custom link IDs are accepted.
+    </p>
 
-<h5><code>Connect To A Link</code></h5>
+    <p>
+      Link owners can enable <strong>Require API key</strong> under Abilities. For those links, connect to
+      <code>${v.baseUrl.replace(/^http/, 'ws') + '/cable?api_key=YOUR_API_KEY'}</code> using the link owner's account
+      API key. Native clients can instead send <code>Authorization: Bearer YOUR_API_KEY</code> or
+      <code>X-API-Key: YOUR_API_KEY</code> as a handshake header. Authentication runs once per connection; subscription
+      parameters stay the same. Missing, empty, or invalid keys leave the socket anonymous and do not prevent
+      connections to unprotected links. Protected links receive <code>reject_subscription</code> unless the connection
+      supplies the owner's valid key, before any wallpaper data is sent or the link is marked online. A browser login
+      does not replace the required API key. API features that require a valid key remain unavailable with an invalid
+      key.
+    </p>
+    <p>
+      Enabling the requirement immediately disconnects all sockets subscribed to that link, including authenticated
+      clients. Reconnect with the owner's API key. The option is off by default.
+    </p>
 
-<p>
-  Open a WebSocket connection to Walltaker at <code>${v.baseUrl.replace(/^http/,'ws')+'/cable'}</code>, then subscribe to
-  <code>LinkChannel</code>. Supply the user's link ID as <code>link_id</code> (or <code>id</code>). Both numeric and custom link IDs are accepted.
-</p>
+    <p>
+      You can also pass a client identifier during subscription, however this will only appear if a site admin adds your
+      client to the list.
+    </p>
 
-<p>
-  Link owners can enable <strong>Require API key</strong> under Abilities. For those links, connect to
-  <code>${v.baseUrl.replace(/^http/,'ws')+'/cable?api_key=YOUR_API_KEY'}</code> using the link owner's account API key.
-  Native clients can instead send <code>Authorization: Bearer YOUR_API_KEY</code> or <code>X-API-Key: YOUR_API_KEY</code>
-  as a handshake header. Authentication runs once per connection; subscription parameters stay the same.
-  Missing, empty, or invalid keys leave the socket anonymous and do not prevent connections to unprotected links.
-  Protected links receive <code>reject_subscription</code> unless the connection supplies the owner's valid key,
-  before any wallpaper data is sent or the link is marked online. A browser login does not replace the required
-  API key. API features that require a valid key remain unavailable with an invalid key.
-</p>
-<p>
-  Enabling the requirement immediately disconnects all sockets subscribed to that link, including authenticated
-  clients. Reconnect with the owner's API key. The option is off by default.
-</p>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="code-slash"></ion-icon>
+        Subscription
+      </div>
+      <div class="tabs client-guide-examples" data-controller="tabs">
+        <div class="tab" data-tabs-target="tab" data-title="JavaScript">
+          <pre><code class="language-javascript">${javascriptExample(v.baseUrl.replace(/^http/, 'ws') + '/cable')}</code></pre>
+        </div>
 
-<p>
-  You can also pass a client identifier during subscription, however this will only appear if a site admin adds your client to the list.
-</p>
+        <div class="tab" data-tabs-target="tab" data-title="Python">
+          <pre><code class="language-python">${pythonExample(v.baseUrl.replace(/^http/, 'ws') + '/cable')}</code></pre>
+        </div>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="code-slash"></ion-icon>
-    Subscription
-  </div>
-  <div class="tabs client-guide-examples" data-controller="tabs">
-    <div class="tab" data-tabs-target="tab" data-title="JavaScript">
-      <pre><code class="language-javascript">${javascriptExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
+        <div class="tab" data-tabs-target="tab" data-title="C++">
+          <pre><code class="language-cpp">${cppExample(v.baseUrl.replace(/^http/, 'ws') + '/cable')}</code></pre>
+        </div>
+      </div>
     </div>
 
-    <div class="tab" data-tabs-target="tab" data-title="Python">
-      <pre><code class="language-python">${pythonExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
-    </div>
+    <p>
+      The JavaScript example uses the Action Cable client. Python and C++ connect directly and read the payload from the
+      Action Cable envelope's <code>message</code> field; ignore control frames such as welcomes, pings, and
+      subscription confirmations. The <code>setWallpaper</code>/<code>set_wallpaper</code> function is where your client
+      downloads and applies the wallpaper.
+    </p>
 
-    <div class="tab" data-tabs-target="tab" data-title="C++">
-      <pre><code class="language-cpp">${cppExample(v.baseUrl.replace(/^http/,'ws')+'/cable')}</code></pre>
-    </div>
-  </div>
-</div>
+    <p>
+      Native clients may also identify themselves with WebSocket handshake headers such as <code>User-Agent</code>,
+      <code>joihow</code>, <code>User_Agent</code>, or <code>Wallpaper-Engine-Client</code>. Browser WebSocket clients
+      usually cannot set custom handshake headers, so use subscription params or <code>announce_client</code>.
+    </p>
 
-<p>
-  The JavaScript example uses the Action Cable client. Python and C++ connect directly and read the payload from the
-  Action Cable envelope's <code>message</code> field; ignore control frames such as welcomes, pings, and subscription confirmations.
-  The <code>setWallpaper</code>/<code>set_wallpaper</code> function is where your client downloads and applies the wallpaper.
-</p>
-
-<p>
-  Native clients may also identify themselves with WebSocket handshake headers such as <code>User-Agent</code>,
-  <code>joihow</code>, <code>User_Agent</code>, or <code>Wallpaper-Engine-Client</code>. Browser WebSocket clients
-  usually cannot set custom handshake headers, so use subscription params or <code>announce_client</code>.
-</p>
-
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="megaphone"></ion-icon>
-    Announce Client
-  </div>
-  <pre><code class="language-javascript">subscription.perform("announce_client", {
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="megaphone"></ion-icon>
+        Announce Client
+      </div>
+      <pre><code class="language-javascript">subscription.perform("announce_client", {
   client: "My Walltaker Client/1.0.0"
 });</code></pre>
-</div>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>Link Updates</code></h5>
+    <h5><code>Link Updates</code></h5>
 
-<p>
-  The server sends this payload immediately after subscribing and every time client-visible link state changes. Treat
-  <code>post_url</code> as the current wallpaper URL. If that request is rejected by the e621 CDN, clients can retry
-  with <code>post_url_backup</code>, a Walltaker-hosted URL that supplies the CDN's required request headers. The backup
-  is <code>null</code> when the primary URL is not a supported e621 media URL. The token below is a placeholder;
-  use the complete backup URL received from the server. Users can enable videos and GIFs on some links, so clients
-  should handle file types they cannot display. <code>post_url</code> can also be <code>null</code> if no wallpaper is set.
-</p>
+    <p>
+      The server sends this payload immediately after subscribing and every time client-visible link state changes.
+      Treat
+      <code>post_url</code> as the current wallpaper URL. If that request is rejected by the e621 CDN, clients can retry
+      with <code>post_url_backup</code>, a Walltaker-hosted URL that supplies the CDN's required request headers. The
+      backup is <code>null</code> when the primary URL is not a supported e621 media URL. The token below is a
+      placeholder; use the complete backup URL received from the server. Users can enable videos and GIFs on some links,
+      so clients should handle file types they cannot display. <code>post_url</code> can also be <code>null</code> if no
+      wallpaper is set.
+    </p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
-    Message
-  </div>
-  <pre><code class="language-json" data-example="link-update">${JSON.stringify(linkExample,null,2)}</code></pre>
-</div>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
+        Message
+      </div>
+      <pre><code class="language-json" data-example="link-update">${JSON.stringify(linkExample, null, 2)}</code></pre>
+    </div>
 
-<p>
-  Link updates always include the fields above. <code>set_by</code> is a username or <code>null</code>;
-  <code>response_type</code> and <code>response_text</code> may be <code>null</code> before a reaction is sent.
-  <code>post_description</code> is the full description in WebSocket updates. Presence and reaction changes also trigger
-  updates, so download the wallpaper only when <code>post_url</code> changes.
-</p>
+    <p>
+      Link updates always include the fields above. <code>set_by</code> is a username or <code>null</code>;
+      <code>response_type</code> and <code>response_text</code> may be <code>null</code> before a reaction is sent.
+      <code>post_description</code> is the full description in WebSocket updates. Presence and reaction changes also
+      trigger updates, so download the wallpaper only when <code>post_url</code> changes.
+    </p>
 
-<p>
-  If the link does not exist, the channel sends an error payload and does not stream link updates.
-</p>
+    <p>If the link does not exist, the channel sends an error payload and does not stream link updates.</p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="warning"></ion-icon>
-    Error
-  </div>
-  <pre><code class="language-json">{
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="warning"></ion-icon>
+        Error
+      </div>
+      <pre><code class="language-json">{
   "success": false,
   "why": "Link 0 does not exist."
 }</code></pre>
-</div>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>POST ${v.baseUrl+'/api/links/[id]/response.json'}</code></h5>
-<p>Set a response for a given link. There are 4 kinds of responses.</p>
-<p>🔑 Requires the link owner's API key. Use the numeric <code>id</code> from the link payload in this endpoint.</p>
+    <h5><code>POST ${v.baseUrl + '/api/links/[id]/response.json'}</code></h5>
+    <p>Set a response for a given link. There are 4 kinds of responses.</p>
+    <p>🔑 Requires the link owner's API key. Use the numeric <code>id</code> from the link payload in this endpoint.</p>
 
-<table>
-  <thead>
-  <tr>
-    <th><code>type</code></th>
-    <th>Shown In UI as</th>
-    <th>Effect</th>
-  </tr>
-  </thead>
-  <tbody>
-  <tr>
-    <td><code>"horny"</code></td>
-    <td>Love it</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
-  <tr>
-    <td><code>"disgust"</code></td>
-    <td>Hate it</td>
-    <td>User who set wallpaper gets notification, wallpaper rolled back to previous image</td>
-  </tr>
-  <tr>
-    <td><code>"came"</code></td>
-    <td>Came</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
-  <tr>
-    <td><code>"ok"</code></td>
-    <td>Thanks</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
+    <table>
+      <thead>
+        <tr>
+          <th><code>type</code></th>
+          <th>Shown In UI as</th>
+          <th>Effect</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>"horny"</code></td>
+          <td>Love it</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+        <tr>
+          <td><code>"disgust"</code></td>
+          <td>Hate it</td>
+          <td>User who set wallpaper gets notification, wallpaper rolled back to previous image</td>
+        </tr>
+        <tr>
+          <td><code>"came"</code></td>
+          <td>Came</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+        <tr>
+          <td><code>"ok"</code></td>
+          <td>Thanks</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+      </tbody>
+    </table>
 
-  </tbody>
-</table>
+    <p>
+      ⚠️ A <code>disgust</code> response rolls the wallpaper back to the previous image and sends the changed state over
+      the WebSocket. If no previous image exists, <code>post_url</code> and <code>post_thumbnail_url</code> become
+      <code>null</code>.
+    </p>
 
-<p>⚠️ A <code>disgust</code> response rolls the wallpaper back to the previous image and sends the changed state over the WebSocket.
-  If no previous image exists, <code>post_url</code> and <code>post_thumbnail_url</code> become <code>null</code>.</p>
-
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="arrow-up-circle"></ion-icon>
-    Request
-  </div>
-  <pre><code class="language-http">POST ${v.baseUrl+'/api/links/1/response.json'} HTTP/1.1
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="arrow-up-circle"></ion-icon>
+        Request
+      </div>
+      <pre><code class="language-http">POST ${v.baseUrl + '/api/links/1/response.json'} HTTP/1.1
 Content-Type: application/json
 
 {
@@ -677,129 +788,148 @@ Content-Type: application/json
   "type": "horny",
   "text": "mmph nice"
 }</code></pre>
-</div>
+    </div>
 
-<p>
-  A successful request returns HTTP <code>200</code> and the link JSON below. Unlike a WebSocket link update, this response
-  has no <code>success</code> field. <code>set_by</code> is omitted when no setter is recorded, and
-  <code>post_description</code> is omitted when blank or truncated to 100 characters when present.
-  An invalid API key returns <code>403</code>, an invalid reaction type returns <code>400</code>, and a missing link returns
-  <code>404</code>; these errors contain a <code>message</code> field.
-</p>
+    <p>
+      A successful request returns HTTP <code>200</code> and the link JSON below. Unlike a WebSocket link update, this
+      response has no <code>success</code> field. <code>set_by</code> is omitted when no setter is recorded, and
+      <code>post_description</code> is omitted when blank or truncated to 100 characters when present. An invalid API
+      key returns <code>403</code>, an invalid reaction type returns <code>400</code>, and a missing link returns
+      <code>404</code>; these errors contain a <code>message</code> field.
+    </p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
-    Response
-  </div>
-  <pre><code class="language-json" data-example="reaction-response">${JSON.stringify(reactionExample,null,2)}</code></pre>
-</div>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
+        Response
+      </div>
+      <pre><code class="language-json" data-example="reaction-response">${JSON.stringify(reactionExample, null, 2)}</code></pre>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>Watch User Status</code></h5>
-<p>Use this on the existing link websocket to get details about a user, such as if they're online, a friend, or the
-  currently authenticated user for a given session. This replaces
-  <code>GET ${v.baseUrl+'/api/users/[username].json?api_key=xxxxxxxx'}</code>.</p>
-<p>🔓/🔐 API key required for some, but not all data.</p>
+    <h5><code>Watch User Status</code></h5>
+    <p>
+      Use this on the existing link websocket to get details about a user, such as if they're online, a friend, or the
+      currently authenticated user for a given session. This replaces
+      <code>GET ${v.baseUrl + '/api/users/[username].json?api_key=xxxxxxxx'}</code>.
+    </p>
+    <p>🔓/🔐 API key required for some, but not all data.</p>
 
-<p>ℹ️ The <code>links</code> array contains public, unexpired (or never-expiring) links. Each entry excludes
-  <code>success</code> and <code>set_by</code>; <code>post_description</code> is omitted when blank and truncated to 100 characters when present.
-  <code>friend</code> and <code>self</code> are included only when an API key or browser session authenticates the viewer.
-  The legacy field <code>master</code> contains the owner's username, or <code>false</code> if no owner is set.</p>
+    <p>
+      ℹ️ The <code>links</code> array contains public, unexpired (or never-expiring) links. Each entry excludes
+      <code>success</code> and <code>set_by</code>; <code>post_description</code> is omitted when blank and truncated to
+      100 characters when present. <code>friend</code> and <code>self</code> are included only when an API key or
+      browser session authenticates the viewer. The legacy field <code>master</code> contains the owner's username, or
+      <code>false</code> if no owner is set.
+    </p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="arrow-up-circle"></ion-icon>
-    Request
-  </div>
-  <pre><code class="language-javascript">watchUser("apple", "23unFe3i");</code></pre>
-</div>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="arrow-up-circle"></ion-icon>
+        Request
+      </div>
+      <pre><code class="language-javascript">watchUser("apple", "23unFe3i");</code></pre>
+    </div>
 
-<p>Call <code>watch_user</code> again with a new username when the wallpaper is set by someone else.</p>
+    <p>Call <code>watch_user</code> again with a new username when the wallpaper is set by someone else.</p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
-    Response
-  </div>
-  <pre><code class="language-json" data-example="user-status">${JSON.stringify(userExample,null,2)}</code></pre>
-</div>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="presentation" name="arrow-down-circle"></ion-icon>
+        Response
+      </div>
+      <pre><code class="language-json" data-example="user-status">${JSON.stringify(userExample, null, 2)}</code></pre>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>Migrating Older Clients</code></h5>
+    <h5><code>Migrating Older Clients</code></h5>
 
-<p>
-  Replace polling <code>GET /api/links/[id].json</code> with one long-lived <code>LinkChannel</code> subscription.
-  The WebSocket message payload intentionally matches the link JSON shape, so most wallpaper update code can keep using
-  <code>post_url</code>, <code>post_url_backup</code>, <code>post_thumbnail_url</code>, <code>set_by</code>, and
-  <code>updated_at</code>.
-</p>
+    <p>
+      Replace polling <code>GET /api/links/[id].json</code> with one long-lived <code>LinkChannel</code> subscription.
+      The WebSocket message payload intentionally matches the link JSON shape, so most wallpaper update code can keep
+      using <code>post_url</code>, <code>post_url_backup</code>, <code>post_thumbnail_url</code>, <code>set_by</code>,
+      and <code>updated_at</code>.
+    </p>
 
-<table>
-  <thead>
-  <tr>
-    <th>Old polling behavior</th>
-    <th>WebSocket replacement</th>
-  </tr>
-  </thead>
-  <tbody>
-  <tr>
-    <td>Poll <code>/api/links/[id].json</code> every 10 seconds</td>
-    <td>Subscribe once to <code>LinkChannel</code></td>
-  </tr>
-  <tr>
-    <td>Compare cached <code>post_url</code> or <code>updated_at</code></td>
-    <td>Read each successful link payload; download media only when <code>post_url</code> changes</td>
-  </tr>
-  <tr>
-    <td>Send client identity through HTTP headers</td>
-    <td>Send <code>client</code> in subscription params or <code>announce_client</code></td>
-  </tr>
-  <tr>
-    <td>Polling keeps the link online</td>
-    <td>An open WebSocket keeps the link online; disconnects are removed automatically</td>
-  </tr>
-  <tr>
-    <td>Re-poll after <code>disgust</code> responses</td>
-    <td>Wait for the next WebSocket payload after sending the response</td>
-  </tr>
-  </tbody>
-</table>
+    <table>
+      <thead>
+        <tr>
+          <th>Old polling behavior</th>
+          <th>WebSocket replacement</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Poll <code>/api/links/[id].json</code> every 10 seconds</td>
+          <td>Subscribe once to <code>LinkChannel</code></td>
+        </tr>
+        <tr>
+          <td>Compare cached <code>post_url</code> or <code>updated_at</code></td>
+          <td>Read each successful link payload; download media only when <code>post_url</code> changes</td>
+        </tr>
+        <tr>
+          <td>Send client identity through HTTP headers</td>
+          <td>Send <code>client</code> in subscription params or <code>announce_client</code></td>
+        </tr>
+        <tr>
+          <td>Polling keeps the link online</td>
+          <td>An open WebSocket keeps the link online; disconnects are removed automatically</td>
+        </tr>
+        <tr>
+          <td>Re-poll after <code>disgust</code> responses</td>
+          <td>Wait for the next WebSocket payload after sending the response</td>
+        </tr>
+      </tbody>
+    </table>
 
-<script>hljs.highlightAll();</script>
-`;}
-export function deprecated_client_guide(v){return html`
+    <script>
+      hljs.highlightAll();
+    </script>
+  `;
+}
+export function deprecated_client_guide(v) {
+  return html`
+    <h2>
+      <ion-icon name="build" class="big"></ion-icon>
+      Deprecated Client Guide
+    </h2>
 
-<h2>
-  <ion-icon name="build" class="big"></ion-icon>
-  Deprecated Client Guide
-</h2>
+    <p>
+      This page documents the older HTTP polling client API. It still exists for compatibility, but new clients should
+      use the <a href="/help/client_guide">WebSocket client guide</a>.
+    </p>
 
-<p>
-  This page documents the older HTTP polling client API. It still exists for compatibility, but new clients should use
-  the <a href="/help/client_guide">WebSocket client guide</a>.
-</p>
+    <p>
+      <strong>Support for polling clients may be removed in the future.</strong>
+    </p>
 
-<p>
-  <strong>Support for polling clients may be removed in the future.</strong>
-</p>
+    <hr />
 
-<hr>
+    <h5><code>GET https://devenv.playctrl.me/api/links/[id].json</code></h5>
+    <p>
+      Gets the current link status. This is what you could poll every 60 seconds to check if the wallpaper has changed.
+      Use <code>post_url</code> as the current wallpaper's URL. This is always an image by default, but users can enable
+      videos/gifs on a link, so please handle error checking if you see a file type you can't display.
+    </p>
+    <p>🔓 No API key required.</p>
 
-<h5><code>GET https://devenv.playctrl.me/api/links/[id].json</code></h5>
-<p>Gets the current link status. This is what you could poll every 60 seconds to check if the wallpaper has changed. Use
-  <code>post_url</code> as the current wallpaper's URL. This is always an image by default, but users can enable
-  videos/gifs on a link, so please handle error checking if you see a file type you can't display.</p>
-<p>🔓 No API key required.</p>
-
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"><template shadowrootmode="open"><div class="icon-inner"><svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512"><title>Arrow Down Circle</title><path d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"></path></svg></div></template></ion-icon>
-    Response
-  </div>
-  <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"
+          ><template shadowrootmode="open"
+            ><div class="icon-inner">
+              <svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512">
+                <title>Arrow Down Circle</title>
+                <path
+                  d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"
+                ></path>
+              </svg></div></template
+        ></ion-icon>
+        Response
+      </div>
+      <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"expires"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2025-03-05T00:00:00.000Z"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"guy"</span><span class="hljs-punctuation">,</span>
@@ -815,56 +945,66 @@ export function deprecated_client_guide(v){return html`
   <span class="hljs-attr">"response_text"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"HUFF wow"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"online"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
 <span class="hljs-punctuation">}</span></code></pre>
-</div>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>POST https://devenv.playctrl.me/api/links/[id]/response.json</code></h5>
-<p>Set a response for a given link. There are 4 kinds of responses.</p>
-<p>🔑 Requires user's API Key.</p>
+    <h5><code>POST https://devenv.playctrl.me/api/links/[id]/response.json</code></h5>
+    <p>Set a response for a given link. There are 4 kinds of responses.</p>
+    <p>🔑 Requires user's API Key.</p>
 
-<table>
-  <thead>
-  <tr>
-    <th><code>type</code></th>
-    <th>Shown In UI as</th>
-    <th>Effect</th>
-  </tr>
-  </thead>
-  <tbody>
-  <tr>
-    <td><code>"horny"</code></td>
-    <td>Love it</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
-  <tr>
-    <td><code>"disgust"</code></td>
-    <td>Hate it</td>
-    <td>User who set wallpaper gets notification, wallpaper rolled back to previous image</td>
-  </tr>
-  <tr>
-    <td><code>"came"</code></td>
-    <td>Came</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
-  <tr>
-    <td><code>"ok"</code></td>
-    <td>Thanks</td>
-    <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
-  </tr>
+    <table>
+      <thead>
+        <tr>
+          <th><code>type</code></th>
+          <th>Shown In UI as</th>
+          <th>Effect</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>"horny"</code></td>
+          <td>Love it</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+        <tr>
+          <td><code>"disgust"</code></td>
+          <td>Hate it</td>
+          <td>User who set wallpaper gets notification, wallpaper rolled back to previous image</td>
+        </tr>
+        <tr>
+          <td><code>"came"</code></td>
+          <td>Came</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+        <tr>
+          <td><code>"ok"</code></td>
+          <td>Thanks</td>
+          <td>User who set wallpaper gets notification, response <code>text</code> displayed on link in webapp</td>
+        </tr>
+      </tbody>
+    </table>
 
-  </tbody>
-</table>
+    <p>
+      ⚠️ I suggest re-pinging the link after sending a "<code>disgust</code>" response, so you can reset the user's
+      wallpaper to the previous version as soon as possible.
+    </p>
 
-<p>⚠️ I suggest re-pinging the link after sending a "<code>disgust</code>" response, so you can reset the user's
-  wallpaper to the previous version as soon as possible.</p>
-
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="img" name="arrow-up-circle" class="md hydrated" aria-label="arrow up circle"><template shadowrootmode="open"><div class="icon-inner"><svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512"><title>Arrow Up Circle</title><path d="M256 48C141.13 48 48 141.13 48 256s93.13 208 208 208 208-93.13 208-208S370.87 48 256 48zm91.36 212.65a16 16 0 01-22.63.09L272 208.42V342a16 16 0 01-32 0V208.42l-52.73 52.32A16 16 0 11164.73 238l80-79.39a16 16 0 0122.54 0l80 79.39a16 16 0 01.09 22.65z"></path></svg></div></template></ion-icon>
-    Request
-  </div>
-  <pre><code class="language-http hljs" data-highlighted="yes"><span class="hljs-keyword">POST</span> <span class="hljs-string">https://devenv.playctrl.me/api/links/[id]/response.json</span> <span class="hljs-meta">HTTP/1.1</span>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="img" name="arrow-up-circle" class="md hydrated" aria-label="arrow up circle"
+          ><template shadowrootmode="open"
+            ><div class="icon-inner">
+              <svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512">
+                <title>Arrow Up Circle</title>
+                <path
+                  d="M256 48C141.13 48 48 141.13 48 256s93.13 208 208 208 208-93.13 208-208S370.87 48 256 48zm91.36 212.65a16 16 0 01-22.63.09L272 208.42V342a16 16 0 01-32 0V208.42l-52.73 52.32A16 16 0 11164.73 238l80-79.39a16 16 0 0122.54 0l80 79.39a16 16 0 01.09 22.65z"
+                ></path>
+              </svg></div></template
+        ></ion-icon>
+        Request
+      </div>
+      <pre><code class="language-http hljs" data-highlighted="yes"><span class="hljs-keyword">POST</span> <span class="hljs-string">https://devenv.playctrl.me/api/links/[id]/response.json</span> <span class="hljs-meta">HTTP/1.1</span>
 <span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json;
 {
   "api_key": "23unFe3i",
@@ -872,14 +1012,23 @@ export function deprecated_client_guide(v){return html`
   "text": "mmph nice"
 }
 </code></pre>
-</div>
+    </div>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"><template shadowrootmode="open"><div class="icon-inner"><svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512"><title>Arrow Down Circle</title><path d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"></path></svg></div></template></ion-icon>
-    Response
-  </div>
-  <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"
+          ><template shadowrootmode="open"
+            ><div class="icon-inner">
+              <svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512">
+                <title>Arrow Down Circle</title>
+                <path
+                  d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"
+                ></path>
+              </svg></div></template
+        ></ion-icon>
+        Response
+      </div>
+      <pre><code class="language-json hljs" data-highlighted="yes"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"expires"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2025-03-05T00:00:00.000Z"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"guy"</span><span class="hljs-punctuation">,</span>
@@ -895,23 +1044,34 @@ export function deprecated_client_guide(v){return html`
   <span class="hljs-attr">"response_text"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"HUFF wow"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"online"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
 <span class="hljs-punctuation">}</span></code></pre>
-</div>
+    </div>
 
-<hr>
+    <hr />
 
-<h5><code>GET https://devenv.playctrl.me/api/users/[username].json?api_key=xxxxxxxx</code></h5>
-<p>Get details about this user's status such as if they're online, a friend, or the currently authenticated user for a
-  given session.</p>
-<p>🔓/🔐 API key required for some, but not all data.</p>
+    <h5><code>GET https://devenv.playctrl.me/api/users/[username].json?api_key=xxxxxxxx</code></h5>
+    <p>
+      Get details about this user's status such as if they're online, a friend, or the currently authenticated user for
+      a given session.
+    </p>
+    <p>🔓/🔐 API key required for some, but not all data.</p>
 
-<p>ℹ️ To ensure this query is processed quickly, <code>set_by</code> has been excluded from the links array.</p>
+    <p>ℹ️ To ensure this query is processed quickly, <code>set_by</code> has been excluded from the links array.</p>
 
-<div class="accent-block">
-  <div class="accent-block__charm">
-    <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"><template shadowrootmode="open"><div class="icon-inner"><svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512"><title>Arrow Down Circle</title><path d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"></path></svg></div></template></ion-icon>
-    Response
-  </div>
-  <pre><code class="language-json hljs" data-highlighted="yes">
+    <div class="accent-block">
+      <div class="accent-block__charm">
+        <ion-icon role="img" name="arrow-down-circle" class="md hydrated" aria-label="arrow down circle"
+          ><template shadowrootmode="open"
+            ><div class="icon-inner">
+              <svg xmlns="http://www.w3.org/2000/svg" class="ionicon s-ion-icon" viewBox="0 0 512 512">
+                <title>Arrow Down Circle</title>
+                <path
+                  d="M256 464c114.87 0 208-93.13 208-208S370.87 48 256 48 48 141.13 48 256s93.13 208 208 208zm-91.36-212.65a16 16 0 0122.63-.09L240 303.58V170a16 16 0 0132 0v133.58l52.73-52.32A16 16 0 11347.27 274l-80 79.39a16 16 0 01-22.54 0l-80-79.39a16 16 0 01-.09-22.65z"
+                ></path>
+              </svg></div></template
+        ></ion-icon>
+        Response
+      </div>
+      <pre><code class="language-json hljs" data-highlighted="yes">
 <span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"username"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"apple"</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">24</span><span class="hljs-punctuation">,</span>
@@ -923,8 +1083,16 @@ export function deprecated_client_guide(v){return html`
   <span class="hljs-attr">"self"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
 <span class="hljs-punctuation">}</span>
 </code></pre>
-</div>
+    </div>
 
-<script>hljs.highlightAll();</script>
-`;}
-export const helpPages={'help-index':index,'help-faq':faq,'help-client_guide':client_guide,'help-deprecated_client_guide':deprecated_client_guide};
+    <script>
+      hljs.highlightAll();
+    </script>
+  `;
+}
+export const helpPages = {
+  'help-index': index,
+  'help-faq': faq,
+  'help-client_guide': client_guide,
+  'help-deprecated_client_guide': deprecated_client_guide,
+};

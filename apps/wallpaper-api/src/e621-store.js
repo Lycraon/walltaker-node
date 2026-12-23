@@ -12,9 +12,15 @@ export function createE621Store(redis) {
     async get(key) {
       const value = await redis.get(key);
       if (value == null) return null;
-      try { return JSON.parse(value); } catch { return null; }
+      try {
+        return JSON.parse(value);
+      } catch {
+        return null;
+      }
     },
-    async set(key, data, ttl) { await redis.set(key, JSON.stringify(data), { EX: ttl }); },
+    async set(key, data, ttl) {
+      await redis.set(key, JSON.stringify(data), { EX: ttl });
+    },
     async takeSlot() {
       return Number(await redis.eval(SLOT, { keys: ['e621:v1:gate', 'e621:v1:cooldown'], arguments: ['1000'] }));
     },

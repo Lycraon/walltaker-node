@@ -7,7 +7,7 @@ ENV NODE_ENV=production TZ=UTC
 
 WORKDIR /app
 
-# copy package files 
+# copy package files
 COPY package.json package-lock.json ./
 
 # api app files
@@ -21,7 +21,7 @@ RUN set -eu; \
     set -- npm ci --omit=dev --no-audit --no-fund; \
     if [ -n "$WORKSPACE" ]; then set -- "$@" --workspace="$WORKSPACE"; fi; \
     "$@"
-    
+
 # container setup
 USER node
 EXPOSE 3002

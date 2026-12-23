@@ -1,6 +1,7 @@
 import { createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto';
 
-const SOURCE = /^https:\/\/static1\.e621\.net(?::443)?\/data\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}\.(?:png|jpe?g|gif|webp|webm|mp4|bmp)$/i;
+const SOURCE =
+  /^https:\/\/static1\.e621\.net(?::443)?\/data\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}\.(?:png|jpe?g|gif|webp|webm|mp4|bmp)$/i;
 
 export function createTokenIssuer(secretKeyBase) {
   if (!secretKeyBase) throw new Error('SECRET_KEY_BASE is required');
@@ -11,11 +12,15 @@ export function createTokenIssuer(secretKeyBase) {
     if (!/^https:\/\/static1\.e621\.net(?::443)?\//.test(source)) return null;
     const data = Buffer.from(new URL(source).href);
     const marshal = Buffer.concat([
-      Buffer.from([4, 8, 0x49, 0x22, data.length + 5]), data, Buffer.from([6, 0x3a, 6, 0x45, 0x54]),
+      Buffer.from([4, 8, 0x49, 0x22, data.length + 5]),
+      data,
+      Buffer.from([6, 0x3a, 6, 0x45, 0x54]),
     ]);
-    const payload = Buffer.from(JSON.stringify({
-      _rails: { message: marshal.toString('base64'), exp: null, pur: 'e621_media' },
-    })).toString('base64');
+    const payload = Buffer.from(
+      JSON.stringify({
+        _rails: { message: marshal.toString('base64'), exp: null, pur: 'e621_media' },
+      }),
+    ).toString('base64');
     return `${payload}--${createHmac('sha1', key).update(payload).digest('hex')}`;
   };
 }
@@ -33,8 +38,8 @@ function railsString(bytes) {
   const suffix = bytes.subarray(end);
   if (encoded) {
     // One :E attribute, true (UTF-8) or false (US-ASCII).
-    if (!suffix.equals(Buffer.from([6, 0x3a, 6, 0x45, 0x54])) &&
-        !suffix.equals(Buffer.from([6, 0x3a, 6, 0x45, 0x46]))) return null;
+    if (!suffix.equals(Buffer.from([6, 0x3a, 6, 0x45, 0x54])) && !suffix.equals(Buffer.from([6, 0x3a, 6, 0x45, 0x46])))
+      return null;
   } else if (suffix.length !== 0) {
     return null;
   }

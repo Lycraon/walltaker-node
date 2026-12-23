@@ -28,9 +28,7 @@
     ],
     "flair": "Fixture flair",
     "master": "FixtureMaster",
-    "pets": [
-      "FixturePet"
-    ]
+    "pets": ["FixturePet"]
   },
   "authenticated": {
     "username": "FixtureOwner",
@@ -61,9 +59,7 @@
     ],
     "flair": "Fixture flair",
     "master": "FixtureMaster",
-    "pets": [
-      "FixturePet"
-    ],
+    "pets": ["FixturePet"],
     "friend": false,
     "self": false
   },
@@ -96,9 +92,7 @@
     ],
     "flair": "Fixture flair",
     "master": "FixtureMaster",
-    "pets": [
-      "FixturePet"
-    ],
+    "pets": ["FixturePet"],
     "friend": true,
     "self": false
   },
@@ -131,9 +125,7 @@
     ],
     "flair": "Fixture flair",
     "master": "FixtureMaster",
-    "pets": [
-      "FixturePet"
-    ],
+    "pets": ["FixturePet"],
     "friend": false,
     "self": true
   }

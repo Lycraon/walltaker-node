@@ -12,41 +12,41 @@ No saved queries or dashboards need to be copied to new tables.
 Use desktop/mobile widths and the existing light/dark themes for ordinary site
 pages. Blazer retains its separate Bootstrap/Ace layout.
 
-| Page | URL | Access and checks |
-| --- | --- | --- |
-| Help | `/help` | Public; original text, client list, native images and guide links |
-| FAQ | `/help/faq` | Public; original text and navigation |
-| Client guide | `/help/client_guide` | Public; highlighted code/examples and horizontal overflow |
-| Older client guide | `/help/deprecated_client_guide` | Public; original examples and highlighting |
-| Report user | `/users/<user_id>/reports/new` | Signed in; open from a profile, submit a disposable report |
-| Report link | `/links/<link_id>/reports/new` | Signed in; open from a visible link, submit a disposable report |
-| Admin dashboard | `/mod_tools` | Admin; navigation, counts and existing feature-toggle controls |
-| PornBot & PornLizards | `/mod_tools/bots` | Admin; per-mode tags, timing, batch limits, worker status, Save, Start/Stop and Check now |
-| Invites | `/mod_tools/invites` | Admin; generate/delete, redeemed state, pagination and invite-only toggle |
-| Link emoji | `/mod_tools/emoji_links` | Admin; create/edit/delete on a disposable link |
-| User icons | `/mod_tools/user_icons` | Admin; create/edit/delete for a disposable account |
-| Wallpaper clients | `/mod_tools/clients` | Admin; create/edit/delete, section/device choices and ordering |
-| Domain review | `/mod_tools/profile_domains` | Admin; pending/approved/blocked tabs, independent pagination and review actions |
-| Account lookup | `/mod_tools/users?query=<username>` | Admin; account fields, profile source, flags and validation |
-| Deleted accounts | `/mod_tools/users/deleted` | Admin; restore and permanent purge on disposable accounts |
-| Password tool | `/mod_tools/passwords` | Admin; instructions and both email-match modes; issued token appears only after POST |
-| Quarantine | `/mod_tools/quarantine` | Admin; recent visits, quarantine/revive, original IP-ban controls |
-| Recent events | `/mod_tools/events` | Admin; event properties, previews and original IP-ban controls |
-| Reports | `/mod_tools/reports` | Admin; also `?closed=1`, user/link targets and snapshots |
-| Report detail | `/mod_tools/reports/<report_id>` | Admin; snapshot escaping, account/link actions and Close ticket; `/edit` is an alias |
-| System analytics | `/mod_tools/analytics/system` | Admin; machine, database, Redis and queue sections |
-| Activity analytics | `/mod_tools/analytics/activity` | Admin; totals and chart |
-| Lizard tools | `/lizard_tools` | Admin or existing lizard role; mascot navigation |
-| Mascot lists | `/lizard_tools/ki`, `/lizard_tools/warren`, `/lizard_tools/taylor` | Same role; native wallpaper cards and pagination |
-| SQL home | `/blazer` | Admin; saved queries/dashboards, filtering, All/Viewed/Mine |
-| SQL editor | `/blazer/queries/new` | Admin; Ace highlighting, Preview table, variable fields, Run/Cancel and Ctrl/Cmd+Enter |
-| Saved SQL | `/blazer/queries/<query_id>` | Admin; variables, safe results, charts, CSV, Fork and Refresh |
-| Edit SQL | `/blazer/queries/<query_id>/edit` | Admin; Update/Fork/Delete, protected `*`/`#` names |
-| SQL docs/schema | `/blazer/queries/docs`, `/blazer/queries/schema` | Admin; configured source, chart combinations and table/column listing |
-| Checks | `/blazer/checks` | Admin; state, search and Run Now |
-| Check forms | `/blazer/checks/new`, `/blazer/checks/<check_id>/edit` | Admin; query, alert condition, schedule, recipients, Save/Delete |
-| Dashboard forms | `/blazer/dashboards/new`, `/blazer/dashboards/<dashboard_id>/edit` | Admin; add/remove/reorder queries and Save/Delete |
-| Dashboard | `/blazer/dashboards/<dashboard_id>` | Admin; ordered panels, shared variables and Refresh |
+| Page                  | URL                                                                | Access and checks                                                                         |
+| --------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Help                  | `/help`                                                            | Public; original text, client list, native images and guide links                         |
+| FAQ                   | `/help/faq`                                                        | Public; original text and navigation                                                      |
+| Client guide          | `/help/client_guide`                                               | Public; highlighted code/examples and horizontal overflow                                 |
+| Older client guide    | `/help/deprecated_client_guide`                                    | Public; original examples and highlighting                                                |
+| Report user           | `/users/<user_id>/reports/new`                                     | Signed in; open from a profile, submit a disposable report                                |
+| Report link           | `/links/<link_id>/reports/new`                                     | Signed in; open from a visible link, submit a disposable report                           |
+| Admin dashboard       | `/mod_tools`                                                       | Admin; navigation, counts and existing feature-toggle controls                            |
+| PornBot & PornLizards | `/mod_tools/bots`                                                  | Admin; per-mode tags, timing, batch limits, worker status, Save, Start/Stop and Check now |
+| Invites               | `/mod_tools/invites`                                               | Admin; generate/delete, redeemed state, pagination and invite-only toggle                 |
+| Link emoji            | `/mod_tools/emoji_links`                                           | Admin; create/edit/delete on a disposable link                                            |
+| User icons            | `/mod_tools/user_icons`                                            | Admin; create/edit/delete for a disposable account                                        |
+| Wallpaper clients     | `/mod_tools/clients`                                               | Admin; create/edit/delete, section/device choices and ordering                            |
+| Domain review         | `/mod_tools/profile_domains`                                       | Admin; pending/approved/blocked tabs, independent pagination and review actions           |
+| Account lookup        | `/mod_tools/users?query=<username>`                                | Admin; account fields, profile source, flags and validation                               |
+| Deleted accounts      | `/mod_tools/users/deleted`                                         | Admin; restore and permanent purge on disposable accounts                                 |
+| Password tool         | `/mod_tools/passwords`                                             | Admin; instructions and both email-match modes; issued token appears only after POST      |
+| Quarantine            | `/mod_tools/quarantine`                                            | Admin; recent visits, quarantine/revive, original IP-ban controls                         |
+| Recent events         | `/mod_tools/events`                                                | Admin; event properties, previews and original IP-ban controls                            |
+| Reports               | `/mod_tools/reports`                                               | Admin; also `?closed=1`, user/link targets and snapshots                                  |
+| Report detail         | `/mod_tools/reports/<report_id>`                                   | Admin; snapshot escaping, account/link actions and Close ticket; `/edit` is an alias      |
+| System analytics      | `/mod_tools/analytics/system`                                      | Admin; machine, database, Redis and queue sections                                        |
+| Activity analytics    | `/mod_tools/analytics/activity`                                    | Admin; totals and chart                                                                   |
+| Lizard tools          | `/lizard_tools`                                                    | Admin or existing lizard role; mascot navigation                                          |
+| Mascot lists          | `/lizard_tools/ki`, `/lizard_tools/warren`, `/lizard_tools/taylor` | Same role; native wallpaper cards and pagination                                          |
+| SQL home              | `/blazer`                                                          | Admin; saved queries/dashboards, filtering, All/Viewed/Mine                               |
+| SQL editor            | `/blazer/queries/new`                                              | Admin; Ace highlighting, Preview table, variable fields, Run/Cancel and Ctrl/Cmd+Enter    |
+| Saved SQL             | `/blazer/queries/<query_id>`                                       | Admin; variables, safe results, charts, CSV, Fork and Refresh                             |
+| Edit SQL              | `/blazer/queries/<query_id>/edit`                                  | Admin; Update/Fork/Delete, protected `*`/`#` names                                        |
+| SQL docs/schema       | `/blazer/queries/docs`, `/blazer/queries/schema`                   | Admin; configured source, chart combinations and table/column listing                     |
+| Checks                | `/blazer/checks`                                                   | Admin; state, search and Run Now                                                          |
+| Check forms           | `/blazer/checks/new`, `/blazer/checks/<check_id>/edit`             | Admin; query, alert condition, schedule, recipients, Save/Delete                          |
+| Dashboard forms       | `/blazer/dashboards/new`, `/blazer/dashboards/<dashboard_id>/edit` | Admin; add/remove/reorder queries and Save/Delete                                         |
+| Dashboard             | `/blazer/dashboards/<dashboard_id>`                                | Admin; ordered panels, shared variables and Refresh                                       |
 
 ## Bot controls
 

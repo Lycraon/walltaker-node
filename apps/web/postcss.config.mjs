@@ -1,7 +1,7 @@
 /** @type {import('postcss-load-config').Config} */
-import autoprefixer from 'autoprefixer';
-import nested from 'postcss-nesting';
-import presetEnv from 'postcss-preset-env';
+import autoprefixer from "autoprefixer";
+import nested from "postcss-nesting";
+import presetEnv from "postcss-preset-env";
 
 const config = {
   plugins: [
@@ -10,10 +10,10 @@ const config = {
     presetEnv({
       stage: 2,
       features: {
-        'nesting-rules': true
-      }
-    })
-  ]
-}
+        "nesting-rules": true,
+      },
+    }),
+  ],
+};
 
-export default config
+export default config;

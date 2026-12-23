@@ -7,25 +7,42 @@ export function validatePassword(password, confirmation) {
   if (confirmation != null && password !== confirmation) invalid('password_confirmation', "doesn't match Password.");
 }
 export function createPasswords({ rounds = 12 } = {}) {
-  const worker = new Worker(new URL('./password-worker.js', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 16 } });
-  let active, dead = false;
+  const worker = new Worker(new URL('./password-worker.js', import.meta.url), {
+    resourceLimits: { maxOldGenerationSizeMb: 16 },
+  });
+  let active,
+    dead = false;
   const pending = [];
-  const next = () => { if (active || !pending.length || dead) return; active = pending.shift(); worker.postMessage(active.input); };
+  const next = () => {
+    if (active || !pending.length || dead) return;
+    active = pending.shift();
+    worker.postMessage(active.input);
+  };
   worker.on('message', (message) => {
     // Node --watch can forward dependency notifications from worker threads.
     // They are separate from password results and may arrive while idle.
     if (message?.type !== 'password-result' || !active) return;
-    const item = active; active = null;
+    const item = active;
+    active = null;
     if (message.error) item.reject(new AccountError(503, 'Password service unavailable.'));
     else item.resolve(message.value);
     next();
   });
-  const fail = () => { dead = true; active?.reject(new AccountError(503, 'Password service unavailable.')); active = null;
-    for (const item of pending.splice(0)) item.reject(new AccountError(503, 'Password service unavailable.')); };
-  worker.on('error', fail); worker.on('exit', fail);
+  const fail = () => {
+    dead = true;
+    active?.reject(new AccountError(503, 'Password service unavailable.'));
+    active = null;
+    for (const item of pending.splice(0)) item.reject(new AccountError(503, 'Password service unavailable.'));
+  };
+  worker.on('error', fail);
+  worker.on('exit', fail);
   const run = (input) => {
-    if (dead || pending.length >= 4) return Promise.reject(new AccountError(503, 'Password service busy. Please retry.'));
-    return new Promise((resolve, reject) => { pending.push({ input, resolve, reject }); next(); });
+    if (dead || pending.length >= 4)
+      return Promise.reject(new AccountError(503, 'Password service busy. Please retry.'));
+    return new Promise((resolve, reject) => {
+      pending.push({ input, resolve, reject });
+      next();
+    });
   };
   return {
     hash: (password) => run({ operation: 'hash', password, rounds }),

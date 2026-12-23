@@ -1,6 +1,7 @@
 # iOS Widget
- We support iOS only thru a widget app. This is a workaround for Apple's draconian adult-content rules.
- 
+
+We support iOS only thru a widget app. This is a workaround for Apple's draconian adult-content rules.
+
 ⚠️ **You will need to install [Widget Construction Set](https://apps.apple.com/us/app/widget-construction-set/id6444323235?platform=iphone) first.** This is a generic app that we did NOT make. It allows us to define a special file on the server that will be pinged by your device every 15minutes. This files contains your current wallpaper image for a link.
 
 When installed, open your link in your browser. Under "Need help getting set up?" you should see a button labelled "Install iOS Widget".
@@ -40,4 +41,3 @@ This should open a little popup with an option that says "Widget". You should be
 <img width="200" src="https://user-images.githubusercontent.com/83324179/208267392-cd2961a6-8967-44c4-8f43-db6b81381047.PNG"/>
 
 Done! This will update every 15min! Click the widget to open your link for quick replies!
-

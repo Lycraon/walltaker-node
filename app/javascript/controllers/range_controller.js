@@ -1,20 +1,20 @@
-import {Controller} from "@hotwired/stimulus"
-import {WithModal} from 'modules/modal'
+import { Controller } from '@hotwired/stimulus';
+import { WithModal } from 'modules/modal';
 
 export default class RangeController extends Controller {
-    static targets = ['input', 'value']
+  static targets = ['input', 'value'];
 
-    connect() {
-        this.refresh()
-    }
+  connect() {
+    this.refresh();
+  }
 
-    refresh() {
-        if (this.valueTarget && this.inputTarget) {
-            let output = 'score > ' + this.inputTarget.value.toString();
-            if (output === 'score > 0') {
-                output = 'allow all'
-            }
-            this.valueTarget.innerText = output
-        }
+  refresh() {
+    if (this.valueTarget && this.inputTarget) {
+      let output = 'score > ' + this.inputTarget.value.toString();
+      if (output === 'score > 0') {
+        output = 'allow all';
+      }
+      this.valueTarget.innerText = output;
     }
+  }
 }

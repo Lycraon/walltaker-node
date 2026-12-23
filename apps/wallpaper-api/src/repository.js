@@ -8,9 +8,14 @@ const SELECT = `SELECT l.id, l.expires, l.terms, l.blacklist, l.post_url, l.post
 export function createRepository(pool) {
   return {
     async connectionPolicy(id) {
-      return (await pool.query(`SELECT EXISTS(SELECT 1 FROM link_abilities
+      return (
+        await pool.query(
+          `SELECT EXISTS(SELECT 1 FROM link_abilities
         WHERE link_id=$1 AND ability::text='requires_api_key') AS required,
-        COALESCE((SELECT id FROM node_link_events WHERE link_id=$1 ORDER BY id DESC LIMIT 1),0)::text AS version`, [id])).rows[0];
+        COALESCE((SELECT id FROM node_link_events WHERE link_id=$1 ORDER BY id DESC LIMIT 1),0)::text AS version`,
+          [id],
+        )
+      ).rows[0];
     },
     async findIdentifier(identifier) {
       if (!identifier || identifier.length > 255) return null;
@@ -35,9 +40,16 @@ export function createRepository(pool) {
       return (await pool.query(`${sql} LIMIT 100`, params)).rows;
     },
     async forUser(userId, now) {
-      return (await pool.query(`${SELECT} AND l.user_id = $1
-        AND (l.expires > $2 OR l.never_expires = true) ORDER BY l.id`, [userId, new Date(now)])).rows;
+      return (
+        await pool.query(
+          `${SELECT} AND l.user_id = $1
+        AND (l.expires > $2 OR l.never_expires = true) ORDER BY l.id`,
+          [userId, new Date(now)],
+        )
+      ).rows;
     },
-    async health() { await pool.query('SELECT 1'); },
+    async health() {
+      await pool.query('SELECT 1');
+    },
   };
 }

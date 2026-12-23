@@ -3,8 +3,31 @@ import { createSerializer, widget } from './payload.js';
 import { CommandError } from './updates.js';
 import { readApiBody } from './body.js';
 
-export function createApiServer({ repository, store, reportPresence, internalHandler, e621Handler, linkHandler, realtimeHandler, socialHandler, discoveryHandler, trackerHandler, moderationHandler, automationHandler, activityHandler, browserHandler, blazerHandler, readUser, authenticateKey, sessionViewer,
-  writeReaction, secretKeyBase, baseUrl, logger = console, now = Date.now }) {
+export function createApiServer({
+  repository,
+  store,
+  reportPresence,
+  internalHandler,
+  e621Handler,
+  linkHandler,
+  realtimeHandler,
+  socialHandler,
+  discoveryHandler,
+  trackerHandler,
+  moderationHandler,
+  automationHandler,
+  activityHandler,
+  browserHandler,
+  blazerHandler,
+  readUser,
+  authenticateKey,
+  sessionViewer,
+  writeReaction,
+  secretKeyBase,
+  baseUrl,
+  logger = console,
+  now = Date.now,
+}) {
   const serialize = createSerializer({ secretKeyBase, baseUrl });
   return http.createServer(async (request, response) => {
     const send = (status, data) => {
@@ -17,16 +40,25 @@ export function createApiServer({ repository, store, reportPresence, internalHan
     };
     try {
       const url = new URL(request.url, 'http://localhost');
-      if(url.pathname.startsWith('/_internal/blazer/')&&blazerHandler)return await blazerHandler(request,response,url);
-      if (url.pathname.startsWith('/_internal/browser/') && browserHandler) return await browserHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/activity/') && activityHandler) return await activityHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/automation/') && automationHandler) return await automationHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/moderation/') && moderationHandler) return await moderationHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/tracker/') && trackerHandler) return await trackerHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/discovery/') && discoveryHandler) return await discoveryHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/realtime-rpc/') && realtimeHandler) return await realtimeHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/blazer/') && blazerHandler)
+        return await blazerHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/browser/') && browserHandler)
+        return await browserHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/activity/') && activityHandler)
+        return await activityHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/automation/') && automationHandler)
+        return await automationHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/moderation/') && moderationHandler)
+        return await moderationHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/tracker/') && trackerHandler)
+        return await trackerHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/discovery/') && discoveryHandler)
+        return await discoveryHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/realtime-rpc/') && realtimeHandler)
+        return await realtimeHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/e621/') && e621Handler) return await e621Handler(request, response, url);
-      if (url.pathname.startsWith('/_internal/social/') && socialHandler) return await socialHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/social/') && socialHandler)
+        return await socialHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/links/') && linkHandler) return await linkHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/')) {
         return internalHandler ? await internalHandler(request, response, url) : send(404, { message: 'Not found.' });
@@ -43,7 +75,10 @@ export function createApiServer({ repository, store, reportPresence, internalHan
       const methods = reaction ? 'POST, OPTIONS' : 'GET, HEAD, OPTIONS';
       if (request.method === 'OPTIONS') {
         response.setHeader('access-control-allow-methods', methods);
-        response.setHeader('access-control-allow-headers', 'Content-Type, Joihow, User_Agent, Wallpaper-Engine-Client, Idempotency-Key');
+        response.setHeader(
+          'access-control-allow-headers',
+          'Content-Type, Joihow, User_Agent, Wallpaper-Engine-Client, Idempotency-Key',
+        );
         return send(204);
       }
       if (!(reaction ? request.method === 'POST' : ['GET', 'HEAD'].includes(request.method))) {
@@ -60,7 +95,11 @@ export function createApiServer({ repository, store, reportPresence, internalHan
       if (userStatus) {
         response.setHeader('vary', 'Cookie');
         let username;
-        try { username = decodeURIComponent(userStatus[1]); } catch { /* Missing users return the legacy 404. */ }
+        try {
+          username = decodeURIComponent(userStatus[1]);
+        } catch {
+          /* Missing users return the legacy 404. */
+        }
         if (!username || !/^[a-zA-Z0-9]+$/.test(username)) return send(404, { message: 'This user does not exist.' });
         const key = url.searchParams.get('api_key');
         // An explicitly supplied invalid key must not fall back to a cookie.
@@ -69,16 +108,24 @@ export function createApiServer({ repository, store, reportPresence, internalHan
         return payload ? send(200, payload) : send(404, { message: 'This user does not exist.' });
       }
       if (reaction) {
-        const params = { ...Object.fromEntries(url.searchParams), ...await readApiBody(request) };
+        const params = { ...Object.fromEntries(url.searchParams), ...(await readApiBody(request)) };
         const row = await repository.find(reaction[1]);
         if (!row) return send(404, { message: 'This link does not exist.' });
         const ownerId = await authenticateKey(params.api_key);
         if (!ownerId || String(ownerId) !== String(row.user_id)) {
-          return send(403, { message: `Bad API key. Get an API key from your profile page on ${new URL(baseUrl).hostname}` });
+          return send(403, {
+            message: `Bad API key. Get an API key from your profile page on ${new URL(baseUrl).hostname}`,
+          });
         }
         if (!writeReaction) throw new CommandError(503, 'Reaction writes are not configured.');
-        await writeReaction({ link_id: reaction[1], owner_id: ownerId, type: params.type ?? 'horny', text: params.text ?? '',
-          expected_post_url: row.post_url, request_key: request.headers['idempotency-key'] });
+        await writeReaction({
+          link_id: reaction[1],
+          owner_id: ownerId,
+          type: params.type ?? 'horny',
+          text: params.text ?? '',
+          expected_post_url: row.post_url,
+          request_key: request.headers['idempotency-key'],
+        });
         const saved = await repository.find(reaction[1]);
         if (!saved) return send(404, { message: 'This link does not exist.' });
         const connected = await store.connected([String(saved.id)]);
@@ -91,7 +138,10 @@ export function createApiServer({ repository, store, reportPresence, internalHan
         const onlineIds = onlyOnline ? await store.onlineIds() : [];
         const rows = await repository.list({ onlyOnline, onlineIds, now: time });
         const connected = await store.connected(rows.map((row) => String(row.id)));
-        return send(200, rows.map((row) => serialize(row, { connected: connected.has(String(row.id)), now: time })));
+        return send(
+          200,
+          rows.map((row) => serialize(row, { connected: connected.has(String(row.id)), now: time })),
+        );
       }
       const row = await repository.find(match[1]);
       if (!row) return send(404, { message: 'This link does not exist.' });
@@ -104,8 +154,11 @@ export function createApiServer({ repository, store, reportPresence, internalHan
       }
       // Node records the heartbeat and queues replacement broadcasts. A
       // transient presence failure must not prevent fetching the wallpaper.
-      try { await reportPresence(row.id, request.headers); }
-      catch (error) { logger.warn(`Wallpaper presence failed: ${error.name}`); }
+      try {
+        await reportPresence(row.id, request.headers);
+      } catch (error) {
+        logger.warn(`Wallpaper presence failed: ${error.name}`);
+      }
       return send(200, payload);
     } catch (error) {
       if (error instanceof CommandError) return send(error.status, { message: error.message });

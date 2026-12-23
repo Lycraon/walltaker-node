@@ -4,9 +4,7 @@ import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { createTokenResolver } from './token.js';
 
-const RESPONSE_HEADERS = [
-  'accept-ranges', 'content-length', 'content-range', 'content-type', 'etag', 'last-modified',
-];
+const RESPONSE_HEADERS = ['accept-ranges', 'content-length', 'content-range', 'content-type', 'etag', 'last-modified'];
 
 function reply(response, status, body = '') {
   response.writeHead(status, { 'content-type': 'text/plain', 'cache-control': 'no-store' });

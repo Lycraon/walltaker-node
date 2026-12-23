@@ -76,7 +76,7 @@ services:
       - backend
 
   accounts:
-    build: 
+    build:
       context: .
       dockerfile: apps/accounts/Dockerfile
       args:
@@ -111,7 +111,7 @@ services:
       - frontend
 
   e621_media:
-    build: 
+    build:
       context: .
       dockerfile: apps/e621-media/Dockerfile
       args:
@@ -209,7 +209,7 @@ services:
 
   cable:
     image: walltaker-cable
-    build: 
+    build:
       context: .
       dockerfile: apps/cable/Dockerfile
       args:

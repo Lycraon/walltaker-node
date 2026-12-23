@@ -8,9 +8,7 @@
         "min_score": 0,
         "can_show_videos": false,
         "is_kink_aligned": false,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
@@ -31,9 +29,7 @@
         "min_score": 50,
         "can_show_videos": false,
         "is_kink_aligned": false,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
@@ -54,10 +50,7 @@
         "min_score": 0,
         "can_show_videos": true,
         "is_kink_aligned": true,
-        "kinks": [
-          "foo",
-          "bar"
-        ]
+        "kinks": ["foo", "bar"]
       }
     },
     "expected": {
@@ -78,10 +71,7 @@
         "min_score": 0,
         "can_show_videos": false,
         "is_kink_aligned": true,
-        "kinks": [
-          "foo",
-          "bar"
-        ]
+        "kinks": ["foo", "bar"]
       }
     },
     "expected": {
@@ -102,9 +92,7 @@
         "min_score": 0,
         "can_show_videos": false,
         "is_kink_aligned": true,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
@@ -141,9 +129,7 @@
         "min_score": 0,
         "can_show_videos": false,
         "is_kink_aligned": false,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
@@ -165,9 +151,7 @@
         "min_score": 300,
         "can_show_videos": false,
         "is_kink_aligned": false,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
@@ -190,9 +174,7 @@
         "min_score": 0,
         "can_show_videos": false,
         "is_kink_aligned": false,
-        "kinks": [
-
-        ]
+        "kinks": []
       }
     },
     "expected": {
