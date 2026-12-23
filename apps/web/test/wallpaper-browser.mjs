@@ -67,6 +67,8 @@ try {
   await page.locator('input[name="q"]').fill("Native");
   await page.getByRole("button", { name: "Search Links" }).click();
   await page.locator("#link_search_results .search-heading").waitFor();
+  await page.locator("#link_search_results .link--anchor-shade").first().click();
+  await page.waitForURL(/\/links\/\d+$/);
   await page.goto(base + "/links/wizard", { waitUntil: "domcontentloaded" });
   await page.waitForURL(/\/wizard\/intro$/);
   const draft = Number(/\/links\/(\d+)\//.exec(page.url())[1]);
