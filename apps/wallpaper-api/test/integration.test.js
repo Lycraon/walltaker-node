@@ -23,7 +23,7 @@ test(
     try {
       await admin.query(`
       CREATE TABLE users (id bigint PRIMARY KEY, username text, deleted_at timestamptz, email text,
-        set_count integer NOT NULL DEFAULT 0, updated_at timestamptz);
+        set_count integer NOT NULL DEFAULT 0, updated_at timestamptz, system_account boolean NOT NULL DEFAULT false);
       CREATE TABLE links (id bigint PRIMARY KEY, user_id bigint, set_by_id bigint, expires timestamptz,
         never_expires boolean, friends_only boolean, terms text, blacklist text, post_url text,
         post_thumbnail_url text, created_at timestamptz, updated_at timestamptz, response_type integer,
@@ -122,12 +122,16 @@ test(
       GRANT USAGE ON SCHEMA public TO node_writer;
       GRANT SELECT (id,user_id,blacklist,theme,min_score,friends_only,never_expires,expires) ON links TO node_writer;
       GRANT UPDATE (e621_post_id,post_url,post_thumbnail_url,post_description,set_by_id,response_type,response_text,updated_at) ON links TO node_writer;
-      GRANT SELECT (id,deleted_at,set_count), UPDATE (set_count,updated_at) ON users TO node_writer;
+      GRANT SELECT (id,deleted_at,set_count,system_account), UPDATE (set_count,updated_at) ON users TO node_writer;
       GRANT INSERT, SELECT(id), DELETE ON past_links TO node_writer;
       GRANT USAGE ON SEQUENCE past_links_id_seq,node_wallpaper_events_id_seq TO node_writer;
       GRANT SELECT, INSERT ON node_wallpaper_events TO node_writer;
       GRANT UPDATE (delivery_attempts,available_at,updated_at) ON node_wallpaper_events TO node_writer;
     `);
+    await admin.query(readRepositoryFile('db/migrations','20261223030000_add_browse_boosts.sql'));
+    await admin.query(readRepositoryFile('db/migrations','20261223040000_add_browse_reaction_boosts.sql'));
+    const boostGrant=readRepositoryFile('scripts','provision-wallpaper-writer.sh').split('\n').find(line=>line.includes(' ON node_browse_boosts TO '));
+    await admin.query(/^SELECT format\('([^']+)'/.exec(boostGrant)[1].replace('%I','node_writer'));
       url.username = 'node_writer';
       writer = new pg.Pool({ connectionString: url.href, max: 3 });
       const write = createWallpaperWriter(writer);
@@ -154,6 +158,8 @@ test(
         ...changes,
       });
       const scalar = async (sql) => Number((await admin.query(sql)).rows[0].value);
+    const boost = () => scalar('SELECT GREATEST(0,EXTRACT(EPOCH FROM (expires_at-now()))/120) AS value FROM node_browse_boosts WHERE user_id=3');
+    const near = (actual,expected) => assert.ok(Math.abs(actual-expected)<0.1,`${actual} should be approximately ${expected}`);
       await t.test('wallpaper, history, counter and durable event commit together', async () => {
         const result = await write(command('first'));
         assert.equal(result.replayed, false);
@@ -165,6 +171,8 @@ test(
         assert.equal(past.e621_post_id, '123');
         assert.equal(past.set_by_id, '3');
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'), 1);
+      near(await boost(),240);
+      assert.ok((await admin.query('SELECT last_active_at FROM node_browse_boosts WHERE user_id=3')).rows[0].last_active_at);
         assert.equal(await scalar('SELECT count(*) AS value FROM node_wallpaper_events WHERE delivered_at IS NULL'), 1);
       });
       await t.test('concurrent retries record exactly one history entry and setter credit', async () => {
@@ -174,20 +182,24 @@ test(
         assert.equal([a.replayed, b.replayed].filter(Boolean).length, 1);
         assert.equal(await scalar('SELECT count(*) AS value FROM past_links'), before + 1);
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'), 2);
+      near(await boost(),480);
         await assert.rejects(write(command('retry', { post_id: '456' })), { status: 409 });
       });
       await t.test('different concurrent wallpaper changes do not lose setter credits', async () => {
         await Promise.all([write(command('concurrent-a')), write(command('concurrent-b'))]);
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'), 4);
+      near(await boost(),960);
       });
       await t.test('a history failure rolls back the wallpaper and every other effect', async () => {
         const before = (await admin.query('SELECT * FROM links WHERE id=30001')).rows[0];
         const count = await scalar('SELECT count(*) AS value FROM past_links');
+      const boostBefore=(await admin.query('SELECT expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].expires_at;
         await assert.rejects(write(command('failed', { post_id: '999', tags: 'force_failure' })), { code: '23514' });
         assert.deepEqual((await admin.query('SELECT * FROM links WHERE id=30001')).rows[0], before);
         assert.equal(await scalar('SELECT count(*) AS value FROM past_links'), count);
         assert.equal(await scalar("SELECT count(*) AS value FROM node_wallpaper_events WHERE request_key='failed'"), 0);
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'), 4);
+      assert.deepEqual((await admin.query('SELECT expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].expires_at,boostBefore);
       });
       await t.test('changed filters, deleted owners and deleted setters cannot be written', async () => {
         await assert.rejects(
@@ -203,6 +215,7 @@ test(
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=1'), 0);
         await write(command('bot-self', { set_by_id: '1', count_self: true }));
         assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=1'), 1);
+      assert.equal(await scalar('SELECT count(*) AS value FROM node_browse_boosts WHERE user_id=1'),0);
       });
       await t.test('history is newest-first, scoped to recipient or setter, with bounded limits', async () => {
         const history = createHistoryReader(reader);
@@ -228,6 +241,49 @@ test(
           await assert.rejects(writer.query('UPDATE node_wallpaper_events SET delivered_at=now()'), { code: '42501' });
         },
       );
+    await t.test('thirty sets reach the two-hour cap and excess credit cannot extend its ten-day lifetime',async()=>{
+      await admin.query('DELETE FROM node_browse_boosts WHERE user_id=3');
+      for(let i=0;i<30;i++)await write(command('boost-cap-'+i));
+      near(await boost(),7200);
+      await write(command('boost-over-cap'));near(await boost(),7200);
+      near(await scalar('SELECT EXTRACT(EPOCH FROM(expires_at-now())) AS value FROM node_browse_boosts WHERE user_id=3'),864000);
+    });
+    await t.test('three daily sets replace twelve minutes of decay and expired balances restart at four minutes',async()=>{
+      await admin.query("UPDATE node_browse_boosts SET expires_at=now()+INTERVAL '9 days',reaction_expires_at=now()+INTERVAL '1 day' WHERE user_id=3");
+      const reactionExpiry=(await admin.query('SELECT reaction_expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].reaction_expires_at;
+      near(await boost(),6480);
+      for(let i=0;i<3;i++)await write(command('boost-maintain-'+i));
+      near(await boost(),7200);
+      assert.deepEqual((await admin.query('SELECT reaction_expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].reaction_expires_at,reactionExpiry);
+      await admin.query("UPDATE node_browse_boosts SET expires_at=now()-INTERVAL '1 day' WHERE user_id=3");
+      near(await boost(),0);
+      await write(command('boost-restart'));near(await boost(),240);
+    });
+    await t.test('system accounts, fork propagation and bot jobs earn no activity boost',async()=>{
+      await admin.query("UPDATE node_browse_boosts SET last_active_at=now()-INTERVAL '49 hours' WHERE user_id=3");
+      const before=(await admin.query('SELECT * FROM node_browse_boosts WHERE user_id=3')).rows[0];
+      const guarded=createWallpaperWriter(writer,{verifySelection:async()=>{}});
+      for(const kind of ['fork','bot'])await guarded(command('boost-'+kind),{guard:{kind}});
+      await admin.query('UPDATE users SET system_account=true WHERE id=3');
+      try {await write(command('boost-system'));} finally {await admin.query('UPDATE users SET system_account=false WHERE id=3');}
+      assert.deepEqual((await admin.query('SELECT * FROM node_browse_boosts WHERE user_id=3')).rows[0],before);
+    });
+    await t.test('different links set concurrently for the same contributor preserve all activity credit',async()=>{
+      await admin.query('DELETE FROM node_browse_boosts WHERE user_id=3');
+      await admin.query("INSERT INTO links(id,user_id,never_expires,friends_only,blacklist,theme,min_score) VALUES(30002,1,true,false,'','',0)");
+      await Promise.all([write(command('boost-concurrent-a')),write(command('boost-concurrent-b',{link_id:'30002'}))]);
+      near(await boost(),480);
+    });
+    await t.test('an event failure after awarding activity credit rolls back the balance, counter and wallpaper',async()=>{
+      await admin.query("ALTER TABLE node_wallpaper_events ADD CHECK (request_key<>'boost-force-failure')");
+      const before=(await admin.query('SELECT expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].expires_at;
+      const count=await scalar('SELECT set_count AS value FROM users WHERE id=3');
+      const link=(await admin.query('SELECT * FROM links WHERE id=30001')).rows[0];
+      await assert.rejects(write(command('boost-force-failure',{post_id:'999'})),{code:'23514'});
+      assert.deepEqual((await admin.query('SELECT expires_at FROM node_browse_boosts WHERE user_id=3')).rows[0].expires_at,before);
+      assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'),count);
+      assert.deepEqual((await admin.query('SELECT * FROM links WHERE id=30001')).rows[0],link);
+    });
     } finally {
       await Promise.all([admin.end(), reader?.end(), writer?.end(), redis.close()]);
     }

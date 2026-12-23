@@ -42,7 +42,9 @@ test(
       await admin.query(readFileSync(new URL('./fixtures/moderation-schema.sql', import.meta.url), 'utf8'));
       await admin.query(readFileSync(new URL('./fixtures/automation-schema.sql', import.meta.url), 'utf8'));
       await admin.query(readRepositoryFile('db/migrations', '20261026050000_add_bot_controls.sql'));
-      await admin.query(`CREATE ROLE node_automation LOGIN PASSWORD 'test';CREATE ROLE node_automation_writer LOGIN PASSWORD 'test';
+      await admin.query(readRepositoryFile('db/migrations','20261223030000_add_browse_boosts.sql'));
+  await admin.query(readRepositoryFile('db/migrations','20261223040000_add_browse_reaction_boosts.sql'));
+  await admin.query(`CREATE ROLE node_automation LOGIN PASSWORD 'test';CREATE ROLE node_automation_writer LOGIN PASSWORD 'test';
     INSERT INTO users(id,username,email,password_digest,api_key,mascot,system_account,created_at,updated_at) VALUES
       (1,'Alice','private@example.test','private-hash','privkey','ki',false,now(),now()),
       (2,'PornLizardKi','bot@example.test','bot-hash','bot-key','ki',true,now(),now()),

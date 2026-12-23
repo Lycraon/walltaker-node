@@ -8,6 +8,7 @@ import { createUserReader } from '../src/users.js';
 import { createReactionWriter } from '../src/reactions.js';
 import { createKeyAuthenticator } from '../src/auth.js';
 import { setTimeout } from 'node:timers/promises';
+import { readRepositoryFile } from './repository-files.js';
 
 test(
   'user status and reactions against real PostgreSQL permissions and Redis',
@@ -22,7 +23,7 @@ test(
       admin = new pg.Pool({ connectionString: url.href });
       await admin.query(`
       CREATE TABLE users (id bigint PRIMARY KEY, username text, api_key text, deleted_at timestamptz, email text,
-        set_count integer DEFAULT 0, is_reporter boolean DEFAULT false, is_cutie boolean DEFAULT false, is_supporter boolean DEFAULT false);
+        set_count integer DEFAULT 0, is_reporter boolean DEFAULT false, is_cutie boolean DEFAULT false, is_supporter boolean DEFAULT false,system_account boolean DEFAULT false);
       CREATE TABLE links (id bigint PRIMARY KEY, user_id bigint, set_by_id bigint, expires timestamptz,
         never_expires boolean DEFAULT true, friends_only boolean DEFAULT false, terms text, blacklist text,
         post_url text, post_thumbnail_url text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(),
@@ -50,8 +51,8 @@ test(
       GRANT SELECT ON links,friendships,leashes TO reaction_reader;
       GRANT EXECUTE ON FUNCTION public.walltaker_api_authenticate(text) TO reaction_reader;
       GRANT SELECT(id,user_id,set_by_id,post_url), UPDATE(response_type,response_text,e621_post_id,post_url,post_thumbnail_url,updated_at) ON links TO reaction_writer;
-      GRANT SELECT(id,username,deleted_at), UPDATE(set_count) ON users TO reaction_writer;
-      GRANT SELECT(id,link_id,e621_post_id,post_url,post_thumbnail_url,created_at), DELETE ON past_links TO reaction_writer;
+      GRANT SELECT(id,username,deleted_at,system_account), UPDATE(set_count) ON users TO reaction_writer;
+      GRANT SELECT(id,link_id,set_by_id,e621_post_id,post_url,post_thumbnail_url,created_at), DELETE ON past_links TO reaction_writer;
       GRANT SELECT(user_id,year,past_link_id,failed_on), UPDATE(past_link_id,failed_on,updated_at) ON nut_pledges TO reaction_writer;
       GRANT SELECT(key,value) ON site_settings TO reaction_writer;
       GRANT INSERT(user_id,link_id,content,created_at,updated_at), SELECT(id) ON comments TO reaction_writer;
@@ -70,7 +71,13 @@ test(
       INSERT INTO friendships(id,sender_id,receiver_id,confirmed) VALUES (1,101,102,true),(2,101,103,false);
       INSERT INTO leashes(friendship_id,master_id,pet_id,flair) VALUES (1,102,101,'Test flair');
     `);
-      url.username = 'reaction_reader';
+    for(const name of ['20261223030000_add_browse_boosts.sql','20261223040000_add_browse_reaction_boosts.sql'])
+      await admin.query(readRepositoryFile('db/migrations',name));
+    for(const line of readRepositoryFile('scripts','provision-wallpaper-writer.sh').split('\n')) {
+      if(!line.includes(' ON node_browse_'))continue;
+      await admin.query(/^SELECT format\('([^']+)'/.exec(line)[1].replace('%I','reaction_writer'));
+    }
+    url.username = 'reaction_reader';
       url.password = 'test';
       reader = new pg.Pool({ connectionString: url.href, options: '-c default_transaction_read_only=on' });
       url.username = 'reaction_writer';
@@ -284,7 +291,80 @@ test(
         await assert.rejects(writer.query('UPDATE node_reaction_events SET delivered_at=now()'), { code: '42501' });
         await assert.rejects(reader.query("UPDATE links SET response_text='bad'"), { code: '25006' });
       });
-    } finally {
+      await query(`INSERT INTO users(id,username) VALUES(200,'Reactor'),(201,'Setter');
+      INSERT INTO links(id,user_id,set_by_id) VALUES(900,200,201),(901,200,201);
+      SELECT setval('past_links_id_seq',1000);`);
+    let sequence=0;
+    const deliver=async(linkId=900,setter=201)=>{
+      const post='https://static1.e621.net/data/reward-'+(++sequence)+'.jpg';
+      await query('UPDATE links SET post_url=$2,set_by_id=$3 WHERE id=$1',[linkId,post,setter]);
+      return (await query('INSERT INTO past_links(link_id,user_id,set_by_id,post_url) VALUES($1,200,$2,$3) RETURNING id',[linkId,setter,post])).rows[0].id;
+    };
+    const react=(type='ok',linkId=900,key='reaction-reward-'+(++sequence))=>write({link_id:linkId,owner_id:200,type,request_key:key});
+    const balance=()=>scalar('SELECT GREATEST(0,EXTRACT(EPOCH FROM(reaction_expires_at-now()))/480) AS value FROM node_browse_boosts WHERE user_id=200');
+    const state=async()=>(await query('SELECT * FROM node_browse_boosts WHERE user_id=200')).rows[0];
+    const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<0.1,`${actual} should be approximately ${expected}`);
+    await t.test('a first reaction adds three minutes and activity without changing setter credit or lifetime count',async()=>{
+      await deliver();await react();near(await balance(),180);
+      const saved=await state();assert.ok(saved.last_active_at);
+      assert.ok(saved.expires_at<=new Date());assert.ok(saved.reaction_expires_at>new Date());
+      assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=200'),0);
+    });
+    await t.test('new request keys, changed reactions, clears and concurrent submissions cannot repeat credit or refresh activity',async()=>{
+      await query("UPDATE node_browse_boosts SET last_active_at=now()-INTERVAL '49 hours' WHERE user_id=200");
+      const before=await state();
+      await Promise.all([react('horny'),react('ok')]);await react('');await react('came');
+      assert.deepEqual(await state(),before);
+      await deliver();await react('ok',900,'reaction-reward-retry');const credited=await state();
+      await react('ok',900,'reaction-reward-retry');assert.deepEqual(await state(),credited);
+    });
+    await t.test('ten reacted deliveries reach thirty minutes and cannot overfill either pool',async()=>{
+      await query('DELETE FROM node_browse_boosts WHERE user_id=200');
+      for(let i=0;i<10;i++){await deliver();await react();}near(await balance(),1800);
+      await query("UPDATE node_browse_boosts SET expires_at=now()+INTERVAL '8 hours' WHERE user_id=200");
+      const setterExpiry=(await state()).expires_at;
+      await deliver();await react();near(await balance(),1800);
+      assert.deepEqual((await state()).expires_at,setterExpiry);
+      near(await scalar('SELECT EXTRACT(EPOCH FROM(reaction_expires_at-now())) AS value FROM node_browse_boosts WHERE user_id=200'),864000);
+    });
+    await t.test('one daily reaction replaces three minutes of decay and an expired reaction balance restarts at three minutes',async()=>{
+      await query("UPDATE node_browse_boosts SET reaction_expires_at=now()+INTERVAL '9 days' WHERE user_id=200");
+      near(await balance(),1620);await deliver();await react();near(await balance(),1800);
+      await query("UPDATE node_browse_boosts SET reaction_expires_at=now()-INTERVAL '1 day' WHERE user_id=200");
+      near(await balance(),0);await deliver();await react();near(await balance(),180);
+    });
+    await t.test('self-set wallpapers, empty wallpapers, clears and system accounts earn no reaction credit',async()=>{
+      const before=await state();
+      await deliver(900,200);await react();
+      await deliver();await react('');
+      await query('UPDATE users SET system_account=true WHERE id=200');
+      try {await react();} finally {await query('UPDATE users SET system_account=false WHERE id=200');}
+      await query('UPDATE links SET post_url=NULL WHERE id=900');await react();
+      assert.deepEqual(await state(),before);
+    });
+    await t.test('disgust earns credit once before history deletion and restored older wallpapers cannot earn it again',async()=>{
+      await deliver();await react();const older=(await query('SELECT post_url FROM links WHERE id=900')).rows[0].post_url;
+      await deliver();const before=await balance();await react('disgust');near(await balance(),before+180);
+      assert.equal((await query('SELECT post_url FROM links WHERE id=900')).rows[0].post_url,older);
+      const saved=await state();await react('ok');assert.deepEqual(await state(),saved);
+    });
+    await t.test('a failed reaction transaction rolls back both credit and watermark so a later success can earn it',async()=>{
+      const delivery=await deliver(),before=await state();
+      const watermark=(await query('SELECT * FROM node_browse_reactions WHERE link_id=900')).rows[0];
+      await assert.rejects(react('ok',900,'force-event-failure'),{code:'23514'});
+      assert.deepEqual(await state(),before);
+      assert.deepEqual((await query('SELECT * FROM node_browse_reactions WHERE link_id=900')).rows[0],watermark);
+      await react();near(await balance(),Math.max(0,(before.reaction_expires_at-Date.now())/480000)+180);
+      assert.equal((await query('SELECT last_past_link_id FROM node_browse_reactions WHERE link_id=900')).rows[0].last_past_link_id,delivery);
+    });
+    await t.test('concurrent reactions on different links preserve both credits and deleting a link removes its watermark',async()=>{
+      await query('DELETE FROM node_browse_boosts WHERE user_id=200');
+      await deliver(900);await deliver(901);await Promise.all([react('ok',900),react('ok',901)]);
+      near(await balance(),360);
+      await query('DELETE FROM links WHERE id=901');
+      assert.equal(await scalar('SELECT count(*) AS value FROM node_browse_reactions WHERE link_id=901'),0);
+    });
+  } finally {
       if (redis?.isOpen) {
         await redis.del('link:803:ws_client_leases');
         await redis.close();
