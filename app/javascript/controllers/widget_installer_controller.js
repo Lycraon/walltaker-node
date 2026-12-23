@@ -1,18 +1,18 @@
-import {Controller} from "@hotwired/stimulus"
-import {WithModal} from 'modules/modal'
+import { Controller } from '@hotwired/stimulus';
+import { WithModal } from 'modules/modal';
 
 class WidgetInstallerController extends Controller {
-    connect () {
-        this.element.addEventListener('click', (e) => {
-            if (e.target === this.element) {
-                this.modal.open()
-            }
-        });
-    }
+  connect() {
+    this.element.addEventListener('click', (e) => {
+      if (e.target === this.element) {
+        this.modal.open();
+      }
+    });
+  }
 
-    cancel() {
-        this.modal.close()
-    }
+  cancel() {
+    this.modal.close();
+  }
 }
 
 export default WithModal(WidgetInstallerController);

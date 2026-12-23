@@ -9,17 +9,36 @@ async function setup(t, options = {}) {
   const reports = [];
   const queries = [];
   const server = createApiServer({
-    ...fixture, logger: { warn() {}, error() {} },
+    ...fixture,
+    logger: { warn() {}, error() {} },
     repository: {
-      find: async (id) => id === String(fixture.row.id) ? fixture.row : null,
-      list: async (query) => { queries.push(query); return [fixture.row]; }, health: async () => {},
+      find: async (id) => (id === String(fixture.row.id) ? fixture.row : null),
+      list: async (query) => {
+        queries.push(query);
+        return [fixture.row];
+      },
+      health: async () => {},
     },
-    store: { connected: async () => new Set(), onlineIds: async () => ['12'], limit: async () => 0, health: async () => {} },
-    reportPresence: async (...args) => { reports.push(args); }, ...options,
+    store: {
+      connected: async () => new Set(),
+      onlineIds: async () => ['12'],
+      limit: async () => 0,
+      health: async () => {},
+    },
+    reportPresence: async (...args) => {
+      reports.push(args);
+    },
+    ...options,
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(resolve);
+      }),
+  );
   return { base: `http://127.0.0.1:${server.address().port}`, reports, queries };
 }
 
@@ -65,7 +84,11 @@ test('missing links, writes, and preflight do not cause a heartbeat', async (t) 
 });
 
 test('presence failure does not turn a valid wallpaper into a 404', async (t) => {
-  const { base } = await setup(t, { reportPresence: async () => { throw new Error('unavailable'); } });
+  const { base } = await setup(t, {
+    reportPresence: async () => {
+      throw new Error('unavailable');
+    },
+  });
   assert.equal((await fetch(`${base}/api/links/${fixture.row.id}.json`)).status, 200);
 });
 
@@ -78,7 +101,13 @@ test('rate limiting stops the read before presence is recorded', async (t) => {
 });
 
 test('database failures return a generic 503 instead of a missing-link response', async (t) => {
-  const { base } = await setup(t, { repository: { find: async () => { throw new Error('database credentials'); } } });
+  const { base } = await setup(t, {
+    repository: {
+      find: async () => {
+        throw new Error('database credentials');
+      },
+    },
+  });
   const response = await fetch(`${base}/api/links/1.json`);
   assert.equal(response.status, 503);
   assert.equal((await response.text()).includes('credentials'), false);

@@ -13,10 +13,10 @@ baseline tables while checking data and installing objects.
 
 The latest entry in `public.schema_migrations` must be one of:
 
-| Latest Rails migration | Support |
-| --- | --- |
+| Latest Rails migration                    | Support                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------- |
 | `20261018000000` (`CreateProfileDomains`) | Supported, including an empty `node_schema_migrations` left by a failed attempt. |
-| `20261018163000` (`RestorePopoutViewer`) | Supported; it has the same schema and only changed client records. |
+| `20261018163000` (`RestorePopoutViewer`)  | Supported; it has the same schema and only changed client records.               |
 
 Older, newer and empty Rails histories require explicit compatibility review and
 are rejected with the detected version and supported versions. The version is

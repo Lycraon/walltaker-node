@@ -4,8 +4,10 @@ const TYPES = ['horny', 'came', 'disgust', 'ok'];
 
 export function online(row, connected, now = Date.now()) {
   const window = row.last_ping_user_agent?.includes('widgetExtension') ? 1200000 : 60000;
-  return connected || (row.last_ping_user_agent != null && row.last_ping != null &&
-    new Date(row.last_ping).getTime() > now - window);
+  return (
+    connected ||
+    (row.last_ping_user_agent != null && row.last_ping != null && new Date(row.last_ping).getTime() > now - window)
+  );
 }
 
 export function createSerializer({ secretKeyBase, baseUrl }) {
@@ -14,7 +16,17 @@ export function createSerializer({ secretKeyBase, baseUrl }) {
   return (row, { connected = false, detail = false, now = Date.now() } = {}) => {
     const token = issue(row.post_url);
     const result = {};
-    for (const name of ['id', 'expires', 'terms', 'blacklist', 'post_url', 'post_thumbnail_url', 'created_at', 'updated_at', 'response_text']) {
+    for (const name of [
+      'id',
+      'expires',
+      'terms',
+      'blacklist',
+      'post_url',
+      'post_thumbnail_url',
+      'created_at',
+      'updated_at',
+      'response_text',
+    ]) {
       result[name] = name === 'id' ? Number(row[name]) : row[name];
     }
     result.response_type = row.response_type == null ? null : (TYPES[row.response_type] ?? null);
@@ -38,11 +50,23 @@ export function widget(row, baseUrl) {
     layers: [{ rows: [{ height: 12, cells: [{ width: 12, image: { data_ref: 'wallpaper' } }] }] }],
   });
   const large = layout('large');
-  if (row.set_by_username != null) large.layers.push({ rows: [
-    { height: 10 },
-    { height: 2, cells: [{ width: 12, background_color_style: 'background_colour', padding: 0.5,
-      text: { string: `From: ${row.set_by_username}` } }] },
-  ] });
+  if (row.set_by_username != null)
+    large.layers.push({
+      rows: [
+        { height: 10 },
+        {
+          height: 2,
+          cells: [
+            {
+              width: 12,
+              background_color_style: 'background_colour',
+              padding: 0.5,
+              text: { string: `From: ${row.set_by_username}` },
+            },
+          ],
+        },
+      ],
+    });
   return {
     name: `Walltaker Link ${row.id}`,
     description: `Shows the current wallpaper for ${row.username}'s link.`,

@@ -5,11 +5,21 @@ import { CommandError } from './updates.js';
 import { normalizePost } from './e621-post.js';
 
 export class E621Unavailable extends CommandError {
-  constructor() { super(503, 'e621 search temporarily unavailable.'); }
+  constructor() {
+    super(503, 'e621 search temporarily unavailable.');
+  }
 }
 
-export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep = setTimeout, now = Date.now,
-  maxWait = 8000, timeout = 8000, maxBytes = 16 * 1024 * 1024 }) {
+export function createE621Service({
+  store,
+  userAgent,
+  fetchImpl = fetch,
+  sleep = setTimeout,
+  now = Date.now,
+  maxWait = 8000,
+  timeout = 8000,
+  maxBytes = 16 * 1024 * 1024,
+}) {
   if (!userAgent || /[\r\n]/.test(userAgent)) throw new Error('A valid E621_USER_AGENT is required');
   const pending = new Map();
   const keyFor = (value) => 'e621:v2:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -27,7 +37,8 @@ export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep =
     // Callers supply IDs/tags only; the origin and endpoints are fixed here.
     const response = await fetchImpl('https://e621.net' + path, {
       headers: { 'user-agent': userAgent, accept: 'application/json' },
-      redirect: 'error', signal: AbortSignal.timeout(timeout),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) {
       await response.body?.cancel();
@@ -40,7 +51,8 @@ export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep =
       throw new E621Unavailable();
     }
     if (Number(response.headers.get('content-length')) > maxBytes) {
-      await response.body?.cancel(); throw new E621Unavailable();
+      await response.body?.cancel();
+      throw new E621Unavailable();
     }
     const chunks = [];
     let size = 0;
@@ -50,8 +62,11 @@ export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep =
       if (size > maxBytes) throw new E621Unavailable();
       chunks.push(chunk);
     }
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-    catch { throw new E621Unavailable(); }
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new E621Unavailable();
+    }
   };
   const cached = async (key, load) => {
     const hit = await store.get(key);
@@ -59,11 +74,19 @@ export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep =
     if (pending.has(key)) return pending.get(key);
     const work = load();
     pending.set(key, work);
-    try { return await work; } finally { pending.delete(key); }
+    try {
+      return await work;
+    } finally {
+      pending.delete(key);
+    }
   };
   const protect = async (work) => {
-    try { return await work(); }
-    catch (error) { if (error instanceof CommandError) throw error; throw new E621Unavailable(); }
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof CommandError) throw error;
+      throw new E621Unavailable();
+    }
   };
   const search = async (input) => {
     const query = buildSearch(input);
@@ -90,17 +113,23 @@ export function createE621Service({ store, userAgent, fetchImpl = fetch, sleep =
     async select({ post_id, policy }) {
       if (!validPostId(post_id)) throw new CommandError(422, 'Invalid post ID.');
       const posts = await search({ tags: `id:${post_id}`, limit: 1, policy });
-      return posts.find((post) => String(post.id) === String(post_id) && typeof post.file.url === 'string' && post.file.url) || null;
+      return (
+        posts.find(
+          (post) => String(post.id) === String(post_id) && typeof post.file.url === 'string' && post.file.url,
+        ) || null
+      );
     },
     async post({ post_id }) {
       if (!validPostId(post_id)) throw new CommandError(422, 'Invalid post ID.');
-      return protect(async () => cached(keyFor(['post', String(post_id)]), async () => {
-        const body = await request(`/posts/${post_id}.json?mode=extended`, true);
-        const post = body == null ? null : filterPosts([normalizePost(body)], true)[0];
-        if (body != null && (!post || String(post.id) !== String(post_id))) throw new E621Unavailable();
-        await store.set(keyFor(['post', String(post_id)]), { post: post || null }, post ? 2700 : 60);
-        return { post: post || null };
-      }));
+      return protect(async () =>
+        cached(keyFor(['post', String(post_id)]), async () => {
+          const body = await request(`/posts/${post_id}.json?mode=extended`, true);
+          const post = body == null ? null : filterPosts([normalizePost(body)], true)[0];
+          if (body != null && (!post || String(post.id) !== String(post_id))) throw new E621Unavailable();
+          await store.set(keyFor(['post', String(post_id)]), { post: post || null }, post ? 2700 : 60);
+          return { post: post || null };
+        }),
+      );
     },
   };
 }

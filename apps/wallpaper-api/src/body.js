@@ -8,7 +8,10 @@ export async function readApiBody(request) {
   // Keep the request stream intact to send a useful 413 for chunked bodies.
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > max) { request.resume(); throw new CommandError(413, 'Request body too large.'); }
+    if (size > max) {
+      request.resume();
+      throw new CommandError(413, 'Request body too large.');
+    }
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString('utf8');
@@ -19,6 +22,8 @@ export async function readApiBody(request) {
   try {
     const data = JSON.parse(text);
     if (data && typeof data === 'object' && !Array.isArray(data)) return data;
-  } catch { /* Invalid client JSON, not a service failure. */ }
+  } catch {
+    /* Invalid client JSON, not a service failure. */
+  }
   throw new CommandError(400, 'Invalid JSON object.');
 }

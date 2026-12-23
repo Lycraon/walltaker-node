@@ -1,6 +1,6 @@
-export function createSessionViewer({resolveSession}) {
-  if(typeof resolveSession!=='function')throw Error('Native session resolver is required');
-  return async headers=>headers.cookie?(await resolveSession(headers.cookie)).user?.id || null:null;
+export function createSessionViewer({ resolveSession }) {
+  if (typeof resolveSession !== 'function') throw Error('Native session resolver is required');
+  return async (headers) => (headers.cookie ? (await resolveSession(headers.cookie)).user?.id || null : null);
 }
 
 export function createKeyAuthenticator(pool) {

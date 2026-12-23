@@ -17,17 +17,31 @@ before(async () => {
 test('routes wallpaper reads to Node preserving host, scheme and query', async () => {
   // fetch controls Host itself; use http.get to simulate an outer proxy.
   const result = await new Promise((resolve, reject) => {
-    const request = http.get('http://router:8080/api/links/1.json?x=1', { headers: {
-      host: 'walltaker.example', 'x-forwarded-proto': 'https', cookie: 'session=test',
-    } }, (response) => {
-      let body = '';
-      response.setEncoding('utf8');
-      response.on('data', (chunk) => { body += chunk; });
-      response.on('end', () => {
-        try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
-      });
-      response.on('error', reject);
-    });
+    const request = http.get(
+      'http://router:8080/api/links/1.json?x=1',
+      {
+        headers: {
+          host: 'walltaker.example',
+          'x-forwarded-proto': 'https',
+          cookie: 'session=test',
+        },
+      },
+      (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          body += chunk;
+        });
+        response.on('end', () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch (error) {
+            reject(error);
+          }
+        });
+        response.on('error', reject);
+      },
+    );
     request.on('error', reject);
   });
   assert.equal(result.path, '/api/links/1.json?x=1');
@@ -41,9 +55,16 @@ test('wallpaper/user APIs and browser pages route directly to their Node service
   for (const path of ['/api/links.json?online', '/api/links/9/widget.json']) {
     assert.equal((await (await fetch('http://router:8080' + path)).json()).backend, 'node');
   }
-  for (const [path, method] of [['/api/links/9/response.json', 'POST'], ['/api/links/9.json', 'POST'],
-    ['/api/users/example.json', 'GET'], ['/links/9.json', 'GET']]) {
-    assert.equal((await (await fetch('http://router:8080' + path, { method })).json()).backend, path.startsWith('/api/')?'node':'node-web');
+  for (const [path, method] of [
+    ['/api/links/9/response.json', 'POST'],
+    ['/api/links/9.json', 'POST'],
+    ['/api/users/example.json', 'GET'],
+    ['/links/9.json', 'GET'],
+  ]) {
+    assert.equal(
+      (await (await fetch('http://router:8080' + path, { method })).json()).backend,
+      path.startsWith('/api/') ? 'node' : 'node-web',
+    );
   }
 });
 

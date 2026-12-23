@@ -29,12 +29,21 @@ export function createRealtimeQueue(redis) {
 }
 
 export function startRealtimeDelivery({ queue, deliver, interval = 250, logger = console }) {
-  let running, stopped = false;
+  let running,
+    stopped = false;
   const timer = setInterval(() => {
     if (running || stopped) return;
-    running = queue.drain(deliver).catch((error) => logger.warn(`Realtime delivery failed: ${error.code || error.name}`))
-      .finally(() => { running = undefined; });
+    running = queue
+      .drain(deliver)
+      .catch((error) => logger.warn(`Realtime delivery failed: ${error.code || error.name}`))
+      .finally(() => {
+        running = undefined;
+      });
   }, interval);
   timer.unref();
-  return async () => { stopped = true; clearInterval(timer); await running; };
+  return async () => {
+    stopped = true;
+    clearInterval(timer);
+    await running;
+  };
 }

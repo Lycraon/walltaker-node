@@ -15,50 +15,50 @@ const config: Config = {
         parser: "html",
         htmlWhitespaceSensitivity: "css",
         singleAttributePerLine: false,
-        bracketSameLine: false
-
-      }
+        bracketSameLine: false,
+      },
     },
     {
       // web script
-      "files": ["*.{js,jsx,ts,tsx}"],
-      "options": {
-        "singleQuote": true,
-        "semi": true,
-        "trailingComma": "all",
-        "arrowParens": "always"
-      }
+      files: ["*.{js,jsx,ts,tsx}"],
+      options: {
+        tabWidth: 2,
+        singleQuote: true,
+        semi: true,
+        trailingComma: "all",
+        arrowParens: "always",
+      },
     },
     {
       //stylesheets
-      "files": ["*.{css,scss,less}"],
-      "options": {
-        "singleQuote": true
-      }
+      files: ["*.{css,scss,less}"],
+      options: {
+        singleQuote: true,
+      },
     },
     {
       //json
-      "files": ["*.{json,jsonc}"],
-      "options": {
-        "singleQuote": false,
-        "trailingComma": "none"
-      }
+      files: ["*.{json,jsonc}"],
+      options: {
+        singleQuote: false,
+        trailingComma: "none",
+      },
     },
     {
       //yaml
-      "files": ["*.{yml,yaml}"],
-      "options": {
-        "singleQuote": false
-      }
+      files: ["*.{yml,yaml}"],
+      options: {
+        singleQuote: false,
+      },
     },
     {
       //markdown
-      "files": ["*.md"],
-      "options": {
-        "proseWrap": "preserve"
-      }
-    }
-  ]
+      files: ["*.md"],
+      options: {
+        proseWrap: "preserve",
+      },
+    },
+  ],
 };
 
 export default config;

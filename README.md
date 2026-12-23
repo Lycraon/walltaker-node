@@ -13,25 +13,27 @@ Existing Rails databases are upgraded automatically by the Compose `migrate`
 service. See [supported legacy versions and the upgrade process](docs/legacy-database-upgrade.md).
 
 ## Clients
+
 A client is required to set the wallpaper of a device. Here are some made by the awesome community!
 
 #### Desktop
 
 | Client                                                                                             | Platforms                                                                                 |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [Walltaker Desktop Client](https://github.com/GGtheKitty/Walltaker-Desktop-Client/releases/latest) | Windows / Linux                                                                           |
 | [Lycraon's Wallpaper Engine Client](https://github.com/Lycraon/Walltaker-for-WallpaperEngine)      | [Wallpaper Engine](https://store.steampowered.com/app/431960/Wallpaper_Engine/) (Windows) |
 | [Popout Viewer](https://github.com/FerretPaws/WalltakerPopOutViewer/releases/latest)               | Windows                                                                                   |
 
 #### Mobile
 
-| Client                                                                                             | Platforms                                                                                 |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| [Gios' Client](https://github.com/gios2/Walltaker-Changer/releases/latest)                         | Android                                                                                   |
-| [GG's Android Widget](https://github.com/GGtheKitty/GGs-Walltaker-Widget/releases/latest)          | Android                                                                                   |
-| [iOS Widget](https://github.com/PawCorp/walltaker/blob/main/ios.md#ios-widget)                     | iOS                                                                                       |
+| Client                                                                                    | Platforms |
+| ----------------------------------------------------------------------------------------- | --------- |
+| [Gios' Client](https://github.com/gios2/Walltaker-Changer/releases/latest)                | Android   |
+| [GG's Android Widget](https://github.com/GGtheKitty/GGs-Walltaker-Widget/releases/latest) | Android   |
+| [iOS Widget](https://github.com/PawCorp/walltaker/blob/main/ios.md#ios-widget)            | iOS       |
 
 ## API Guide
+
 _Make your own client!_
 
 You can make your own Walltaker client! A user should be able to supply any link ID, that you can then use to open a websocket to that instance. The server sends the current wallpaper when the subscription opens, then sends a new wallpaper whenever the link changes.
@@ -53,6 +55,7 @@ Enabling this ability immediately disconnects every socket subscribed to that li
 You can also pass a client identifier during subscription, however this will only appear on the site if a site admin adds your client identifier to the list of clients.
 
 #### Response:
+
 ```json
 {
   "success": true, // should always return true unless something went wrong
@@ -83,7 +86,7 @@ You can also pass a client identifier during subscription, however this will onl
 Set a response for a given link. There are 3 kinds of responses.
 
 | `type`      | Shown In UI as | Effect                                                                                |
-|-------------|----------------|---------------------------------------------------------------------------------------|
+| ----------- | -------------- | ------------------------------------------------------------------------------------- |
 | `"horny"`   | Love it        | User who set wallpaper gets notification, response `text` displayed on link in webapp |
 | `"disgust"` | Hate it        | User who set wallpaper gets notification, wallpaper rolled back to previous image     |
 | `"came"`    | Came           | User who set wallpaper gets notification, response `text` displayed on link in webapp |
@@ -92,6 +95,7 @@ Set a response for a given link. There are 3 kinds of responses.
 ⚠️ A disgust response rolls the wallpaper back to the previous image and sends the changed state over the WebSocket. If no previous image exists, post_url and post_thumbnail_url become null.
 
 #### Request:
+
 The body must be a valid JSON string, like shown below
 
 ```http request
@@ -103,9 +107,11 @@ Content-Type: application/json;
   "text": "mmph nice"    // User's supplied text, an empty string will be used if not supplied
 }
 ```
+
 A successful request returns HTTP 200 and the link JSON below. Unlike a WebSocket link update, this response has no success field. set_by is omitted when no setter is recorded, and post_description is omitted when blank or truncated to 100 characters when present. An invalid API key returns 403, an invalid reaction type returns 400, and a missing link returns 404; these errors contain a message field.
 
 #### Response:
+
 ```json
 {
   "id": 1,
@@ -136,6 +142,7 @@ Get details about this user's status such as if they're online, a friend, or the
 ℹ️ The links array contains public, unexpired (or never-expiring) links. Each entry excludes success and set_by; post_description is omitted when blank and truncated to 100 characters when present. friend and self are included only when an API key or browser session authenticates the viewer. The field master contains the users owner's username, or false if no owner is set.
 
 #### Response:
+
 ```json
 {
   "type": "user",
@@ -150,7 +157,8 @@ Get details about this user's status such as if they're online, a friend, or the
     "is_supporter": false,
     "online": true, // If the user is online, meaning they have pinged a link recently
     "authenticated": true, // If this request was authenticated with a api_key successfully
-    "links": [ // Public links owned by this user, both online and offline.
+    "links": [
+      // Public links owned by this user, both online and offline.
       {
         "id": 1,
         "expires": "2026-12-31T00:00:00.000Z",
@@ -169,9 +177,7 @@ Get details about this user's status such as if they're online, a friend, or the
     ],
     "flair": "",
     "master": false,
-    "pets": [
-
-    ],
+    "pets": [],
     "friend": true, // 🔐 If they are a friend of this api_key's user, requires api_key param.
     "self": false // 🔐 If they are logged in as this api_key's user, requires api_key param.
   }

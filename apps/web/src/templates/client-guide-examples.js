@@ -1,6 +1,8 @@
 const withUrl = (source, url) => source.replaceAll('WALLTAKER_SOCKET_URL', JSON.stringify(url));
 
-export const javascriptExample = url => withUrl(String.raw`// npm install @rails/actioncable; bundle this module for your browser client.
+export const javascriptExample = (url) =>
+  withUrl(
+    String.raw`// npm install @rails/actioncable; bundle this module for your browser client.
 import { createConsumer } from "@rails/actioncable";
 
 async function setWallpaper(url) {
@@ -67,9 +69,13 @@ const subscription = consumer.subscriptions.create(
 function watchUser(username, apiKey) {
   watchedUser = { username, api_key: apiKey };
   subscription.perform("watch_user", watchedUser);
-}`, url);
+}`,
+    url,
+  );
 
-export const pythonExample = url => withUrl(String.raw`# python -m pip install "websockets>=14"
+export const pythonExample = (url) =>
+  withUrl(
+    String.raw`# python -m pip install "websockets>=14"
 import asyncio
 import json
 from contextlib import suppress
@@ -173,9 +179,13 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())`, url);
+    asyncio.run(main())`,
+    url,
+  );
 
-export const cppExample = url => withUrl(String.raw`// C++17; link IXWebSocket with TLS support, nlohmann_json and threads.
+export const cppExample = (url) =>
+  withUrl(
+    String.raw`// C++17; link IXWebSocket with TLS support, nlohmann_json and threads.
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -299,4 +309,6 @@ int main() {
   changed.notify_one();
   worker.join();
   ix::uninitNetSystem();
-}`, url);
+}`,
+    url,
+  );

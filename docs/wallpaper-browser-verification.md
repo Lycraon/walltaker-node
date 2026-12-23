@@ -4,30 +4,30 @@ On **https://devenv.playctrl.me**, these pages now use native Node routes,
 JavaScript templates, and the Node frontend bundle. Replace `ID` with your link
 number and `USERNAME` with a username. Use a temporary link for write checks.
 
-| Page | What to check |
-| --- | --- |
-| `/links` | Your links, empty state, link navigation, New link and Link Wizard. |
-| `/links/new` | Create a link; expiry, friends-only, blacklist, score and theme. |
-| `/links/ID` | Card, current image, Expand/Collapse, Copy, reply, comments, presence/viewers, Search and Post ID tabs, Delete confirmation. |
-| `/links/ID/edit` | Save settings; invalid inputs retain values and show errors; Update and Test; all four abilities; custom URL after 300 sets. |
-| `/links/CUSTOM-SLUG` | Same link through its custom URL, when enabled. |
-| `/browse` | Public online cards, new-user cards, search navigation, empty state. |
-| `/search` | Woogle form, online-only checkbox, results and pagination. |
-| `/search/query?q=TAG` | Direct result navigation and the results frame. |
-| `/porn_search/index?link=ID` | Embedded/standalone e621 form and profile kink shortcuts. |
-| `/porn_search/search?link=ID&tags=TAG` | Results, back/next, selecting an image, recent-change confirmation when embedded. |
-| `/links/ID/comments` | Comments frame, usernames, safe image attachments. |
-| `/links/ID/comments/new` | Send a comment; signed-out login prompt. Also test from the wallpaper sidebar. |
-| `/links/ID/walltaker.toml` | Configuration download. `/links/ID/walltaker` is an alias. |
-| `/links/ID/show_similar` | Redirect to another visible link, or explain that none was found. |
-| `/links/ID/embed` | Default embedded card, details and selector. |
-| `/links/ID/embed?type=form` | Selector only. |
-| `/links/ID/embed?type=short` | Card and selector. |
-| `/links/ID/embed?type=link` | Card only. |
-| `/links/ID/embed?type=wallpaper` | Image preview, live text/comments. Try `fit=contain`, `background=ff0000`, and `hide_text=true`. |
-| `/users/USERNAME/history` | Last 50 received wallpapers grouped by setter. |
-| `/users/USERNAME/sets` | Last 50 sent wallpapers. |
-| `/porn_search/index?message_thread=THREAD_ID` | Attachment search from a conversation you belong to; selection sends to that conversation. |
+| Page                                          | What to check                                                                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `/links`                                      | Your links, empty state, link navigation, New link and Link Wizard.                                                          |
+| `/links/new`                                  | Create a link; expiry, friends-only, blacklist, score and theme.                                                             |
+| `/links/ID`                                   | Card, current image, Expand/Collapse, Copy, reply, comments, presence/viewers, Search and Post ID tabs, Delete confirmation. |
+| `/links/ID/edit`                              | Save settings; invalid inputs retain values and show errors; Update and Test; all four abilities; custom URL after 300 sets. |
+| `/links/CUSTOM-SLUG`                          | Same link through its custom URL, when enabled.                                                                              |
+| `/browse`                                     | Public online cards, new-user cards, search navigation, empty state.                                                         |
+| `/search`                                     | Woogle form, online-only checkbox, results and pagination.                                                                   |
+| `/search/query?q=TAG`                         | Direct result navigation and the results frame.                                                                              |
+| `/porn_search/index?link=ID`                  | Embedded/standalone e621 form and profile kink shortcuts.                                                                    |
+| `/porn_search/search?link=ID&tags=TAG`        | Results, back/next, selecting an image, recent-change confirmation when embedded.                                            |
+| `/links/ID/comments`                          | Comments frame, usernames, safe image attachments.                                                                           |
+| `/links/ID/comments/new`                      | Send a comment; signed-out login prompt. Also test from the wallpaper sidebar.                                               |
+| `/links/ID/walltaker.toml`                    | Configuration download. `/links/ID/walltaker` is an alias.                                                                   |
+| `/links/ID/show_similar`                      | Redirect to another visible link, or explain that none was found.                                                            |
+| `/links/ID/embed`                             | Default embedded card, details and selector.                                                                                 |
+| `/links/ID/embed?type=form`                   | Selector only.                                                                                                               |
+| `/links/ID/embed?type=short`                  | Card and selector.                                                                                                           |
+| `/links/ID/embed?type=link`                   | Card only.                                                                                                                   |
+| `/links/ID/embed?type=wallpaper`              | Image preview, live text/comments. Try `fit=contain`, `background=ff0000`, and `hide_text=true`.                             |
+| `/users/USERNAME/history`                     | Last 50 received wallpapers grouped by setter.                                                                               |
+| `/users/USERNAME/sets`                        | Last 50 sent wallpapers.                                                                                                     |
+| `/porn_search/index?message_thread=THREAD_ID` | Attachment search from a conversation you belong to; selection sends to that conversation.                                   |
 
 Start a new wizard at `/links/wizard` (this creates a draft). Follow these eight
 pages in order, replacing ID with the created draft's ID:

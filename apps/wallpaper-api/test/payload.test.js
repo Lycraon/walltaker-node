@@ -21,8 +21,15 @@ test('signed backup URLs are accepted by the existing media proxy', () => {
 });
 
 test('does not disclose owner secrets or list setters and preserves optional fields', () => {
-  const row = { ...fixture.row, api_key: 'secret', email: 'secret@example.test', post_description: ' ',
-    post_url: 'https://example.test/image.jpg', response_type: null, set_by_username: null };
+  const row = {
+    ...fixture.row,
+    api_key: 'secret',
+    email: 'secret@example.test',
+    post_description: ' ',
+    post_url: 'https://example.test/image.jpg',
+    response_type: null,
+    set_by_username: null,
+  };
   const payload = serialize(row, { detail: true });
   for (const key of ['email', 'api_key', 'set_by', 'post_description', 'last_ping', 'last_ping_user_agent']) {
     assert.equal(key in payload, false, key);
