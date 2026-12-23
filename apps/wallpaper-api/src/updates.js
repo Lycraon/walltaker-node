@@ -82,6 +82,18 @@ export function createWallpaperWriter(pool, { automation = false, verifySelectio
       if (command.set_by_id != null && (command.count_self || command.set_by_id !== String(row.user_id))) {
         await client.query('UPDATE users SET set_count = COALESCE(set_count, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [command.set_by_id]);
       }
+      // Credit a human setting another owner's wallpaper once, in the same
+      // transaction as its history/event. Fork propagation and bots earn none.
+      if (command.set_by_id != null && command.set_by_id !== String(row.user_id) &&
+          !['fork', 'bot'].includes(context.guard?.kind)) {
+        await client.query(`INSERT INTO node_browse_boosts (user_id, expires_at, last_active_at)
+          SELECT id, CURRENT_TIMESTAMP + INTERVAL '8 hours', CURRENT_TIMESTAMP FROM users
+          WHERE id=$1 AND deleted_at IS NULL AND system_account=false
+          ON CONFLICT (user_id) DO UPDATE SET expires_at=LEAST(
+            GREATEST(node_browse_boosts.expires_at, CURRENT_TIMESTAMP) + INTERVAL '8 hours',
+            CURRENT_TIMESTAMP + INTERVAL '10 days'),
+            last_active_at=GREATEST(node_browse_boosts.last_active_at,CURRENT_TIMESTAMP)`, [command.set_by_id]);
+      }
       const event = (await client.query(`INSERT INTO node_wallpaper_events
         (request_key, payload_digest, link_id, past_link_id, created_at, updated_at)
         VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id`,

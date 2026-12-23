@@ -41,8 +41,26 @@ export function createReactionWriter(pool) {
       }
       // Serialize tracker changes across all of this owner's wallpaper links.
       // Keep FK key shares compatible when two owners notify each other.
-      const owner = (await client.query('SELECT id, username FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE', [link.user_id])).rows[0];
+      const owner = (await client.query('SELECT id, username, system_account FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE', [link.user_id])).rows[0];
       if (!owner) throw new CommandError(404, 'This link does not exist.');
+      if (index != null && link.post_url && !owner.system_account) {
+        // Capture the delivery before a disgust reaction removes its history.
+        // Changing/clearing/retrying a reaction cannot earn credit or renew the
+        // activity timestamp. Self-set wallpapers also earn no reaction credit.
+        const delivery = (await client.query(`SELECT id,set_by_id FROM past_links
+          WHERE link_id=$1 AND post_url=$2 ORDER BY created_at DESC,id DESC LIMIT 1`, [link.id,link.post_url])).rows[0];
+        if (delivery && String(delivery.set_by_id) !== String(link.user_id)) {
+          const credit = await client.query(`INSERT INTO node_browse_reactions (link_id,last_past_link_id) VALUES ($1,$2)
+            ON CONFLICT (link_id) DO UPDATE SET last_past_link_id=EXCLUDED.last_past_link_id
+            WHERE node_browse_reactions.last_past_link_id<EXCLUDED.last_past_link_id RETURNING link_id`, [link.id,delivery.id]);
+          if (credit.rowCount) await client.query(`INSERT INTO node_browse_boosts (user_id,expires_at,reaction_expires_at,last_active_at)
+            VALUES ($1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 day',CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id) DO UPDATE SET reaction_expires_at=LEAST(
+              GREATEST(node_browse_boosts.reaction_expires_at,CURRENT_TIMESTAMP)+INTERVAL '1 day',
+              CURRENT_TIMESTAMP+INTERVAL '10 days'),
+              last_active_at=GREATEST(node_browse_boosts.last_active_at,CURRENT_TIMESTAMP)`, [link.user_id]);
+        }
+      }
       const commentIds = [];
       let notificationId = null;
       if (index != null) {

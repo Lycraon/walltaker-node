@@ -66,11 +66,38 @@ export function createDiscovery({pool,store,cache,now=Date.now}) {
       online:Number((await one(c,`SELECT count(*) FROM links l JOIN users u ON u.id=l.user_id WHERE ${publicLink} AND ${onlineLink}`,[time,online])).count)};
   }
   async function browse(c,time,online) {
-    const links=await rows(c,`SELECT l.* FROM links l JOIN users u ON u.id=l.user_id JOIN LATERAL
-      (SELECT p.created_at FROM past_links p WHERE p.link_id=l.id ORDER BY p.created_at DESC,p.id DESC LIMIT 1) latest ON true
-      WHERE ${publicLink} AND ${onlineLink}
-      ORDER BY latest.created_at-COALESCE(u.set_count,0)*INTERVAL '6 seconds',l.id LIMIT 18`,[time,online]);
+    const browseLink=`${publicLink} AND ${onlineLink} AND NOT EXISTS
+      (SELECT 1 FROM link_abilities a WHERE a.link_id=l.id AND a.ability='is_master_only')`;
+    // Materialize the eligible timestamps once. Three slots use waiting time
+    // alone; the other fifteen always select recently active owners first.
+    // Inactive fallback links get waiting time and lifetime credit only. Sort
+    // all selected links together without exposing activity/slot metadata.
+    const links=await rows(c,`WITH candidates AS MATERIALIZED (
+      SELECT l.id,latest.created_at AS waiting_since,engagement.active,
+        latest.created_at - (
+          LEAST(GREATEST(COALESCE(u.set_count,0),0),10000)*0.1 +
+          CASE WHEN engagement.active THEN
+            LEAST(7200,GREATEST(0,EXTRACT(EPOCH FROM (b.expires_at-$1::timestamptz))/120)) +
+            LEAST(1800,GREATEST(0,EXTRACT(EPOCH FROM (b.reaction_expires_at-$1::timestamptz))/480))
+          ELSE 0 END
+        ) * INTERVAL '1 second' AS priority_since
+      FROM links l JOIN users u ON u.id=l.user_id
+      LEFT JOIN node_browse_boosts b ON b.user_id=u.id
+      CROSS JOIN LATERAL (SELECT COALESCE(b.last_active_at BETWEEN $1::timestamptz-INTERVAL '48 hours'
+        AND $1::timestamptz,false) AS active) engagement JOIN LATERAL
+        (SELECT p.created_at FROM past_links p WHERE p.link_id=l.id
+          ORDER BY p.created_at DESC,p.id DESC LIMIT 1) latest ON true
+      WHERE ${browseLink}
+    ), waiting AS (
+      SELECT id,waiting_since AS sort_since FROM candidates ORDER BY waiting_since,id LIMIT 3
+    ), boosted AS (
+      SELECT id,priority_since AS sort_since FROM candidates
+      WHERE id NOT IN (SELECT id FROM waiting) ORDER BY active DESC,priority_since,id LIMIT 15
+    ), selected AS (
+      SELECT * FROM waiting UNION ALL SELECT * FROM boosted
+    ) SELECT l.* FROM selected s JOIN links l ON l.id=s.id ORDER BY s.sort_since,l.id`,[time,online]);
     const new_user_links=await rows(c,`SELECT l.* FROM links l JOIN users u ON u.id=l.user_id WHERE ${publicLink} AND ${onlineLink}
+      AND NOT EXISTS (SELECT 1 FROM link_abilities a WHERE a.link_id=l.id AND a.ability='is_master_only')
       AND u.created_at>=$1-INTERVAL '12 hours' AND u.created_at<=$1 ORDER BY RANDOM() LIMIT 3`,[time,online]);
     return {links,new_user_links};
   }
