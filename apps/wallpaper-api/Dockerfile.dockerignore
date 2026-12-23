@@ -8,6 +8,12 @@
 !apps/e621-media/
 !apps/e621-media/src/token.js
 
+#exceptions needed for tests
+!scripts/
+!scripts/**
+!db/
+!db/**
+
 **/.git
 **/.gitignore
 **/.dockerignore
