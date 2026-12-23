@@ -44,10 +44,7 @@ test(
       INSERT INTO leashes(friendship_id,master_id,pet_id) VALUES (1,3,1);
     `);
       await admin.query(
-        readFileSync(
-          new URL('../../../db/migrations/20261219190000_add_websocket_api_key_ability.sql', import.meta.url),
-          'utf8',
-        ),
+        readRepositoryFile('db/migrations','20261219190000_add_websocket_api_key_ability.sql')
       );
       // Execute the GRANT statements from the deployment script, rather than a
       // separate approximation of the production permission set.

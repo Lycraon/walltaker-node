@@ -7,7 +7,7 @@ import { createRedisStore } from '../src/redis.js';
 import { createWallpaperWriter } from '../src/updates.js';
 import { createHistoryReader } from '../src/history.js';
 import { setTimeout } from 'node:timers/promises';
-import { readFileSync } from 'node:fs';
+import { readRepositoryFile } from './repository-files.js';
 
 test(
   'real PostgreSQL filtering, read permissions, Redis presence and rate limits',
@@ -42,10 +42,7 @@ test(
       GRANT SELECT (id,username,deleted_at) ON users TO node_reader;
       GRANT SELECT ON links TO node_reader;
     `);
-      const connectionGrants = readFileSync(
-        new URL('../../../scripts/provision-wallpaper-api-reader.sh', import.meta.url),
-        'utf8',
-      )
+      const connectionGrants = readRepositoryFile('scripts','provision-wallpaper-api-reader.sh')
         .split('\n')
         .filter((line) => line.includes(' ON link_abilities TO ') || line.includes(' ON node_link_events TO '));
       assert.equal(connectionGrants.length, 2);
