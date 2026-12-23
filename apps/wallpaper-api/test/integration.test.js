@@ -284,8 +284,7 @@ test(
       assert.equal(await scalar('SELECT set_count AS value FROM users WHERE id=3'),count);
       assert.deepEqual((await admin.query('SELECT * FROM links WHERE id=30001')).rows[0],link);
     });
-    } finally {
-      await Promise.all([admin.end(), reader?.end(), writer?.end(), redis.close()]);
-    }
-  },
-);
+  } finally {
+    await Promise.all([admin.end(), reader?.end(), writer?.end(), redis.close()]);
+  }
+});

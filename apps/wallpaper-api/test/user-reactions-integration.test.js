@@ -226,71 +226,60 @@ test(
         (2,101,801,102,'https://static1.e621.net/data/previous.jpg','previous-thumb',10,now()-interval '1 hour'),
         (3,101,801,102,'https://static1.e621.net/data/current.jpg','current-thumb',20,now());
         UPDATE nut_pledges SET past_link_id=3;`);
-          const result = await write({
+      const result = await write({
+        link_id: 801,
+        owner_id: 101,
+        type: 'disgust',
+        text: 'No thanks',
+        request_key: 'revert',
+        expected_post_url: 'https://static1.e621.net/data/current.jpg'
+      });
+      const link = (await query('SELECT * FROM links WHERE id=801')).rows[0];
+      assert.equal(link.post_url,'https://static1.e621.net/data/previous.jpg'); assert.equal(link.e621_post_id,'10');
+      assert.equal(link.post_thumbnail_url,'previous-thumb'); assert.equal(link.response_type,2);
+      assert.equal((await query('SELECT past_link_id FROM nut_pledges')).rows[0].past_link_id,null);
+      assert.equal(await scalar("SELECT count(*) AS value FROM past_links WHERE post_url='https://static1.e621.net/data/current.jpg'"),0);
+      assert.equal(
+        (
+          await write({
             link_id: 801,
             owner_id: 101,
             type: 'disgust',
             text: 'No thanks',
             request_key: 'revert',
-            expected_post_url: 'https://static1.e621.net/data/current.jpg',
-          });
-          const link = (await query('SELECT * FROM links WHERE id=801')).rows[0];
-          assert.equal(link.post_url, 'https://static1.e621.net/data/previous.jpg');
-          assert.equal(link.e621_post_id, '10');
-          assert.equal(link.post_thumbnail_url, 'previous-thumb');
-          assert.equal(link.response_type, 2);
-          assert.equal((await query('SELECT past_link_id FROM nut_pledges')).rows[0].past_link_id, null);
-          assert.equal(
-            await scalar(
-              "SELECT count(*) AS value FROM past_links WHERE post_url='https://static1.e621.net/data/current.jpg'",
-            ),
-            0,
-          );
-          assert.equal(
-            (
-              await write({
-                link_id: 801,
-                owner_id: 101,
-                type: 'disgust',
-                text: 'No thanks',
-                request_key: 'revert',
-                expected_post_url: link.post_url,
-              })
-            ).event_id,
-            result.event_id,
-          );
-        },
-      );
-      await t.test('no setter or previous wallpaper is handled without invalid activity records', async () => {
-        const before = await scalar('SELECT count(*) AS value FROM notifications');
-        await write({ link_id: 802, type: 'disgust', text: '', request_key: 'empty-revert' });
-        assert.equal((await query('SELECT post_url FROM links WHERE id=802')).rows[0].post_url, null);
-        assert.equal(await scalar('SELECT count(*) AS value FROM notifications'), before);
-        const count = await scalar('SELECT count(*) AS value FROM comments');
-        await write({ link_id: 802, type: '', text: '', request_key: 'clear' });
-        assert.equal((await query('SELECT response_type FROM links WHERE id=802')).rows[0].response_type, null);
-        assert.equal(await scalar('SELECT count(*) AS value FROM comments'), count);
-      });
-      await t.test('an event failure rolls back all earlier side effects', async () => {
-        const before = (await query('SELECT * FROM links WHERE id=801')).rows[0];
-        const comments = await scalar('SELECT count(*) AS value FROM comments');
-        const notifications = await scalar('SELECT count(*) AS value FROM notifications');
-        const history = (await query('SELECT * FROM past_links ORDER BY id')).rows;
-        await assert.rejects(
-          write({ link_id: 801, type: 'disgust', text: 'Must roll back', request_key: 'force-event-failure' }),
-          { code: '23514' },
+            expected_post_url: link.post_url
+          })
+        ).event_id,
+        result.event_id
         );
-        assert.deepEqual((await query('SELECT * FROM links WHERE id=801')).rows[0], before);
-        assert.equal(await scalar('SELECT count(*) AS value FROM comments'), comments);
-        assert.equal(await scalar('SELECT count(*) AS value FROM notifications'), notifications);
-        assert.deepEqual((await query('SELECT * FROM past_links ORDER BY id')).rows, history);
-      });
-      await t.test('database grants prevent account access, settings edits and forged delivery receipts', async () => {
-        await assert.rejects(writer.query('SELECT api_key FROM users'), { code: '42501' });
-        await assert.rejects(writer.query("UPDATE site_settings SET value='false'"), { code: '42501' });
-        await assert.rejects(writer.query('UPDATE node_reaction_events SET delivered_at=now()'), { code: '42501' });
-        await assert.rejects(reader.query("UPDATE links SET response_text='bad'"), { code: '25006' });
-      });
+    });
+    await t.test('no setter or previous wallpaper is handled without invalid activity records', async () => {
+      const before = await scalar('SELECT count(*) AS value FROM notifications');
+      await write({ link_id:802,type:'disgust',text:'',request_key:'empty-revert' });
+      assert.equal((await query('SELECT post_url FROM links WHERE id=802')).rows[0].post_url,null);
+      assert.equal(await scalar('SELECT count(*) AS value FROM notifications'),before);
+      const count = await scalar('SELECT count(*) AS value FROM comments');
+      await write({ link_id:802,type:'',text:'',request_key:'clear' });
+      assert.equal((await query('SELECT response_type FROM links WHERE id=802')).rows[0].response_type,null);
+      assert.equal(await scalar('SELECT count(*) AS value FROM comments'),count);
+    });
+    await t.test('an event failure rolls back all earlier side effects', async () => {
+      const before = (await query('SELECT * FROM links WHERE id=801')).rows[0];
+      const comments = await scalar('SELECT count(*) AS value FROM comments');
+      const notifications = await scalar('SELECT count(*) AS value FROM notifications');
+      const history = (await query('SELECT * FROM past_links ORDER BY id')).rows;
+      await assert.rejects(write({ link_id:801,type:'disgust',text:'Must roll back',request_key:'force-event-failure' }),{ code:'23514' });
+      assert.deepEqual((await query('SELECT * FROM links WHERE id=801')).rows[0],before);
+      assert.equal(await scalar('SELECT count(*) AS value FROM comments'),comments);
+      assert.equal(await scalar('SELECT count(*) AS value FROM notifications'),notifications);
+      assert.deepEqual((await query('SELECT * FROM past_links ORDER BY id')).rows,history);
+    });
+    await t.test('database grants prevent account access, settings edits and forged delivery receipts', async () => {
+      await assert.rejects(writer.query('SELECT api_key FROM users'),{ code:'42501' });
+      await assert.rejects(writer.query("UPDATE site_settings SET value='false'"),{ code:'42501' });
+      await assert.rejects(writer.query('UPDATE node_reaction_events SET delivered_at=now()'),{ code:'42501' });
+      await assert.rejects(reader.query("UPDATE links SET response_text='bad'"),{ code:'25006' });
+    });
       await query(`INSERT INTO users(id,username) VALUES(200,'Reactor'),(201,'Setter');
       INSERT INTO links(id,user_id,set_by_id) VALUES(900,200,201),(901,200,201);
       SELECT setval('past_links_id_seq',1000);`);
