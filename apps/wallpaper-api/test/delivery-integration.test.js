@@ -137,7 +137,11 @@ test(
           );
           for (const member of ['social_thread_member_1_1', 'social_thread_member_2_2'])
             assert.ok(published.some((p) => p.stream === member && JSON.parse(p.data).includes('Message text')));
-          assert.ok(published.some((p) => JSON.parse(p.data).includes('no longer has access')));
+          assert.ok(
+            published.some((p) =>
+              JSON.parse(p.data)
+                .replace(/\s+/g, ' ') //remove whitespace
+                .includes('no longer has access')));
           assert.ok(queued.includes('user:Alice'));
         },
       );
