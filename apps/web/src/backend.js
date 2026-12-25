@@ -78,6 +78,7 @@ const groups = {
       'kink-remove',
       'kink-star',
       'kink-status',
+      'kink-check',
       'community-interests',
       'community-links',
     ],

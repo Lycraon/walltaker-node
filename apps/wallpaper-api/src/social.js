@@ -56,7 +56,7 @@ const READS = new Set([
 ]);
 
 // This pool has social-table privileges only; it cannot read account credentials.
-export function createSocial(pool, { activity = false } = {}) {
+export function createSocial(pool, { activity = false, tagCatalog } = {}) {
   const rows = async (c, sql, args = []) => (await c.query(sql, args)).rows;
   const one = async (c, sql, args = []) => (await rows(c, sql, args))[0];
   async function actor(c, input, allowSurrendered = false) {
@@ -571,6 +571,10 @@ export function createSocial(pool, { activity = false } = {}) {
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['social-kink:' + name]);
       let k = await one(c, 'SELECT * FROM kinks WHERE name=$1 ORDER BY id LIMIT 1', [name]);
       if (!k) k = await one(c, 'INSERT INTO kinks(name) VALUES($1) RETURNING *', [name]);
+      if (tagCatalog) {
+        const works = await tagCatalog.lookup(c, name);
+        if (works != null) await c.query('UPDATE kinks SET works_on_e621=$2 WHERE id=$1', [k.id, works]);
+      }
       if (!(await one(c, 'SELECT id FROM kink_havers WHERE user_id=$1 AND kink_id=$2', [u.id, k.id])))
         await c.query(
           'INSERT INTO kink_havers(user_id,kink_id,created_at,updated_at) VALUES($1,$2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)',
@@ -677,6 +681,10 @@ export function createSocial(pool, { activity = false } = {}) {
   }
   return async (op, input = {}) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Invalid request.');
+    if (op === 'kink-check') {
+      if (!tagCatalog) fail(503, 'The e621 tag catalog is not configured.');
+      return tagCatalog.checkKink(input.kink_id);
+    }
     const c = await pool.connect();
     try {
       await c.query('BEGIN');

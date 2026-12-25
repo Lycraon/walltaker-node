@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeBuildMetadata } from '../apps/web/src/deployment-metadata.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pruneRoot = path.join(root, '.turbo', 'prune');
@@ -70,6 +71,7 @@ for (const name of selected) {
       copyInto(path.join(workspaceFolder, entry), path.join(full, entry));
     }
   }
+  if (folder === 'web') writeBuildMetadata(path.join(full, '.build-metadata.json'), { root });
   for (const file of target?.prune ?? []) {
     copyInto(path.join(root, file), path.join(full, file));
   }

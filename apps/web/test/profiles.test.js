@@ -217,7 +217,10 @@ async function fixture(t, { anonymous = false } = {}) {
         );
         return { kink_id: input.kink_id };
       }
-      if (op === 'kink-status') return { works: true };
+      if (op === 'kink-check') {
+        const kink = state.kinks.find(k => String(k.id) === String(input.kink_id));
+        return { kink: { ...kink, works_on_e621: true }, works: true };
+      }
       if (op === 'community-interests')
         return {
           count: 1,
@@ -227,7 +230,6 @@ async function fixture(t, { anonymous = false } = {}) {
         };
       if (op === 'community-links') return { count: 1, page: 1, kink: state.kinks[0], links: state.links };
     }
-    if (group === 'e621') return [{ id: 1 }];
     throw new Error('Unexpected ' + group + '/' + op);
   };
   const router = new Router();
@@ -518,6 +520,8 @@ test('kink CRUD and stars update frames without stale context; e621 test updates
   assert.match(await removed.text(), /action="remove" target="kink_22"/);
   assert.ok(!state.memberships.some((h) => h.kink_id === 22));
   assert.match(await (await get('/kinks/21/test/e621', post({}))).text(), /target="kink_21_e621_status"/);
+  assert.ok(state.calls.some(call => call.group === 'social' && call.op === 'kink-check'));
+  assert.ok(!state.calls.some(call => call.group === 'e621'));
 });
 test('native kink submissions redirect to the profile instead of displaying stream markup', async (t) => {
   const { state, get } = await fixture(t);

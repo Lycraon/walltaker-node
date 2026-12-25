@@ -14,6 +14,8 @@ services:
     environment:
       WALLTAKER_LIVE_RELOAD: "true"
     volumes:
+      # scripts/compose refreshes this before recreation on every Git HEAD change.
+      - ./.build-metadata.json:/app/web/build-metadata.json:ro
       - ./apps/web/src:/app/web/src:ro
       - ./apps/web/scripts:/app/web/scripts:ro
       - ./apps/web/frontend:/app/web/frontend:ro

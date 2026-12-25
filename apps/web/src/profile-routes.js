@@ -329,11 +329,9 @@ export function addProfileRoutes(router) {
   router.add('POST', '/kinks/:id/star', (ctx) => kinkMutation(ctx, 'kink-star'));
   router.add('DELETE', '/kinks/:id', (ctx) => kinkMutation(ctx, 'kink-remove'));
   router.add('POST', '/kinks/:id/test/e621', async (ctx) => {
-    const data = await ctx.call('social', 'kink', { ...actor(ctx), kink_id: ctx.params.id });
-    const posts = await ctx.call('e621', 'search', { tags: data.kink.name, limit: 1, policy: null });
-    const result = await ctx.call('social', 'kink-status', { kink_id: data.kink.id, works: posts.length > 0 });
+    const result = await ctx.call('social', 'kink-check', { kink_id: ctx.params.id });
     return page(ctx, 'profile-interest-status', {
-      kink: { ...data.kink, works_on_e621: result.works },
+      kink: result.kink,
       failed: !result.works,
       headers: { 'content-type': 'text/vnd.turbo-stream.html; charset=utf-8' },
     });

@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Public version metadata comes from the checkout unless deployment variables
-# explicitly override it. No repository or Git credentials enter the container.
+# Public version metadata always identifies the checkout. Persist just the two
+# public values for live previews and builds from pruned/worktree contexts.
+WALLTAKER_GIT_COMMIT_HASH=
+WALLTAKER_GIT_COMMIT_TIME=
 if command -v git >/dev/null 2>&1; then
   WALLTAKER_GIT_COMMIT_HASH="$(git rev-parse --verify HEAD 2>/dev/null || true)"
   WALLTAKER_GIT_COMMIT_TIME="$(git show -s --format=%cI HEAD 2>/dev/null || true)"
-  export WALLTAKER_GIT_COMMIT_HASH WALLTAKER_GIT_COMMIT_TIME
 fi
+export WALLTAKER_GIT_COMMIT_HASH WALLTAKER_GIT_COMMIT_TIME
+if [[ "$WALLTAKER_GIT_COMMIT_HASH" =~ ^[a-fA-F0-9]{40}$ && "$WALLTAKER_GIT_COMMIT_TIME" =~ ^[0-9T:+Z-]+$ ]]; then
+  printf '{"COMMIT_HASH":"%s","RELEASE_CREATED_AT":"%s"}\n' "$WALLTAKER_GIT_COMMIT_HASH" "$WALLTAKER_GIT_COMMIT_TIME" > .build-metadata.json
+else
+  printf '{}\n' > .build-metadata.json
+fi
+# This file contains public values and must be readable by the preview's node user.
+chmod 0644 .build-metadata.json
 env_files=(--env-file .env.example)
 if [[ -f .env ]]; then env_files+=(--env-file .env); fi
 env_files+=(--env-file walltaker.env)

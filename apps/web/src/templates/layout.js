@@ -116,8 +116,9 @@ export function layout(view, content, pageTitle) {
 
   const referenceYear = 2026;
   const releaseDate = view.env.RELEASE_CREATED_AT ? new Date(view.env.RELEASE_CREATED_AT) : null;
+  const hasReleaseDate = releaseDate && Number.isFinite(releaseDate.getTime());
   const lastReleaseYear =
-    releaseDate && !Number.isNaN(releaseDate.getTime()) ? releaseDate.getFullYear() : referenceYear;
+    hasReleaseDate ? releaseDate.getFullYear() : referenceYear;
   const copyrightYear = Math.max(referenceYear, lastReleaseYear);
 
   return html`<!doctype html>
@@ -229,7 +230,7 @@ export function layout(view, content, pageTitle) {
           Horny lizards Warren, Taylor, and Ki conceived of and drawn by <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br>
           <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
           <small>
-            © walltaker.com ${copyrightYear} / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0, 9)} ${view.env.RELEASE_CREATED_AT ? timeAgo(view.env.RELEASE_CREATED_AT) + ' ago' : ''}</a>` : 'unavailable'}
+            © walltaker.com ${copyrightYear} / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0, 9)} ${hasReleaseDate ? timeAgo(view.env.RELEASE_CREATED_AT) + ' ago' : ''}</a>` : 'unavailable'}
             ${user?.admin ? html`<a href="/blazer">${icon('stats-chart')} Stats</a> <a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
             ${user && (user.admin || ['PornLizardWarren', 'PornLizardKi', 'PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
           </small>

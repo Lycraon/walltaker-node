@@ -12,6 +12,8 @@ SERVICES=['e621_media','wallpaper_api','accounts','node_web','router','cable']
 
 def action_for(path):
     if path=='.git/HEAD':
+        # scripts/compose refreshes the preview's mounted metadata file before
+        # this recreation, so a new commit needs no frontend image rebuild.
         return 'restart_node_web'
     if path in {'.env','.env.example','walltaker.env','docker-compose.yml','docker-compose-devenv.yml'}:
         return 'recreate'

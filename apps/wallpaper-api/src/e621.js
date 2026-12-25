@@ -110,6 +110,26 @@ export function createE621Service({
   return {
     query: buildSearch,
     search,
+    async tag({ name }) {
+      if (typeof name !== 'string' || !name || name.length > 100 || /[\s,*?\u0000-\u001f]/.test(name))
+        throw new CommandError(422, 'Invalid e621 tag name.');
+      name = name.toLowerCase();
+      return protect(async () => {
+        const result = await cached(keyFor(['tag', name]), async () => {
+          // Tag searches hide empty tags by default. Explicitly include them;
+          // existence, rather than a matching post/media file, is the criterion.
+          const params = new URLSearchParams({ 'search[name]': name, 'search[hide_empty]': 'false', limit: '1' });
+          const body = await request('/tags.json?' + params);
+          if (!Array.isArray(body) || body.some((tag) => !tag || typeof tag.name !== 'string'))
+            throw new E621Unavailable();
+          const found = { exists: body.some((tag) => tag.name === name) };
+          await store.set(keyFor(['tag', name]), found, found.exists ? 2700 : 60);
+          return found;
+        });
+        if (typeof result?.exists !== 'boolean') throw new E621Unavailable();
+        return result;
+      });
+    },
     async select({ post_id, policy }) {
       if (!validPostId(post_id)) throw new CommandError(422, 'Invalid post ID.');
       const posts = await search({ tags: `id:${post_id}`, limit: 1, policy });

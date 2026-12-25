@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
@@ -387,9 +388,17 @@ export function addWallpaperRoutes(router) {
     });
   router.add('GET', '/links/:id/show_similar', async (ctx) => {
     const data = await snapshot(ctx);
+    if (ctx.req.method === 'HEAD' || ctx.prefetch) return ctx.redirect(path(data.link));
+    let cycleId;
+    if (!ctx.auth.user) {
+      cycleId = ctx.cookies.values.walltaker_similar;
+      if (!/^[a-f0-9]{32}$/.test(cycleId || '')) cycleId = randomBytes(16).toString('hex');
+      ctx.cookies.set('walltaker_similar', cycleId, { maxAge: 86400 });
+    }
     const result = await ctx.call('discovery', 'similar', {
       link_id: data.link.id,
       viewer_id: ctx.auth.user?.id || null,
+      ...(cycleId ? { cycle_id: cycleId } : {}),
     });
     if (!result.link_id) ctx.flash.set('alert', 'No other link was found.');
     return ctx.redirect(result.link_id ? '/links/' + result.link_id : path(data.link));

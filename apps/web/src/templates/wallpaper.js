@@ -410,7 +410,7 @@ export function show(v) {
         ? html`<div class="accent-block">
             <div class="accent-block__charm inline">
               ${icon('hourglass')} Wallpaper was just changed
-              <a class="right-side" href="${linkPath(l)}/show_similar">Try another link</a>
+              <a class="right-side" href="${linkPath(l)}/show_similar" data-turbo-prefetch="false">Try another link</a>
             </div>
           </div>`
         : empty

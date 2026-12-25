@@ -1,4 +1,5 @@
 import { createServer } from './app.js';
+import { deploymentMetadata } from './deployment-metadata.js';
 
 const config = {
   baseUrl: process.env.WALLTAKER_BASE_URL || 'http://localhost:3000',
@@ -12,11 +13,7 @@ const config = {
     .filter(Boolean),
   liveReload: process.env.WALLTAKER_LIVE_RELOAD === 'true',
   assetsDirectory: process.env.NODE_WEB_ASSET_DIR,
-  publicEnv: Object.fromEntries(
-    ['COMMIT_HASH', 'COMMIT_LINK', 'RELEASE_CREATED_AT']
-      .filter((key) => process.env[key])
-      .map((key) => [key, process.env[key]]),
-  ),
+  publicEnv: deploymentMetadata(),
 };
 
 const required = ['SECRET_KEY_BASE'];

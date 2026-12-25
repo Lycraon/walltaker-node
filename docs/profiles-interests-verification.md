@@ -5,6 +5,11 @@ IDs. These browser routes now render native JavaScript templates and use the
 existing signed Node browser, accounts, social, tracker and moderation services.
 Profile Markdown preparation and domain filtering also run in Node.
 
+Interest names remain freely addable. Their e621 status is now assigned from a
+persistent local catalog; the test button is needed only for names missing from
+that catalog. See [e621 tag catalog](e621-tag-catalog.md) for startup updates,
+live-check behavior and operational details.
+
 Check wording, spacing and controls against the original pages at desktop and
 phone widths. No headless browser was run for this migration; verification used
 lightweight template/HTTP tests and disposable live accounts.

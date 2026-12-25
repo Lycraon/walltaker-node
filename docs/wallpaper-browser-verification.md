@@ -41,6 +41,19 @@ pages in order, replacing ID with the created draft's ID:
 7. `/links/ID/wizard/no_fun`
 8. `/links/ID/wizard/orgasmic_conclusion`
 
+In Browse, “The Algorithm” shows at most two links per owner, keeping the two
+with the longest wait plus their applicable boosts before allocating the waiting
+and activity slots. The new-user section remains separate from this limit.
+
+“Try another link” excludes the signed-in user's own links and all pack-property
+links. Check that repeated clicks visit unseen eligible links before restarting
+the cycle, retaining theme/interest/online preferences among unseen links. History
+is shared per account, or per browser cookie for guests, and expires after a day
+without use. Newly hidden or expired links must disappear immediately. With only
+one eligible link left, returning to that link still works; when none are eligible,
+the existing notice explains that no link was found. HEAD and prefetch requests
+must not advance the cycle.
+
 Check that “Come back later” and “Finish Wizard” resume the saved step, an old
 wizard tab returns to the current step, “decide later” advances without a theme,
 and the final buttons open settings or the completed link. The cloaca checkbox
