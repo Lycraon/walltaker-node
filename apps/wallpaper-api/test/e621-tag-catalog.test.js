@@ -76,6 +76,12 @@ test('persistent streamed tag catalog, automatic status and live fallback', { sk
       checkTag: async ({ name }) => { liveCalls++; return { exists: name === 'brand_new' }; } });
     const statuses = async () => Object.fromEntries((await admin.query('SELECT name,works_on_e621 FROM kinks')).rows.map(k => [k.name, k.works_on_e621]));
 
+    await t.test('startup without a saved catalog preserves legacy flags when e621 is unavailable', async () => {
+      const before = await statuses();
+      const offline = createE621TagCatalog({ pool, store, userAgent, fetchImpl: async () => { throw Error('offline'); } });
+      await assert.rejects(offline.refresh());
+      assert.deepEqual(await statuses(), before);
+    });
     await t.test('first refresh imports zero-post tags and active aliases and automatically updates existing flags', async () => {
       assert.equal(await catalog.lookup(pool, 'fox'), null);
       const result = await catalog.refresh();
@@ -94,6 +100,33 @@ test('persistent streamed tag catalog, automatic status and live fallback', { sk
       assert.deepEqual(await restarted.refresh(), { updated: false, reason: 'current' });
       assert.deepEqual(next.calls, ['https://e621.net/db_exports.json']);
       assert.equal(await restarted.lookup(pool, 'zero_post_tag'), true);
+    });
+    await t.test('unchanged exports still backfill pre-existing interests without live checks or rewriting correct flags', async () => {
+      const before = (await admin.query('SELECT * FROM node_e621_tag_catalog')).rows[0];
+      await admin.query(`UPDATE kinks SET works_on_e621=false WHERE name IN ('fox','zero_post_tag','old_fox');
+        UPDATE kinks SET works_on_e621=true WHERE name='pending_name';
+        INSERT INTO kinks(name) VALUES('comma,tag');`);
+      const unchanged = (await admin.query("SELECT ctid::text FROM kinks WHERE name='unlisted'")).rows[0].ctid;
+      const next = transport(files);
+      const restarted = createE621TagCatalog({ pool, store, userAgent, fetchImpl: next.fetchImpl,
+        checkTag: async () => { throw Error('Backfill must be entirely local'); } });
+      assert.deepEqual(await restarted.refresh(), { updated: false, reason: 'current' });
+      assert.deepEqual(next.calls, ['https://e621.net/db_exports.json']);
+      assert.deepEqual(await statuses(), { fox: true, zero_post_tag: true, old_fox: true,
+        pending_name: false, unlisted: false, brand_new: false, 'comma,tag': true });
+      assert.deepEqual((await admin.query('SELECT * FROM node_e621_tag_catalog')).rows[0], before);
+      assert.equal((await admin.query("SELECT ctid::text FROM kinks WHERE name='unlisted'")).rows[0].ctid, unchanged);
+      const repaired = (await admin.query("SELECT ctid::text FROM kinks WHERE name='fox'")).rows[0].ctid;
+      await restarted.refresh();
+      assert.equal((await admin.query("SELECT ctid::text FROM kinks WHERE name='fox'")).rows[0].ctid, repaired);
+      assert.equal(liveCalls, 0);
+    });
+    await t.test('the saved catalog backfills interests even when the export update check is offline', async () => {
+      await admin.query("UPDATE kinks SET works_on_e621=false WHERE name='fox'");
+      const offline = createE621TagCatalog({ pool, store, userAgent, fetchImpl: async () => { throw Error('offline'); } });
+      await assert.rejects(offline.refresh());
+      assert.equal((await statuses()).fox, true);
+      assert.equal(liveCalls, 0);
     });
     await t.test('known tags never call the live API; missing tags use a live check and remember a positive result', async () => {
       assert.equal((await catalog.checkKink(2)).works, true);

@@ -70,6 +70,13 @@ export function createE621TagCatalog({ pool, store, userAgent, checkTag, fetchIm
     return result.rows[0]?.works ?? null;
   }
 
+  async function reconcileKinks(c, generation) {
+    await c.query(`UPDATE kinks k SET works_on_e621=EXISTS
+      (SELECT 1 FROM node_e621_tags t WHERE t.generation=$1 AND t.name=k.name)
+      WHERE k.works_on_e621 IS DISTINCT FROM EXISTS
+      (SELECT 1 FROM node_e621_tags t WHERE t.generation=$1 AND t.name=k.name)`, [generation]);
+  }
+
   async function importFile(c, file, generation, signal) {
     const response = await request(file.url, signal, 10 * 60 * 1000);
     const hash = createHash('sha256');
@@ -122,6 +129,14 @@ export function createE621TagCatalog({ pool, store, userAgent, checkTag, fetchIm
     try {
       locked = (await c.query(`SELECT pg_try_advisory_lock(${IMPORT_LOCK}) AS locked`)).rows[0].locked;
       if (!locked) return { updated: false, reason: 'refresh-in-progress' };
+      // Repair legacy/restored interests even if the export is unchanged or
+      // e621 is offline. Never reset flags before a catalog has been imported.
+      await c.query('BEGIN'); transaction = true;
+      await c.query("SET LOCAL lock_timeout='3s'");
+      await c.query(`SELECT pg_advisory_xact_lock(${SOCIAL_LOCK})`);
+      const previous = (await c.query('SELECT * FROM node_e621_tag_catalog WHERE id=true')).rows[0];
+      if (previous.fingerprint !== null) await reconcileKinks(c, previous.generation);
+      await c.query('COMMIT'); transaction = false;
       const response = await request(INDEX_URL, signal);
       const chunks = [];
       let size = 0;
@@ -132,7 +147,6 @@ export function createE621TagCatalog({ pool, store, userAgent, checkTag, fetchIm
       }
       const files = parseTagExports(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       const fingerprint = files.map((file) => file.checksum).join(':');
-      const previous = (await c.query('SELECT * FROM node_e621_tag_catalog WHERE id=true')).rows[0];
       if (previous.fingerprint === fingerprint) return { updated: false, reason: 'current' };
       const generation = 1 - previous.generation;
       // Clear only the inactive generation in bounded statements. The old
@@ -159,8 +173,7 @@ export function createE621TagCatalog({ pool, store, userAgent, checkTag, fetchIm
       await c.query(`UPDATE node_e621_tag_catalog SET generation=$1,fingerprint=$2,source_updated_at=$3,
         imported_at=CURRENT_TIMESTAMP,tag_count=$4,alias_count=$5 WHERE id=true`,
         [generation, fingerprint, sourceDate, tags, aliases]);
-      await c.query(`UPDATE kinks k SET works_on_e621=EXISTS
-        (SELECT 1 FROM node_e621_tags t WHERE t.generation=$1 AND t.name=k.name)`, [generation]);
+      await reconcileKinks(c, generation);
       await c.query('COMMIT'); transaction = false;
       return { updated: true, tags, aliases };
     } catch (error) {
