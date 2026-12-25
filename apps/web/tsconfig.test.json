@@ -2,7 +2,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": [ "node" ]
+    "types": ["node"]
   },
   "include": [
     "src/**/*.d.ts",

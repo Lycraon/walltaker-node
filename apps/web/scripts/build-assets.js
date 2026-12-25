@@ -4,105 +4,131 @@ import { readFile, writeFile, mkdir, readdir, rename, access, copyFile } from 'n
 import { watch, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname, relative, extname } from 'node:path';
-import processCss from './processors/css.ts';
+import { filesIn } from './build-helper/files.ts';
+import { publishAsset } from './build-helper/assets.ts';
+import CssProcessor from './processors/css.ts';
+import getEsBuildConfig from './esbuild.ts';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 export const sourceRoot = process.env.WALLTAKER_SOURCE_ROOT || fileURLToPath(new URL('../../..', import.meta.url));
 export const outputRoot = process.env.NODE_WEB_ASSET_DIR || join(webRoot, 'dist');
 
-export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 20);
-async function filesIn(directory) {
-  const result = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) result.push(...(await filesIn(path)));
-    else if (entry.isFile()) result.push(path);
-  }
-  return result.sort();
-}
+const cssProcessor = new CssProcessor(webRoot, {
+  env: process.env.NODE_ENV ?? 'development'
+});
+
+  const imageExtensions = [
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.gif',
+    '.webp',
+    '.svg',
+    '.ico'
+  ];
+
+  const assetExtensions = [
+    ...imageExtensions,
+    '.css',
+    '.txt'
+  ];
 
 export async function buildAssets() {
   const assets = {};
   await mkdir(outputRoot, { recursive: true });
   async function publish(name, bytes) {
-    const extension = extname(name),
-      filename = name.slice(0, -extension.length) + '.' + digest(bytes) + extension;
-    const path = join(outputRoot, filename);
-    await mkdir(dirname(path), { recursive: true });
-    try {
-      await access(path);
-    } catch {
-      await writeFile(path, bytes);
-    }
-    assets[name] = filename;
+    return publishAsset(assets, name, bytes, outputRoot);
   }
-  const javascript = await build({
-    entryPoints: [join(webRoot, 'frontend/application.js')],
-    absWorkingDir: webRoot,
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    target: ['es2022'],
-    minify: true,
-    write: false,
-    legalComments: 'inline',
-    nodePaths: [join(webRoot, 'node_modules')],
-    plugins: [
-      {
-        name: 'shared-frontend-source',
-        setup(builder) {
-          builder.onResolve({ filter: /^(?:controllers|channels|modules)\// }, (args) => ({
-            path: join(sourceRoot, 'app/javascript', args.path + '.js'),
-          }));
-        },
-      },
-    ],
-  });
-  await publish('application.js', javascript.outputFiles[0].contents);
+
+  async function publishStyle(filename, stylesheets,){
+    let css = (await Promise.all(
+      stylesheets.map( (stylesheet) => readFile(stylesheet, 'utf8'))
+
+    )).join('\n');
+    await publish(filename, await cssProcessor.process(filename, css));
+  }
+
+  // esbuild -> js
+  const buildResult = await build(getEsBuildConfig(webRoot,sourceRoot));
+
+  if (!buildResult.outputFiles?.length) {
+    throw new Error('esbuild did not produce any output files');
+  }
+
+  const javascriptOutputs = buildResult.outputFiles.filter(
+  (file) => file.path.endsWith('.js')
+  );
+
+  if(javascriptOutputs.length != 1){
+    throw new Error('esbuild did not find exactly one js output');
+  }
+
+  const javascriptOutput = javascriptOutputs[0];
+
+  // publish resulting js file (with fingerprint)
+  await publish('application.js', javascriptOutput.contents);
 
   //stylesheets
   const rootPublicStyles = [
-    'simple.min',
-    'base',
-    'link',
-    'dashboard',
-    'user-profile',
-    'member-editor',
-    'messages',
-    'news-room',
+    'simple.min.css',
+    'base.css',
+    'link.css',
+    'dashboard.css',
+    'user-profile.css',
+    'member-editor.css',
+    'messages.css',
+    'news-room.css',
+  ].map( (name) =>
+     join(sourceRoot, 'public', name),
+  );
+
+  const assetStyleSheets = await filesIn(join(sourceRoot, 'app/assets/stylesheets'),['.css']);
+
+  const publicStyleSheets = [
+    ...rootPublicStyles,
+    ...assetStyleSheets,
+    join(webRoot, 'frontend/application.css')
   ];
+  await publishStyle('application.css', publicStyleSheets);
 
-  const css = await Promise.all(
-    rootPublicStyles.map((name) => readFile(join(sourceRoot, 'public', name + '.css'), 'utf8')),
-  );
-
-  // Load all the stylesheets in the app/assets/stylesheets directory.
-  for (const path of await filesIn(join(sourceRoot, 'app/assets/stylesheets'))) {
-    if (path.endsWith('.css')) css.push(await readFile(path, 'utf8'));
-  }
-  css.push(await readFile(join(webRoot, 'frontend/application.css'), 'utf8'));
-
-  //await publish('application.css',css.join('\n'));
-  await publish('application.css', await processCss('application.css', css.join('\n')));
-
-  const blazorStyles = ['bootstrap.css', 'github.css', 'application.css'];
   const blazerRoot = join(webRoot, 'frontend/vendor/blazer');
-  const blazorCss = (await Promise.all(blazorStyles.map((name) => readFile(join(blazerRoot, name), 'utf8')))).join(
-    '\n',
+  const blazorStyles = [
+    'bootstrap.css',
+    'github.css',
+    'application.css'
+  ].map( (name) =>
+    join(blazerRoot, name),
   );
-  await publish('blazer.css', await processCss('blazer.css', blazorCss));
+  await publishStyle('blazer.css', blazorStyles);
 
-  for (const name of ['ace.js', 'mode-sql.js', 'theme-twilight.js']) {
+  const blazerscripts = [
+    'ace.js',
+    'mode-sql.js',
+    'theme-twilight.js'
+  ];
+  for (const name of blazerscripts) {
     await publish('blazer/' + name, await readFile(join(blazerRoot, name)));
   }
+
   const helpRoot = join(sourceRoot, 'public/help');
-  for (const path of await filesIn(helpRoot)) {
-    if (/\.(png|jpg|gif)$/.test(path)) await publish('images/help/' + relative(helpRoot, path), await readFile(path));
+  for (const path of await filesIn(helpRoot,imageExtensions)) {
+    const filename = 'images/help/' + relative(helpRoot, path);
+    await publish(filename, await readFile(path));
   }
   for (const entry of await readdir(join(sourceRoot, 'public'), { withFileTypes: true })) {
-    if (entry.isFile() && /\.(?:css|txt|ico|svg|png|jpe?g|gif)$/.test(entry.name))
-      await publish('public/' + entry.name, await readFile(join(sourceRoot, 'public', entry.name)));
+    if(!entry.isFile())
+      continue;
+    //TODO: check with imageExtensions instead
+    const extension = extname(entry.name).toLowerCase();
+    if (!assetExtensions.includes(extension))
+      continue;
+
+    const  filename =   'public/' + entry.name;
+    const sourcePath = join(sourceRoot, 'public', entry.name);
+    await publish(filename, await readFile(sourcePath));
   }
+
+  //TODO: is this replace a patch fix? -> should be  removed
   await publish(
     'wizard.css',
     (await readFile(join(sourceRoot, 'public/wizard.css'), 'utf8')).replace(
@@ -112,8 +138,7 @@ export async function buildAssets() {
   );
   await publish('images/e621postid.gif', await readFile(join(sourceRoot, 'public/e621postid.gif')));
   const imagesRoot = join(sourceRoot, 'app/assets/images');
-  for (const path of await filesIn(imagesRoot)) {
-    if (/\.(?:png|jpe?g|gif|webp|svg|ico)$/.test(path))
+  for (const path of await filesIn(imagesRoot, imageExtensions)) {
       await publish('images/' + relative(imagesRoot, path).split('\\').join('/'), await readFile(path));
   }
   // Hash/copy the large newsroom media without loading it into the build heap.
@@ -121,7 +146,7 @@ export async function buildAssets() {
     const path = join(sourceRoot, 'app/assets', name),
       hash = createHash('sha256');
     for await (const chunk of createReadStream(path)) hash.update(chunk);
-    const extension = extname(name),
+    const extension = extname(name).toLowerCase(),
       filename = name.slice(0, -extension.length) + '.' + hash.digest('hex').slice(0, 20) + extension;
     await mkdir(dirname(join(outputRoot, filename)), { recursive: true });
     try {
@@ -171,9 +196,10 @@ export function watchAssets() {
   watchers.push([join(webRoot, 'frontend'), 'frontend']);
   const handles = watchers.map(([path, folder]) =>
     watch(path, { recursive: true }, (_event, filename) => {
+      const extension = extname(filename);
       if (
         folder === 'public' &&
-        (!filename || !/^(?:[^/]+\.(?:css|txt|ico|svg|png|jpe?g|gif)|help\/[^/]+\.(?:png|jpg|gif))$/.test(filename))
+        (!filename || assetExtensions.include(extension))
       )
         return;
       clearTimeout(timer);
