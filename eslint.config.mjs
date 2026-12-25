@@ -32,6 +32,7 @@ export default defineConfig([
       // Warn about unused variables
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': 'warn',
+      '@typescript-eslint/consistent-type-imports': 'warn'
     },
   },
 ]);
