@@ -61,6 +61,7 @@ services:
     memswap_limit: 160m
     cpus: 0.5
     environment:
+      NODE_ENV: ${ENV:-development}
       NODE_OPTIONS: --max-old-space-size=64
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
       WALLTAKER_BASE_URL: ${WALLTAKER_URL}
@@ -136,6 +137,7 @@ services:
     memswap_limit: 320m
     cpus: 1.0
     environment:
+      NODE_ENV: ${ENV:-development}
       NODE_OPTIONS: --max-old-space-size=128
       DATABASE_URL: postgres://${WALLPAPER_API_DB_USER}:${WALLPAPER_API_DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
       WALLPAPER_WRITER_DATABASE_URL: postgres://${WALLPAPER_WRITER_DB_USER}:${WALLPAPER_WRITER_DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
@@ -226,6 +228,7 @@ services:
       - redis
       - wallpaper_api
     environment:
+      NODE_ENV: ${ENV:-development}
       NODE_OPTIONS: --max-old-space-size=64
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
       REDIS_URL: redis://${CACHE_HOST}:${CACHE_PORT}/1

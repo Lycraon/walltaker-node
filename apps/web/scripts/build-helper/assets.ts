@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, access, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
 import { isNodeError } from '../../src/utils/node.utils';
 
