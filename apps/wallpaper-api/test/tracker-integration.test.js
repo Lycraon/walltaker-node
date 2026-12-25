@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createTracker } from '../src/tracker.js';
 import { createReactionWriter } from '../src/reactions.js';
-import { setTimeout } from 'node:timers/promises';
 import { readRepositoryFile } from './repository-files.js';
 
 test(
@@ -20,7 +18,7 @@ test(
       url.pathname = '/node_tracker_test';
       admin = new pg.Pool({ connectionString: url.href, max: 2 });
       await admin.query(`
-   CREATE TABLE users(id bigint PRIMARY KEY,username text,mascot text,admin boolean DEFAULT false,deleted_at timestamptz,updated_at timestamptz,email text,password_digest text,api_key text,password_reset_token text);
+   CREATE TABLE users(id bigint PRIMARY KEY,username text,mascot text,admin boolean DEFAULT false,deleted_at timestamptz,updated_at timestamptz,email text,password_digest text,api_key text,password_reset_token text,system_account boolean DEFAULT false);
    CREATE TABLE friendships(id bigserial PRIMARY KEY,sender_id bigint,receiver_id bigint,confirmed boolean);
    CREATE TABLE surrenders(id bigserial PRIMARY KEY,user_id bigint,controller_user_id bigint,friendship_id bigint,pending boolean,accepted_consequences boolean,expires_at timestamptz,logged_in boolean);
    CREATE TABLE links(id bigint PRIMARY KEY,user_id bigint,set_by_id bigint,post_url text,response_type integer,response_text text,updated_at timestamptz);
@@ -39,6 +37,8 @@ test(
    INSERT INTO past_links(user_id,link_id,set_by_id,post_url,created_at) VALUES(1,1,2,'https://example.test/current.jpg',now()),(1,1,4,'deleted',now());
    INSERT INTO site_settings VALUES('nnn_enabled','true');
    CREATE ROLE node_tracker LOGIN PASSWORD 'test';`);
+  await admin.query(readRepositoryFile('db/migrations','20261223030000_add_browse_boosts.sql'));
+  await admin.query(readRepositoryFile('db/migrations','20261223040000_add_browse_reaction_boosts.sql'));
       const script = readRepositoryFile('scripts', 'provision-tracker.sh');
       for (const line of script.split('\n')) {
         const m = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
@@ -280,7 +280,7 @@ test(
         async () => {
           await reset();
           await admin.query(`INSERT INTO nuttracker_orgasms
-        (user_id,caused_by_user_id,rating,created_at,updated_at) 
+        (user_id,caused_by_user_id,rating,created_at,updated_at)
     VALUES
         (1,2,3,date_trunc('day',now())-interval '7 days',now()),
         (1,2,3,date_trunc('day',now())-interval '6 days',now()),
@@ -311,11 +311,11 @@ test(
             rating,
             created_at,
             updated_at
-        ) SELECT 
+        ) SELECT
             1,
             3,
             now()-n*interval '10 minutes',
-            now() 
+            now()
         FROM generate_series(1,105) n`);
           const page1 = await manage('entries', { username: 'Alice' }),
             page2 = await manage('entries', { username: 'Alice', page: 2 });

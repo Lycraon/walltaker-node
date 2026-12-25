@@ -35,7 +35,12 @@ test(
         (await pool.query("SELECT to_regclass('index_node_link_events_on_link_id_and_id') AS name")).rows[0].name,
         'index_node_link_events_on_link_id_and_id',
       );
-      assert.ok((await pool.query("SELECT similarity('native','native') AS score")).rows[0].score > 0.9);
+      assert.equal((await pool.query("SELECT to_regclass('node_browse_boosts') AS name")).rows[0].name,'node_browse_boosts');
+    assert.equal((await pool.query("SELECT to_regclass('index_past_links_on_link_id_created_at_id') AS name")).rows[0].name,'index_past_links_on_link_id_created_at_id');
+    assert.equal((await pool.query('SELECT count(*) FROM node_browse_boosts')).rows[0].count,'0');
+    assert.equal((await pool.query('SELECT reaction_expires_at,last_active_at FROM node_browse_boosts')).rows.length,0);
+    assert.equal((await pool.query('SELECT count(*) FROM node_browse_reactions')).rows[0].count,'0');
+    assert.ok((await pool.query("SELECT similarity('native','native') AS score")).rows[0].score > 0.9);
       assert.equal((await pool.query('SELECT count(*) FROM users')).rows[0].count, '8');
       assert.equal((await pool.query('SELECT count(*) FROM wallpaper_clients')).rows[0].count, '19');
       // Rebaseline an existing installation without erasing its SQL migration
@@ -175,7 +180,7 @@ test(
           assert.deepEqual(await applicationSnapshot(pool), data);
           await validateBaseline(pool, schemaDirectory);
           await migrate(pool, { ...options, check: true });
-          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '4');
+          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '6');
           assert.equal(
             (await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,
             'requires_api_key',

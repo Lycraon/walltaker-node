@@ -12,6 +12,7 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database_name', :'discover
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'discovery_user') \gexec
 SELECT format('GRANT SELECT (id,username,details,created_at,updated_at,deleted_at,set_count,viewing_link_id,mascot,pervert) ON users TO %I', :'discovery_user') \gexec
 SELECT format('GRANT SELECT ON links,past_links,link_abilities,wallpaper_clients,kinks,kink_havers,scoops,emoji_link_decorations TO %I', :'discovery_user') \gexec
+SELECT format('GRANT SELECT ON node_browse_boosts TO %I', :'discovery_user') \gexec
 SELECT format('GRANT SELECT (id,pet_id,master_id,flair) ON leashes TO %I', :'discovery_user') \gexec
 SELECT format('GRANT SELECT (id,sender_id,receiver_id,confirmed) ON friendships TO %I', :'discovery_user') \gexec
 SELECT format('GRANT SELECT (profile_id) ON users TO %I', :'discovery_user') \gexec
