@@ -10,7 +10,7 @@ if command -v git >/dev/null 2>&1; then
   WALLTAKER_GIT_COMMIT_TIME="$(git show -s --format=%cI HEAD 2>/dev/null || true)"
 fi
 export WALLTAKER_GIT_COMMIT_HASH WALLTAKER_GIT_COMMIT_TIME
-if [[ "$WALLTAKER_GIT_COMMIT_HASH" =~ ^[a-fA-F0-9]{40}$ && "$WALLTAKER_GIT_COMMIT_TIME" =~ ^[0-9T:+-]+$ ]]; then
+if [[ "$WALLTAKER_GIT_COMMIT_HASH" =~ ^[a-fA-F0-9]{40}$ && "$WALLTAKER_GIT_COMMIT_TIME" =~ ^[0-9T:+Z-]+$ ]]; then
   printf '{"COMMIT_HASH":"%s","RELEASE_CREATED_AT":"%s"}\n' "$WALLTAKER_GIT_COMMIT_HASH" "$WALLTAKER_GIT_COMMIT_TIME" > .build-metadata.json
 else
   printf '{}\n' > .build-metadata.json
