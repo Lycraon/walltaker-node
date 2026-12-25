@@ -8,13 +8,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "tsx src/server.js",
-    "build": "tsx  scripts/build-assets.js && tsc -b",
-    "dev": "tsx scripts/dev.js",
-    "pretest": "tsx scripts/build-assets.js",
-    "test": "node --import tsx --test --test-concurrency=1 test/*.test.js",
-    "esbuild:serve": "tsx scripts/esbuild-build.ts serve",
-    "check-types": "tsc --build"
+    "start": "tsx --tsconfig ./tsconfig.app.json src/server.js",
+    "build": "tsx --tsconfig ./tsconfig.app.json scripts/build-assets.js && tsc -b tsconfig.app.json",
+    "dev": "tsx --tsconfig ./tsconfig.app.json scripts/dev.js",
+    "pretest": "tsx --tsconfig ./tsconfig.app.json scripts/build-assets.js",
+    "test": "node --import tsx --tsconfig ./tsconfig.test.json --test --test-concurrency=1 \"test/**/.test.{js,ts}",
+    "esbuild:serve": "tsx --tsconfig ./tsconfig.app.json scripts/esbuild-build.ts serve",
+    "check-types": "tsc --build tsconfig.app.json"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
