@@ -40,6 +40,8 @@ test(
     assert.equal((await pool.query('SELECT count(*) FROM node_browse_boosts')).rows[0].count,'0');
     assert.equal((await pool.query('SELECT reaction_expires_at,last_active_at FROM node_browse_boosts')).rows.length,0);
     assert.equal((await pool.query('SELECT count(*) FROM node_browse_reactions')).rows[0].count,'0');
+    assert.equal((await pool.query('SELECT count(*) FROM node_e621_tags')).rows[0].count, '0');
+    assert.equal((await pool.query('SELECT fingerprint FROM node_e621_tag_catalog WHERE id=true')).rows[0].fingerprint, null);
     assert.ok((await pool.query("SELECT similarity('native','native') AS score")).rows[0].score > 0.9);
       assert.equal((await pool.query('SELECT count(*) FROM users')).rows[0].count, '8');
       assert.equal((await pool.query('SELECT count(*) FROM wallpaper_clients')).rows[0].count, '19');
@@ -180,7 +182,7 @@ test(
           assert.deepEqual(await applicationSnapshot(pool), data);
           await validateBaseline(pool, schemaDirectory);
           await migrate(pool, { ...options, check: true });
-          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '6');
+          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '7');
           assert.equal(
             (await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,
             'requires_api_key',

@@ -4,6 +4,7 @@ import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createSocial } from '../src/social.js';
+import { createE621TagCatalog } from '../src/e621-tag-catalog.js';
 import { createSocialStreamAuthorizer } from '../src/social-streams.js';
 import { readRepositoryFile } from './repository-files.js';
 
@@ -41,6 +42,7 @@ test(
    UPDATE users SET deleted_at=now() WHERE id=5; UPDATE users SET admin=true WHERE id=6;
    INSERT INTO links(id,user_id) VALUES(1,2),(2,3);UPDATE links SET friends_only=true WHERE id=2;
    CREATE ROLE node_social LOGIN PASSWORD 'test';`);
+      await admin.query(readRepositoryFile('db/migrations', '20261225000000_add_e621_tag_catalog.sql'));
       const provision = readRepositoryFile('scripts', 'provision-social.sh');
       for (const line of provision.split('\n')) {
         const m = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
@@ -221,6 +223,28 @@ test(
         await denied(manage('kink-status', { kink_id: k, works: 'true' }), 422);
         await denied(manage('kink-status', { kink_id: 'bad', works: true }), 422);
         await denied(manage('community-interests', { mine: true }), 403);
+      });
+      await t.test('catalog status is automatic while known and unknown interests remain freely addable', async () => {
+        await admin.query("INSERT INTO node_e621_tags(generation,name) VALUES(0,'zero_post_tag')");
+        await admin.query("UPDATE node_e621_tag_catalog SET fingerprint='test-catalog' WHERE id=true");
+        let liveCalls = 0;
+        const tagCatalog = createE621TagCatalog({ pool, checkTag: async () => {
+          liveCalls++; return { exists: true };
+        } });
+        const withCatalog = createSocial(pool, { tagCatalog });
+        const add = async (name) => withCatalog('kink-add', { actor_id: 1, name, request_key: randomUUID() });
+        const known = await add('Zero Post Tag');
+        const unknown = await add('Not An E621 Tag');
+        assert.equal(liveCalls, 0);
+        const entries = (await withCatalog('kinks', { username: 'Alice' })).kinks;
+        assert.equal(entries.find(k => k.id === known.kink_id).works_on_e621, true);
+        assert.equal(entries.find(k => k.id === unknown.kink_id).works_on_e621, false);
+        assert.equal((await withCatalog('kink-check', { kink_id: known.kink_id })).works, true);
+        assert.equal(liveCalls, 0);
+        assert.equal((await withCatalog('kink-check', { kink_id: unknown.kink_id })).works, true);
+        assert.equal(liveCalls, 1);
+        assert.equal((await withCatalog('kink-check', { kink_id: unknown.kink_id })).works, true);
+        assert.equal(liveCalls, 1);
       });
       await t.test('delegation requires consent, a confirmed pair, expiry and a logged-in controller', async () => {
         await denied(cmd('surrender-create', { friendship_id: f, duration: 337, accepted: true }), 422);

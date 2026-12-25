@@ -16,6 +16,7 @@ SELECT format('GRANT SELECT ON links TO %I', :'social_user') \gexec
 SELECT format('GRANT SELECT,INSERT,UPDATE,DELETE ON friendships,leashes,surrenders,message_threads,message_thread_participants,messages,notifications,kink_havers,scoops TO %I', :'social_user') \gexec
 SELECT format('GRANT SELECT,INSERT ON comments,history_events,kinks,node_social_events TO %I', :'social_user') \gexec
 SELECT format('GRANT UPDATE (works_on_e621) ON kinks TO %I', :'social_user') \gexec
+SELECT format('GRANT SELECT,INSERT,UPDATE,DELETE ON node_e621_tags,node_e621_tag_catalog TO %I', :'social_user') \gexec
 SELECT format('GRANT UPDATE (delivery_attempts,available_at,updated_at) ON node_social_events TO %I', :'social_user') \gexec
 SELECT format('GRANT USAGE ON SEQUENCE friendships_id_seq,leashes_id_seq,surrenders_id_seq,message_threads_id_seq,message_thread_participants_id_seq,messages_id_seq,notifications_id_seq,kink_havers_id_seq,kinks_id_seq,scoops_id_seq,comments_id_seq,history_events_id_seq,node_social_events_id_seq TO %I', :'social_user') \gexec
 SQL

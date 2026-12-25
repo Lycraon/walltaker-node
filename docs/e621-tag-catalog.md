@@ -1,0 +1,99 @@
+# Automatic e621 tag validation
+
+Users can still add any interest using the existing name normalization and
+length rules. Validation only controls the existing e621 status/link. The
+upstream catalog is stored in separate PostgreSQL tables, never as millions of
+user interests in `kinks`.
+
+Every tag in e621's catalog counts as valid, including tags with zero posts.
+Active alias names are also recognized. Existing interests are updated when an
+export is imported, and newly added interests get their status through an
+indexed local lookup. Adding an interest never calls e621 or rejects a name
+because it is missing from e621.
+
+The existing templates already show an e621 link for known valid interests and
+the **Test on e621** button for others. Known tags therefore need no button
+click. For a name missing locally, the button uses an exact live tag lookup,
+explicitly including zero-post tags (`search[hide_empty]=false`). A positive
+result is saved in PostgreSQL so future checks are local. Negative API results
+are cached in the existing Redis for 60 seconds; an API failure leaves the
+previous status unchanged. Recently verified positive results survive export
+replacement for the export timestamp's preceding day, covering snapshot lag.
+
+## Startup and persistence
+
+On each wallpaper API process startup:
+
+1. Fetch e621's small [export index](https://e621.net/db_exports.json), using the
+   existing `E621_USER_AGENT` and shared Redis request/cooldown gate.
+2. Compare the tags and tag-aliases SHA-256 checksums with PostgreSQL's stored
+   fingerprint. If unchanged, stop without downloading either CSV.
+3. If changed, stream both official gzip exports into the inactive catalog
+   generation in batches of 1,000 names. Validate the CSV, compressed byte counts
+   and checksums. Quoted fields, embedded newlines and zero-post rows are handled
+   by `csv-parse`; compressed/expanded size limits bound downloads.
+4. In one transaction, publish the replacement and update existing interest
+   flags. Readers keep using the last successful catalog throughout the import.
+
+This runs in the background so readiness does not wait for e621. A PostgreSQL
+advisory lock allows only one replica to import at a time. Interrupted or failed
+updates retain the last good catalog; the next startup retries. Before the first
+successful import, existing flags remain usable and the live button still works.
+Graceful shutdown cancels the importer.
+
+The catalog survives container replacement in the existing PostgreSQL database.
+There are two catalog generations so replacement does not erase the working
+copy. No additional service, volume, timer, GitHub request or configuration
+variable is required. The standard Compose `migrate` service creates the tables
+and grants the existing social database role access. Custom deployments that run
+migrations/provisioning separately must run the updated social provisioning
+script after applying the migration, as with other schema changes.
+
+e621 publishes these snapshots daily. The application checks **at startup**, not
+periodically: a process left running continues using its last import, plus any
+successful live checks, until its next restart. Restarting against an unchanged
+export only downloads the index. There is no automatic per-interest HTTP scan.
+
+## Resource use
+
+Normal validation uses PostgreSQL's `(generation, name)` primary-key index; the
+entire catalog is not loaded into application memory. Full imports use CPU,
+network and database writes only when export checksums change.
+
+A disposable test against the real exports imported 1,662,303 tags and 73,306
+active aliases in about 61 seconds, downloading roughly 37 MiB of compressed
+data. With Node's existing 128 MiB heap limit, sampled heap usage peaked at
+40 MiB, process RSS at 158 MiB, and Node used about 49 CPU seconds. One populated
+catalog generation, including its index, occupied about 152 MiB in PostgreSQL.
+These are observations from that test, not fixed limits or production latency
+guarantees. Allow storage for two generations, normal database overhead and WAL.
+The unchanged-index path was also verified against e621 and made one HTTP request.
+
+## Verification
+
+Automated tests cover zero-post tags, aliases and quoted CSV; automatic status
+for existing/new interests; arbitrary unknown interests remaining addable;
+positive live results being remembered; unchanged exports; replica coordination;
+atomic replacement; download/format/checksum failures; shutdown cancellation;
+database permissions; schema upgrades; and the existing web status route.
+
+Use disposable PostgreSQL and Redis instances, with the test URLs set, to run:
+
+```sh
+node --test --test-concurrency=1 apps/wallpaper-api/test/*.test.js
+node --test apps/database/test/migrations.test.js
+npm test --prefix apps/web
+```
+
+The integration tests create isolated databases/roles and should not be pointed
+at a production database. Live-export import verification is separate from the
+automated suite; normal tests use small deterministic export fixtures.
+
+## Upstream references
+
+- [e621 export documentation](https://e621.wiki/db-exports/): daily gzip CSVs,
+  index fields, columns and checksums.
+- [Export index implementation](https://github.com/e621ng/e621ng/blob/master/app/controllers/db_exports_controller.rb)
+  and [serialized metadata](https://github.com/e621ng/e621ng/blob/master/app/blueprints/db_export_blueprint.rb).
+- [Tag search implementation](https://github.com/e621ng/e621ng/blob/master/app/models/tag.rb):
+  exact `search[name]` matching and the `hide_empty` default.

@@ -27,6 +27,7 @@ test(
       await admin.query(readRepositoryFile('db/migrations', '20261026050000_add_bot_controls.sql'));
       await admin.query(readRepositoryFile('db/migrations','20261223030000_add_browse_boosts.sql'));
   await admin.query(readRepositoryFile('db/migrations','20261223040000_add_browse_reaction_boosts.sql'));
+      await admin.query(readRepositoryFile('db/migrations','20261225000000_add_e621_tag_catalog.sql'));
   await admin.query(`CREATE ROLE node_activity LOGIN PASSWORD 'test';CREATE ROLE node_activity_writer LOGIN PASSWORD 'test';CREATE ROLE node_activity_social LOGIN PASSWORD 'test';CREATE ROLE node_activity_moderation LOGIN PASSWORD 'test';
    INSERT INTO users(id,username,email,password_digest,api_key,admin,created_at,updated_at) VALUES
     (1,'Alice','alice@example.test','private-hash','alicekey',false,now(),now()),(2,'Bob','bob@example.test','private-hash','bobkey',false,now(),now()),

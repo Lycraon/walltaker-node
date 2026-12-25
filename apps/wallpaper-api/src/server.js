@@ -36,6 +36,7 @@ import { createUserReader } from './users.js';
 import { createKeyAuthenticator, createSessionViewer } from './auth.js';
 import { createE621Service } from './e621.js';
 import { createE621Store } from './e621-store.js';
+import { createE621TagCatalog } from './e621-tag-catalog.js';
 import { createE621Handler } from './e621-handler.js';
 import { createLinkManager } from './link-manager.js';
 import { createLinkDisconnector } from './link-connections.js';
@@ -205,7 +206,11 @@ const stopAutomation = automation
     })
   : async () => {};
 const realtimeOptions = { secretKeyBase: process.env.SECRET_KEY_BASE, baseUrl: process.env.WALLTAKER_BASE_URL };
-const manageSocial = socialPool ? createSocial(socialPool, { activity: !!activityPool }) : null;
+const tagCatalog = socialPool ? createE621TagCatalog({
+  pool: socialPool, store: createE621Store(redis), userAgent: process.env.E621_USER_AGENT,
+  checkTag: e621Service?.tag,
+}) : null;
+const manageSocial = socialPool ? createSocial(socialPool, { activity: !!activityPool, tagCatalog }) : null;
 const browserPool = process.env.BROWSER_DATABASE_URL
   ? new pg.Pool({
       connectionString: process.env.BROWSER_DATABASE_URL,
@@ -411,8 +416,14 @@ const server = createApiServer({
   baseUrl: process.env.WALLTAKER_BASE_URL,
 });
 server.listen(Number(process.env.PORT || 3002), '0.0.0.0', () => console.log('Wallpaper API listening on 3002'));
+if (tagCatalog && process.env.E621_USER_AGENT) {
+  // Keep health checks and normal traffic available during a streamed import.
+  tagCatalog.refresh().then((result) => console.log('e621 tag catalog:', result)).catch((error) =>
+    console.warn(`e621 tag catalog refresh failed (${error.code || error.name}); keeping the previous catalog.`));
+}
 const shutdown = () => {
   server.close(async () => {
+    await tagCatalog?.stop();
     clearInterval(blazerTimer);
     await blazerTick;
     await stopAutomation();

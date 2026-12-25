@@ -51,6 +51,31 @@ function store() {
 test('Node query construction matches the actual Rails builder across all contract fixtures', () => {
   for (const fixture of fixtures) assert.deepEqual(buildSearch(fixture.input), fixture.expected);
 });
+test('live tag existence includes zero-post tags, uses exact names, and caches exceptions to the export', async () => {
+  const cache = store(), calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'Walltaker-tests', fetchImpl: async (url) => {
+    const query = new URL(url);
+    calls.push(query);
+    assert.equal(query.pathname, '/tags.json');
+    assert.equal(query.searchParams.get('search[hide_empty]'), 'false');
+    assert.equal(query.searchParams.get('limit'), '1');
+    return Response.json(query.searchParams.get('search[name]') === 'brand_new'
+      ? [{ id: 99, name: 'brand_new', post_count: 0 }] : []);
+  } });
+  assert.deepEqual(await service.tag({ name: 'brand_new' }), { exists: true });
+  assert.deepEqual(await service.tag({ name: 'brand_new' }), { exists: true });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
+  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(cache.writes.map(row => row.ttl), [2700, 60]);
+  for (const name of ['', 'two tags', '*', [], 'x'.repeat(101)]) await assert.rejects(service.tag({ name }), { status: 422 });
+  const mismatched = createE621Service({ store: store(), userAgent: 'test',
+    fetchImpl: async () => Response.json([{ name: 'different' }]) });
+  assert.deepEqual(await mismatched.tag({ name: 'exact' }), { exists: false });
+  const broken = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async () => Response.json({ error: 'bad' }) });
+  await assert.rejects(broken.tag({ name: 'exact' }), { status: 503 });
+});
 
 test('malformed policies, pagination and limits are rejected before upstream requests', () => {
   for (const input of [
