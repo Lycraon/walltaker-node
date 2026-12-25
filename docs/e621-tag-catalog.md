@@ -6,10 +6,11 @@ upstream catalog is stored in separate PostgreSQL tables, never as millions of
 user interests in `kinks`.
 
 Every tag in e621's catalog counts as valid, including tags with zero posts.
-Active alias names are also recognized. Existing interests are updated when an
-export is imported, and newly added interests get their status through an
-indexed local lookup. Adding an interest never calls e621 or rejects a name
-because it is missing from e621.
+Active alias names are also recognized. Existing interests are compared with
+the saved catalog on every API startup, and updated again when a new export is
+imported. Newly added interests get their status through an indexed local
+lookup. Adding an interest never calls e621 or rejects a name because it is
+missing from e621.
 
 The existing templates already show an e621 link for known valid interests and
 the **Test on e621** button for others. Known tags therefore need no button
@@ -24,15 +25,20 @@ replacement for the export timestamp's preceding day, covering snapshot lag.
 
 On each wallpaper API process startup:
 
-1. Fetch e621's small [export index](https://e621.net/db_exports.json), using the
+1. If a successful catalog is already stored, compare every existing interest
+   against its active generation and repair mismatched `works_on_e621` flags.
+   This local backfill handles interests that predate the feature or were
+   restored after the catalog import, even if e621 is offline. Only changed
+   flags are written; names and users' interest memberships are unchanged.
+2. Fetch e621's small [export index](https://e621.net/db_exports.json), using the
    existing `E621_USER_AGENT` and shared Redis request/cooldown gate.
-2. Compare the tags and tag-aliases SHA-256 checksums with PostgreSQL's stored
+3. Compare the tags and tag-aliases SHA-256 checksums with PostgreSQL's stored
    fingerprint. If unchanged, stop without downloading either CSV.
-3. If changed, stream both official gzip exports into the inactive catalog
+4. If changed, stream both official gzip exports into the inactive catalog
    generation in batches of 1,000 names. Validate the CSV, compressed byte counts
    and checksums. Quoted fields, embedded newlines and zero-post rows are handled
    by `csv-parse`; compressed/expanded size limits bound downloads.
-4. In one transaction, publish the replacement and update existing interest
+5. In one transaction, publish the replacement and update existing interest
    flags. Readers keep using the last successful catalog throughout the import.
 
 This runs in the background so readiness does not wait for e621. A PostgreSQL
@@ -40,6 +46,12 @@ advisory lock allows only one replica to import at a time. Interrupted or failed
 updates retain the last good catalog; the next startup retries. Before the first
 successful import, existing flags remain usable and the live button still works.
 Graceful shutdown cancels the importer.
+
+Deploying this version and restarting the API automatically backfills existing
+profiles, even when the current export has already been imported. No manual
+SQL, per-interest button clicks, new schema migration or forced download is
+needed. Profiles display the repaired statuses when reloaded. Before any
+successful catalog import, the startup backfill leaves legacy flags alone.
 
 The catalog survives container replacement in the existing PostgreSQL database.
 There are two catalog generations so replacement does not erase the working
@@ -68,12 +80,16 @@ catalog generation, including its index, occupied about 152 MiB in PostgreSQL.
 These are observations from that test, not fixed limits or production latency
 guarantees. Allow storage for two generations, normal database overhead and WAL.
 The unchanged-index path was also verified against e621 and made one HTTP request.
+Startup also performs one local comparison across the existing interests; it
+does not reinsert the catalog or rewrite interest rows whose flags are correct.
 
 ## Verification
 
 Automated tests cover zero-post tags, aliases and quoted CSV; automatic status
 for existing/new interests; arbitrary unknown interests remaining addable;
-positive live results being remembered; unchanged exports; replica coordination;
+positive live results being remembered; unchanged exports; startup backfill
+without live tag checks (including while offline); idempotent flag updates;
+preservation of legacy flags when no catalog exists; replica coordination;
 atomic replacement; download/format/checksum failures; shutdown cancellation;
 database permissions; schema upgrades; and the existing web status route.
 
