@@ -25,6 +25,8 @@
 
 # refilter the unwanted files 
 **/.git
+# The web Dockerfile has its own narrow, build-only Git allowlist for footer
+# metadata. Other service images must continue to exclude Git completely.
 **/.gitignore
 **/.dockerignore
 **/.idea

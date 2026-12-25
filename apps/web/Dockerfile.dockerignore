@@ -4,6 +4,17 @@
 !apps/
 !apps/**
 
+# scripts/prepare-docker.js also flattens the web workspace into the context root.
+!src/
+!src/**
+!scripts/
+!scripts/**
+!frontend/
+!frontend/**
+!tsconfig*.json
+!postcss.config.mjs
+!.browserslistrc
+
 !app/
 !app/javascript/
 !app/javascript/**
@@ -60,3 +71,18 @@
 **/*.env
 **/*.env.*
 **/*.dump
+
+# Build-only data: only the metadata stage mounts these paths. Never permit
+# Git configuration, credentials, hooks or reflogs into the build context.
+!.build-metadata.json
+!.git
+.git/*
+!.git/HEAD
+!.git/refs
+!.git/refs/**
+!.git/packed-refs
+!.git/shallow
+!.git/objects
+!.git/objects/**
+.git/objects/info/alternates
+.git/objects/info/http-alternates

@@ -12,6 +12,9 @@ Walltaker Node is a javascript port and continuation of the original Walltaker p
 Existing Rails databases are upgraded automatically by the Compose `migrate`
 service. See [supported legacy versions and the upgrade process](docs/legacy-database-upgrade.md).
 
+Docker Compose deployments automatically identify their checked-out Git commit
+in the website footer. See [deployment metadata, Dokploy settings and verification](docs/deployment-metadata.md).
+
 ## Clients
 
 A client is required to set the wallpaper of a device. Here are some made by the awesome community!

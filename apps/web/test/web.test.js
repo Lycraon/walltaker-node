@@ -152,6 +152,16 @@ test('footer handles missing metadata and respects explicit deployment links', a
     /href="https:\/\/example.com\/releases\/123456789">#123456789/,
   );
 });
+test('footer retains commit age and omits an invalid timestamp without breaking the page', async (t) => {
+  const hash = 'b'.repeat(40);
+  const valid = await web(t, {}, { publicEnv: { COMMIT_HASH: hash, RELEASE_CREATED_AT: '2026-01-01T00:00:00Z' } });
+  const footer = (await (await fetch(valid.url + '/login')).text()).match(/<footer>([\s\S]*?)<\/footer>/)[1];
+  assert.match(footer, /#bbbbbbbbb \d+ days ago/);
+  const invalid = await web(t, {}, { publicEnv: { COMMIT_HASH: hash, RELEASE_CREATED_AT: 'not-a-date' } });
+  const body = await (await fetch(invalid.url + '/login')).text();
+  assert.match(body, /#bbbbbbbbb/);
+  assert.doesNotMatch(body.match(/<footer>([\s\S]*?)<\/footer>/)[1], / ago|NaN/);
+});
 
 test('nested forms support checkboxes, arrays and grouped records without prototype pollution', () => {
   const form = parseFields([
