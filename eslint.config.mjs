@@ -3,6 +3,7 @@ import { defineConfig } from 'eslint/config';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
+import n from 'eslint-plugin-n';
 
 export default defineConfig([
   {
@@ -15,7 +16,12 @@ export default defineConfig([
       'tmp/**',
       'log/**',
     ],
-    extends: [js.configs.recommended, tseslint.configs.recommended],
+    plugins: {
+      n
+    },
+    extends: [
+      js.configs.recommended,
+      tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2021,
       sourceType: 'module',
@@ -32,7 +38,8 @@ export default defineConfig([
       // Warn about unused variables
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': 'warn',
-      '@typescript-eslint/consistent-type-imports': 'warn'
+      '@typescript-eslint/consistent-type-imports': 'warn',
+      'n/prefer-node-protocol': 'warn',
     },
   },
 ]);

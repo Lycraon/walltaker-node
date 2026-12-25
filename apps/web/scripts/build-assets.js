@@ -1,4 +1,3 @@
-import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, readdir, rename, access, copyFile } from 'node:fs/promises';
 import { watch, createReadStream } from 'node:fs';
@@ -7,7 +6,7 @@ import { resolve, join, dirname, relative, extname } from 'node:path';
 import { filesIn } from './build-helper/files.ts';
 import { publishAsset } from './build-helper/assets.ts';
 import CssProcessor from './processors/css.ts';
-import getEsBuildConfig from './esbuild.ts';
+import * as esbuild from './esbuild-build.ts';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 export const sourceRoot = process.env.WALLTAKER_SOURCE_ROOT || fileURLToPath(new URL('../../..', import.meta.url));
@@ -48,25 +47,25 @@ export async function buildAssets() {
     await publish(filename, await cssProcessor.process(filename, css));
   }
 
-  // esbuild -> js
-  const buildResult = await build(getEsBuildConfig(webRoot,sourceRoot));
+  const esbuildResult = await esbuild.build();
+  //application.js and everything in its import tree will be automatically bundled by esbuild
+  for (const [output, info] of Object.entries(esbuildResult.metafile.outputs)) {
+    const filename = relative(outputRoot, resolve(webRoot, output))
+    .split('\\')
+    .join('/');
 
-  if (!buildResult.outputFiles?.length) {
-    throw new Error('esbuild did not produce any output files');
+    // Register every generated esbuild output.
+    if (info.entryPoint) {
+      const entry = info.entryPoint.replaceAll('\\', '/');
+      const logicalName = entry.split('/').pop();
+
+      assets[logicalName] = filename;
+    } else {
+      // Chunks and other generated files are registered by their output path.
+      assets[filename] = filename;
+    }
   }
 
-  const javascriptOutputs = buildResult.outputFiles.filter(
-  (file) => file.path.endsWith('.js')
-  );
-
-  if(javascriptOutputs.length != 1){
-    throw new Error('esbuild did not find exactly one js output');
-  }
-
-  const javascriptOutput = javascriptOutputs[0];
-
-  // publish resulting js file (with fingerprint)
-  await publish('application.js', javascriptOutput.contents);
 
   //stylesheets
   const rootPublicStyles = [
@@ -185,6 +184,7 @@ export function watchAssets() {
       }
     }
   }
+
   const watchers = [
     'app/javascript',
     'app/assets/images',
@@ -196,10 +196,11 @@ export function watchAssets() {
   watchers.push([join(webRoot, 'frontend'), 'frontend']);
   const handles = watchers.map(([path, folder]) =>
     watch(path, { recursive: true }, (_event, filename) => {
-      const extension = extname(filename);
+      const extension = extname(filename).toLowerCase();
       if (
         folder === 'public' &&
-        (!filename || assetExtensions.include(extension))
+        filename &&
+        !assetExtensions.includes(extension)
       )
         return;
       clearTimeout(timer);
@@ -211,6 +212,7 @@ export function watchAssets() {
     for (const handle of handles) handle.close();
   };
 }
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await buildAssets();
   if (process.argv.includes('--watch')) watchAssets();

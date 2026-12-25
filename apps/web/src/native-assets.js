@@ -1,8 +1,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { resolve, join, sep } from 'node:path';
+import { resolve, join, sep, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError } from './errors.js';
+
+const hashedAssetPattern =
+  /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+[.-][A-Za-z0-9_-]+\.[a-zA-Z0-9]+$/;
+const legalAssetPattern =
+  /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+-[A-Za-z0-9_-]+\.js\.LEGAL\.txt$/;
 
 export const defaultAssetDirectory = fileURLToPath(new URL('../dist', import.meta.url));
 const caches = new Map();
@@ -20,7 +25,7 @@ export async function nativeAssets(config = {}) {
     for (const file of Object.values(manifest.assets))
       if (
         typeof file !== 'string' ||
-        !/^[A-Za-z0-9_./-]+\.[a-f0-9]{20}\.[a-z0-9]+$/.test(file) ||
+        !hashedAssetPattern.test(file) ||
         !resolve(directory, file).startsWith(directory + sep)
       )
         throw new Error('Invalid asset path');
@@ -54,6 +59,12 @@ const types = {
   mp3: 'audio/mpeg',
   mp4: 'video/mp4',
 };
+
+function isInsideDirectory(directory, file) {
+  const path = relative(directory, resolve(directory, file));
+  return path !== '' && !path.startsWith('..' + sep) && path !== '..' && !resolve(path).startsWith(sep) && !isAbsolute(path);
+}
+
 export async function serveAsset(req, res, path, config) {
   const alias = /^\/[a-zA-Z0-9_.-]+\.(?:css|txt|ico|svg|png|jpe?g|gif)$/.test(path)
     ? 'public' + path
@@ -65,21 +76,21 @@ export async function serveAsset(req, res, path, config) {
   const manifest = await nativeAssets(config),
     name = alias ? manifest.assets[alias] : path.slice('/node-assets/'.length);
   if (!name) throw new HttpError(404, 'Asset not found.');
-  if (!manifest.files.has(name)) {
+  if (!manifest.files.has(name) && !hashedAssetPattern.test(name) && !legalAssetPattern.test(name)) {
     // Keep already-open pages working across rebuilds. Only build-generated
-    // content-addressed files in this dedicated directory can be requested.
-    if (!/^[A-Za-z0-9_/-]+\.[a-f0-9]{20}\.(?:js|css|png|jpe?g|gif|svg|webp|ico|mp3|mp4)$/.test(name))
       throw new HttpError(404, 'Asset not found.');
   }
   const filename = resolve(manifest.directory, name);
-  if (!filename.startsWith(manifest.directory + sep)) throw new HttpError(404, 'Asset not found.');
+  if (!isInsideDirectory(manifest.directory,name))
+    throw new HttpError(404, 'Asset not found.');
   let info;
   try {
     info = await stat(filename);
   } catch {
     throw new HttpError(404, 'Asset not found.');
   }
-  if (!info.isFile()) throw new HttpError(404, 'Asset not found.');
+  if (!info.isFile())
+    throw new HttpError(404, 'Asset not found.');
   const etag = '"' + name + '"';
   res.setHeader('x-walltaker-assets', 'node');
   res.setHeader('cache-control', alias ? 'public, max-age=3600' : 'public, max-age=31536000, immutable');

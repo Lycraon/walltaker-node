@@ -13,6 +13,7 @@
     "dev": "tsx scripts/dev.js",
     "pretest": "tsx scripts/build-assets.js",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.js",
+    "esbuild:serve": "tsx scripts/esbuild-build.ts serve",
     "check-types": "tsc --build"
   },
   "devDependencies": {
