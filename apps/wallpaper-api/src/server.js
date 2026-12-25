@@ -19,6 +19,7 @@ import { createCheckNotifier } from './blazer-mail.js';
 import { createTracker } from './tracker.js';
 import { createTrackerHandler } from './tracker-handler.js';
 import { createDiscovery, createDiscoveryCache } from './discovery.js';
+import { createDiscoveryRotation } from './discovery-rotation.js';
 import { createDiscoveryHandler } from './discovery-handler.js';
 import { createSocial } from './social.js';
 import { createSocialHandler } from './social-handler.js';
@@ -77,7 +78,12 @@ const discoveryPool = process.env.DISCOVERY_DATABASE_URL
 discoveryPool?.on('error', (error) => console.error(`Discovery database: ${error.code || error.name}`));
 if (discoveryPool) await discoveryPool.query('SELECT 1');
 const readDiscovery = discoveryPool
-  ? createDiscovery({ pool: discoveryPool, store, cache: createDiscoveryCache(redis) })
+  ? createDiscovery({
+      pool: discoveryPool,
+      store,
+      cache: createDiscoveryCache(redis),
+      rotation: createDiscoveryRotation(redis),
+    })
   : null;
 const writerPool = process.env.WALLPAPER_WRITER_DATABASE_URL
   ? new pg.Pool({

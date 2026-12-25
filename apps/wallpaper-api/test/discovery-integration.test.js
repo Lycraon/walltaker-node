@@ -4,6 +4,7 @@ import pg from 'pg';
 import { createClient } from 'redis';
 import { readFileSync } from 'node:fs';
 import { createDiscovery, createDiscoveryCache, parseSearch } from '../src/discovery.js';
+import { createDiscoveryRotation } from '../src/discovery-rotation.js';
 import { createRedisStore } from '../src/redis.js';
 import { readRepositoryFile } from './repository-files.js';
 
@@ -114,8 +115,8 @@ test(
    INSERT INTO profiles VALUES(1,1,'<!-- walltaker:markdown -->galactic astronomy selectedbiomarker'),(2,1,'unselectedprivateuniquemarker'),(3,2,'<p>cobalt fallbackbiomarker</p>');
    INSERT INTO kinks(id,name,works_on_e621) VALUES(1,'candidate',true);
    INSERT INTO kink_havers(id,user_id,kink_id,is_starred,created_at) VALUES(1,1,1,true,$1);
-   INSERT INTO link_abilities VALUES(1,1,'is_kink_aligned');
-   INSERT INTO emoji_link_decorations VALUES(1,1,'🐱');
+   INSERT INTO link_abilities VALUES(1,2,'is_kink_aligned');
+   INSERT INTO emoji_link_decorations VALUES(1,2,'🐱');
    INSERT INTO leashes VALUES(1,1,2,'flair');
    INSERT INTO scoops(id,user_id,details,created_at,updated_at) VALUES(1,1,'Recent scoop',$1,$1),(2,3,'Deleted scoop',$1,$1);
    INSERT INTO wallpaper_clients VALUES(1,'Last client','clients',20,'Client'),(2,'First client','clients',10,'widget'),(3,'Tool','companion_apps',0,NULL),(4,'Hidden','hidden',0,NULL);`.replaceAll('$1', "'2026-10-23T00:00:30.000Z'"));
@@ -124,7 +125,7 @@ test(
   await admin.query('INSERT INTO past_links(link_id,user_id,created_at) VALUES(9,1,$1),(9,1,$1)',[new Date(clock-30000)]);
   for(let id=20;id<32;id++)await admin.query(`INSERT INTO links(id,user_id,terms,created_at,updated_at) VALUES($1,1,'paginationmarker',$2,$2)`,[id,new Date(clock)]);
   await redis.zAdd('link:4:ws_client_leases', {score:Date.now()/1000,value:'discovery-test'});
-  const read=createDiscovery({pool,store:createRedisStore(redis),cache:createDiscoveryCache(redis),now:()=>clock});
+  const read=createDiscovery({pool,store:createRedisStore(redis),cache:createDiscoveryCache(redis),rotation:createDiscoveryRotation(redis),now:()=>clock});
   await redis.del('node:discovery:statistics:v1:2026-10-23');
   const ids=rows=>rows.map(row=>Number(row.id));
   await t.test('role defaults to read-only and cannot read secrets or write even when read-only is disabled',async()=>{
@@ -151,7 +152,7 @@ test(
    assert.equal(fresh.total,a.total); // only anonymous aggregates have a 30-second cache
   });
   await t.test('Browse combines waiting and boosted rankings, deduplicates history and features new users',async()=>{
-   const data=await read('browse'),found=ids(data.links);assert.deepEqual(found,[2,3,4,9,1]);assert.equal(new Set(found).size,found.length);
+   const data=await read('browse'),found=ids(data.links);assert.deepEqual(found,[2,3,4,9]);assert.equal(new Set(found).size,found.length);
    for(const hidden of [5,6,7,8,10,11,12])assert.ok(!found.includes(hidden));
    assert.deepEqual(ids(data.new_user_links).sort((a,b)=>a-b),[3,4]);assert.ok(data.graph.abilities.length);assert.equal(data.graph.decorations[0].emoji,'🐱');
    assert.equal(data.graph.leashes[0].flair,'flair');assert.equal(data.graph.memberships[0].is_starred,true);
@@ -167,14 +168,44 @@ test(
     assert.ok(ids((await read('search',{query:'candidate'})).links).includes(3)); // Browse-only policy.
    } finally {await admin.query('DELETE FROM link_abilities WHERE id IN(100,101)');}
   });
-  await t.test('three waiting-time slots survive fifteen stronger boosted candidates, with no duplicates or slot metadata',async()=>{
-   await admin.query(`INSERT INTO users(id,username,created_at,set_count) VALUES
-    (100,'ActiveSetter',$1::timestamp-INTERVAL '2 days',10000),(101,'WaitingOwner',$1::timestamp-INTERVAL '2 days',0);
+  await t.test('The Algorithm keeps each owner’s two oldest eligible links, refreshes them after changes, and leaves new users separate',async()=>{
+   const created=(await admin.query('SELECT created_at FROM users WHERE id=2')).rows[0].created_at;
+   await admin.query(`INSERT INTO users(id,username,created_at,set_count) VALUES(100,'ManyLinks',$1::timestamp-INTERVAL '1 hour',10000);
     INSERT INTO node_browse_boosts(user_id,expires_at,last_active_at) VALUES(100,$1::timestamptz+INTERVAL '10 days',$1);
-    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,100,$1,'Client' FROM generate_series(1001,1030)n;
-    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,100,$1::timestamp-INTERVAL '5 minutes' FROM generate_series(1001,1030)n;
-    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,101,$1,'Client' FROM generate_series(2001,2003)n;
-    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,101,$1::timestamp-INTERVAL '1 hour' FROM generate_series(2001,2003)n;`
+    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,100,$1,'Client' FROM generate_series(1001,1008)n;
+    INSERT INTO past_links(link_id,user_id,created_at) VALUES
+      (1001,100,$1::timestamp-INTERVAL '30 minutes'),(1002,100,$1::timestamp-INTERVAL '5 minutes'),
+      (1003,100,$1::timestamp-INTERVAL '1 hour'),(1004,100,$1::timestamp-INTERVAL '15 minutes'),
+      (1005,100,$1::timestamp-INTERVAL '1 hour'),(1006,100,$1::timestamp-INTERVAL '1 minute'),
+      (1007,100,$1::timestamp-INTERVAL '1 day');
+    INSERT INTO link_abilities VALUES(100,1007,'is_master_only');
+    UPDATE users SET created_at=$1::timestamp-INTERVAL '2 days' WHERE id=2;`
+    .replaceAll('$1',"'2026-10-23T00:00:30Z'"));
+   try {
+    const owned=data=>ids(data.links.filter(link=>Number(link.user_id)===100));
+    const data=await read('browse');
+    assert.deepEqual(owned(data),[1003,1005]);
+    assert.equal(data.new_user_links.length,3);
+    assert.ok(data.new_user_links.every(link=>Number(link.user_id)===100));
+    assert.ok(data.links.every(link=>!('owner_position' in link)&&!('priority_since' in link)));
+    await admin.query('INSERT INTO past_links(link_id,user_id,created_at) VALUES(1003,100,$1)',[new Date(clock)]);
+    assert.deepEqual(owned(await read('browse')),[1005,1001]);
+    await admin.query('UPDATE links SET last_ping=NULL WHERE id=1005');
+    assert.deepEqual(owned(await read('browse')),[1001,1004]);
+   } finally {
+    await admin.query('DELETE FROM link_abilities WHERE id=100;DELETE FROM past_links WHERE link_id>=1001;DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id=100');
+    await admin.query('UPDATE users SET created_at=$1 WHERE id=2',[created]);
+   }
+  });
+  await t.test('three waiting-time slots survive fifteen stronger boosted candidates, with no duplicates or slot metadata',async()=>{
+   await admin.query(`INSERT INTO users(id,username,created_at,set_count)
+    SELECT n,'SlotOwner'||n,$1::timestamp-INTERVAL '2 days',CASE WHEN n<115 THEN 10000 ELSE 0 END FROM generate_series(100,116)n;
+    INSERT INTO node_browse_boosts(user_id,expires_at,last_active_at)
+    SELECT n,$1::timestamptz+INTERVAL '10 days',$1 FROM generate_series(100,114)n;
+    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,100+(n-1001)/2,$1,'Client' FROM generate_series(1001,1030)n;
+    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,100+(n-1001)/2,$1::timestamp-INTERVAL '5 minutes' FROM generate_series(1001,1030)n;
+    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,115+(n-2001)/2,$1,'Client' FROM generate_series(2001,2003)n;
+    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,115+(n-2001)/2,$1::timestamp-INTERVAL '1 hour' FROM generate_series(2001,2003)n;`
     .replaceAll('$1',"'2026-10-23T00:00:30Z'"));
    try {
     const data=await read('browse'),found=ids(data.links);
@@ -182,8 +213,9 @@ test(
     assert.deepEqual(found.filter(id=>id>=2001),[2001,2002,2003]);
     assert.deepEqual(found.filter(id=>id>=1001&&id<=1030),Array.from({length:15},(_,i)=>1001+i));
     assert.ok(data.links.every(l=>!('sort_since' in l)&&!('priority_since' in l)&&!('waiting_since' in l)));
+    for(const owner of new Set(data.links.map(link=>link.user_id)))assert.ok(data.links.filter(link=>link.user_id===owner).length<=2);
    } finally {
-    await admin.query('DELETE FROM past_links WHERE link_id>=1001;DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id IN(100,101)');
+    await admin.query('DELETE FROM past_links WHERE link_id>=1001;DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id BETWEEN 100 AND 116');
    }
   });
   await t.test('activity decays smoothly, is capped at two hours, and lifetime credit caps at 1000 seconds',async()=>{
@@ -209,15 +241,16 @@ test(
    }
   });
   await t.test('48-hour activity outranks longer inactive waits and inactive links fill only remaining slots',async()=>{
-   await admin.query(`INSERT INTO users(id,username,created_at,set_count) VALUES
-    (100,'Active',$1::timestamp-INTERVAL '2 days',0),(101,'Inactive',$1::timestamp-INTERVAL '2 days',10000);
-    INSERT INTO node_browse_boosts(user_id,expires_at,reaction_expires_at,last_active_at) VALUES
-    (100,$1::timestamptz-INTERVAL '1 day',$1::timestamptz-INTERVAL '1 day',$1::timestamptz-INTERVAL '48 hours'),
-    (101,$1::timestamptz+INTERVAL '10 days',$1::timestamptz+INTERVAL '10 days',$1::timestamptz-INTERVAL '49 hours');
-    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,100,$1,'Client' FROM generate_series(1001,1015)n;
-    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,100,$1::timestamp-INTERVAL '8 hours' FROM generate_series(1001,1015)n;
-    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,101,$1,'Client' FROM generate_series(2001,2100)n;
-    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,101,$1::timestamp-INTERVAL '12 hours' FROM generate_series(2001,2100)n;`
+   await admin.query(`INSERT INTO users(id,username,created_at,set_count)
+    SELECT n,'ActivityOwner'||n,$1::timestamp-INTERVAL '2 days',CASE WHEN n<108 THEN 0 ELSE 10000 END FROM generate_series(100,157)n;
+    INSERT INTO node_browse_boosts(user_id,expires_at,reaction_expires_at,last_active_at)
+    SELECT n,$1::timestamptz-INTERVAL '1 day',$1::timestamptz-INTERVAL '1 day',$1::timestamptz-INTERVAL '48 hours' FROM generate_series(100,107)n;
+    INSERT INTO node_browse_boosts(user_id,expires_at,reaction_expires_at,last_active_at)
+    SELECT n,$1::timestamptz+INTERVAL '10 days',$1::timestamptz+INTERVAL '10 days',$1::timestamptz-INTERVAL '49 hours' FROM generate_series(108,157)n;
+    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,100+(n-1001)/2,$1,'Client' FROM generate_series(1001,1015)n;
+    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,100+(n-1001)/2,$1::timestamp-INTERVAL '8 hours' FROM generate_series(1001,1015)n;
+    INSERT INTO links(id,user_id,last_ping,last_ping_user_agent) SELECT n,108+(n-2001)/2,$1,'Client' FROM generate_series(2001,2100)n;
+    INSERT INTO past_links(link_id,user_id,created_at) SELECT n,108+(n-2001)/2,$1::timestamp-INTERVAL '12 hours' FROM generate_series(2001,2100)n;`
     .replaceAll('$1',"'2026-10-23T00:00:30Z'"));
    try {
     const found=ids((await read('browse')).links);assert.equal(found.length,18);
@@ -233,12 +266,12 @@ test(
     assert.equal(fewer.filter(id=>id>=2001).length,13);
     // Inactive fallback ignores both unspent temporary pools. An older link
     // with no boost must beat a younger link with large, stale balances.
-    await admin.query('UPDATE node_browse_boosts SET last_active_at=NULL WHERE user_id=100');
+    await admin.query('UPDATE node_browse_boosts SET last_active_at=NULL WHERE user_id BETWEEN 100 AND 107');
     await admin.query("UPDATE past_links SET created_at=$1::timestamp-INTERVAL '13 hours' WHERE link_id BETWEEN 1001 AND 1005",[new Date(clock)]);
     const inactive=ids((await read('browse')).links);
     assert.equal(inactive.filter(id=>id>=1001&&id<=1005).length,5);assert.equal(inactive.length,18);
    } finally {
-    await admin.query('DELETE FROM past_links WHERE link_id>=1001;DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id IN(100,101)');
+    await admin.query('DELETE FROM past_links WHERE link_id>=1001;DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id BETWEEN 100 AND 157');
    }
   });
   await t.test('reaction-only activity qualifies and its separate pool caps at thirty minutes with smooth decay',async()=>{
@@ -279,20 +312,67 @@ test(
   await t.test('subsequent reads immediately remove newly hidden, expired, deleted and disconnected links',async()=>{
    const live=await read('browse');assert.ok(ids(live.links).includes(4));assert.deepEqual(live.graph.connected,['4']);
    await redis.del('link:4:ws_client_leases');const disconnected=await read('browse');assert.ok(!ids(disconnected.links).includes(4));assert.deepEqual(disconnected.graph.connected,[]);
-   await admin.query('UPDATE links SET friends_only=true WHERE id=1');assert.ok(!ids((await read('browse')).links).includes(1));
+   await admin.query('UPDATE links SET friends_only=true WHERE id IN(1,2)');assert.ok(!ids((await read('browse')).links).includes(2));
    assert.ok(!(await read('recent')).recent_posts.some(p=>Number(p.link_id)===1));assert.deepEqual((await read('viewers')).viewers,[]);
-   await admin.query('UPDATE links SET friends_only=false WHERE id=1');
+   await admin.query('UPDATE links SET friends_only=false WHERE id IN(1,2)');
    await admin.query('UPDATE links SET friends_only=true WHERE id=20');assert.equal((await read('search',{query:'paginationmarker'})).total,11);
    await admin.query('UPDATE links SET friends_only=false,never_expires=false,expires=$1 WHERE id=20',[new Date(clock-1)]);assert.equal((await read('search',{query:'paginationmarker'})).total,11);
    await admin.query('UPDATE links SET never_expires=true WHERE id=20');
    await admin.query('UPDATE users SET deleted_at=$1 WHERE id=1',[new Date(clock)]);assert.equal((await read('search',{query:'paginationmarker'})).total,0);await admin.query('UPDATE users SET deleted_at=NULL WHERE id=1');
+  });
+  await t.test('Try another link skips own and pack-property links, visits the eligible pool before repeating, and rechecks visibility',async()=>{
+   const visibility=(await admin.query('SELECT id,friends_only FROM links')).rows;
+   const userKey='node:discovery:similar:v1:user:4';
+   const guestA='a'.repeat(32),guestB='b'.repeat(32);
+   const keys=[userKey,...[guestA,guestB].map(id=>'node:discovery:similar:v1:guest:'+id)];
+   await redis.del(keys);
+   await admin.query(`UPDATE links SET friends_only=true;
+    INSERT INTO users(id,username,created_at,deleted_at) VALUES(100,'CycleSource',$1,NULL),(101,'CycleTarget',$1,NULL),(102,'CycleOther',$1,NULL),(103,'CycleDeleted',$1,$1);
+    INSERT INTO links(id,user_id,theme,last_ping,last_ping_user_agent) VALUES
+      (1001,100,'forest',$1,'Client'),(1002,101,'forest',$1,'Client'),(1003,102,'other',$1,'Client'),
+      (1004,101,'forest',NULL,NULL),(1005,102,'forest',$1,'Client'),(1006,4,'forest',$1,'Client'),
+      (1007,101,'forest',$1,'Client'),(1008,101,'forest',$1,'Client'),(1009,103,'forest',$1,'Client');
+    INSERT INTO link_abilities VALUES(100,1005,'is_master_only');
+    UPDATE links SET never_expires=false,expires=$1::timestamp-INTERVAL '1 second' WHERE id=1007;
+    UPDATE links SET friends_only=true WHERE id=1008;`
+    .replaceAll('$1',"'2026-10-23T00:00:30Z'"));
+   try {
+    const next=async(linkId,input={viewer_id:4})=>Number((await read('similar',{link_id:linkId,...input})).link_id);
+    const first=await next(1001);assert.equal(first,1002);
+    // A second service instance shares the same rotation, including its first source link.
+    const secondReader=createDiscovery({pool,store:createRedisStore(redis),rotation:createDiscoveryRotation(redis),now:()=>clock});
+    const second=Number((await secondReader('similar',{link_id:first,viewer_id:4})).link_id);assert.equal(second,1003);
+    const third=await next(second);assert.equal(third,1004);
+    assert.equal(new Set([1001,first,second,third]).size,4);
+    const restarted=await next(third);assert.ok([1001,1002,1003].includes(restarted));
+    await admin.query('UPDATE links SET last_ping=NULL WHERE id=1006');
+    assert.equal(await next(1001,{cycle_id:guestA}),1002);
+    assert.equal(await next(1001,{cycle_id:guestB}),1002);
+    assert.notEqual(await next(1002,{cycle_id:guestA}),1001);
+    await admin.query('UPDATE links SET friends_only=true WHERE id=1003');
+    let current=restarted;
+    for(let i=0;i<8;i++){
+     const selected=await next(current);
+     assert.ok([1001,1002,1004].includes(selected));assert.notEqual(selected,current);current=selected;
+    }
+    for(const cycleId of ['',[],{},'x'.repeat(32),'a'.repeat(33)])await assert.rejects(read('similar',{link_id:1001,cycle_id:cycleId}),{status:422});
+    await admin.query('UPDATE links SET friends_only=true WHERE id IN(1002,1004)');
+    for(let i=0;i<3;i++)assert.equal(await next(1001),1001);
+    await admin.query("INSERT INTO link_abilities VALUES(101,1001,'is_master_only')");
+    assert.equal((await read('similar',{link_id:1001,viewer_id:4})).link_id,null);
+   } finally {
+    await redis.del(keys);
+    await admin.query('DELETE FROM link_abilities WHERE id IN(100,101);DELETE FROM links WHERE id>=1001;DELETE FROM users WHERE id BETWEEN 100 AND 103');
+    for(const link of visibility)await admin.query('UPDATE links SET friends_only=$2 WHERE id=$1',[link.id,link.friends_only]);
+   }
   });
   await t.test('similar suggestions prioritize an online theme, honor source access and return only eligible targets',async()=>{
    assert.equal(Number((await read('similar',{link_id:1})).link_id),2);
    await assert.rejects(read('similar',{link_id:7}),{status:403});await assert.rejects(read('similar',{link_id:6}),{status:403});
    assert.ok((await read('similar',{link_id:7,viewer_id:2})).link_id);
    await admin.query('UPDATE links SET friends_only=true WHERE id=2');const selected=Number((await read('similar',{link_id:1})).link_id);assert.ok(![1,2,6,7,8].includes(selected));
-   await admin.query('UPDATE links SET friends_only=true WHERE id<>1');assert.equal((await read('similar',{link_id:1})).link_id,null);
+   await admin.query('UPDATE links SET friends_only=true WHERE id<>1');assert.equal(Number((await read('similar',{link_id:1})).link_id),1);
+   assert.equal((await read('similar',{link_id:1,viewer_id:1})).link_id,null);
   });
  } finally {if(redis?.isOpen){await redis.del(['link:4:ws_client_leases','link:20:ws_client_leases','node:discovery:statistics:v1:2026-10-23']);await redis.close();}await pool?.end();await admin?.end();await bootstrap.end();}
 });

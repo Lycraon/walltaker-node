@@ -29,7 +29,7 @@ export function parseSearch(input = {}) {
 
 // Every result set is selected again in PostgreSQL. Only aggregate counts are
 // cached: no cached IDs or documents can outlive visibility/presence changes.
-export function createDiscovery({ pool, store, cache, now = Date.now }) {
+export function createDiscovery({ pool, store, cache, rotation, now = Date.now }) {
   const rows = async (c, sql, args = []) => (await c.query(sql, args)).rows;
   const one = async (c, sql, args = []) => (await rows(c, sql, args))[0];
   async function viewer(c, id) {
@@ -127,10 +127,11 @@ export function createDiscovery({ pool, store, cache, now = Date.now }) {
       (SELECT 1 FROM link_abilities a WHERE a.link_id=l.id AND a.ability='is_master_only')`;
     // Materialize the eligible timestamps once. Three slots use waiting time
     // alone; the other fifteen always select recently active owners first.
-    // Inactive fallback links get waiting time and lifetime credit only. Sort
-    // all selected links together without exposing activity/slot metadata.
-    const links=await rows(c,`WITH candidates AS MATERIALIZED (
-      SELECT l.id,latest.created_at AS waiting_since,engagement.active,
+    // Inactive fallback links get waiting time and lifetime credit only. Keep
+    // each owner's two highest-priority links before allocating either pool.
+    // Sort all selected links together without exposing ranking metadata.
+    const links=await rows(c,`WITH eligible AS MATERIALIZED (
+      SELECT l.id,l.user_id,latest.created_at AS waiting_since,engagement.active,
         latest.created_at - (
           LEAST(GREATEST(COALESCE(u.set_count,0),0),10000)*0.1 +
           CASE WHEN engagement.active THEN
@@ -145,6 +146,10 @@ export function createDiscovery({ pool, store, cache, now = Date.now }) {
         (SELECT p.created_at FROM past_links p WHERE p.link_id=l.id
           ORDER BY p.created_at DESC,p.id DESC LIMIT 1) latest ON true
       WHERE ${browseLink}
+    ), ranked AS (
+      SELECT *,ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY priority_since,id) AS owner_position FROM eligible
+    ), candidates AS MATERIALIZED (
+      SELECT * FROM ranked WHERE owner_position<=2
     ), waiting AS (
       SELECT id,waiting_since AS sort_since FROM candidates ORDER BY waiting_since,id LIMIT 3
     ), boosted AS (
@@ -201,6 +206,8 @@ export function createDiscovery({ pool, store, cache, now = Date.now }) {
   }
   async function similar(c, input, time, online) {
     if (!validId(input.link_id)) reject(404, 'Link not found.');
+    if (input.cycle_id != null && (typeof input.cycle_id !== 'string' || !/^[a-f0-9]{32}$/.test(input.cycle_id)))
+      reject(422, 'Invalid recommendation cycle.');
     const source = await one(
       c,
       `SELECT l.id,l.user_id,l.theme,l.friends_only,l.never_expires,l.expires FROM links l JOIN users u ON u.id=l.user_id WHERE l.id=$1 AND u.deleted_at IS NULL`,
@@ -228,17 +235,30 @@ export function createDiscovery({ pool, store, cache, now = Date.now }) {
           reject(403, 'This link is for friends only.');
       }
     }
-    const link = await one(
+    const eligible = await rows(
       c,
-      `SELECT l.id FROM links l JOIN users u ON u.id=l.user_id WHERE ${publicLink} AND l.id<>$3
+      `SELECT l.id FROM links l JOIN users u ON u.id=l.user_id WHERE ${publicLink}
+      AND ($5::bigint IS NULL OR l.user_id<>$5)
+      AND NOT EXISTS (SELECT 1 FROM link_abilities a WHERE a.link_id=l.id AND a.ability='is_master_only')
       ORDER BY CASE
-        WHEN ${onlineLink} AND $4::text IS NOT NULL AND l.theme=$4 THEN 0
+        WHEN ${onlineLink} AND $3::text IS NOT NULL AND l.theme=$3 THEN 0
         WHEN ${onlineLink} AND EXISTS(SELECT 1 FROM kink_havers other JOIN kink_havers own ON own.kink_id=other.kink_id
-          WHERE other.user_id=l.user_id AND own.user_id=$5) THEN 1
-        WHEN ${onlineLink} THEN 2 ELSE 3 END,RANDOM() LIMIT 1`,
-      [time, online, source.id, source.theme, source.user_id],
+          WHERE other.user_id=l.user_id AND own.user_id=$4) THEN 1
+        WHEN ${onlineLink} THEN 2 ELSE 3 END,RANDOM()`,
+      [time, online, source.theme, source.user_id, input.viewer_id ?? null],
     );
-    return { link_id: link?.id ?? null };
+    // Keep the current link only when it is the sole eligible choice. A full
+    // cycle must never turn an otherwise usable button into a dead end.
+    const alternatives = eligible.filter((link) => String(link.id) !== String(source.id));
+    const candidates = alternatives.length ? alternatives : eligible;
+    if (!candidates.length) return { link_id: null };
+    const identity = input.viewer_id != null
+      ? 'user:' + input.viewer_id
+      : input.cycle_id ? 'guest:' + input.cycle_id : null;
+    const linkId = rotation && identity
+      ? await rotation.choose(identity, String(source.id), candidates.map((link) => String(link.id)))
+      : candidates[0].id;
+    return { link_id: linkId };
   }
   return async (operation, input = {}) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) reject(400, 'Invalid request.');

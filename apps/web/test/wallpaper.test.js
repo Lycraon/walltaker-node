@@ -59,6 +59,7 @@ async function fixture(
     ban,
     unavailable,
     masterOnly,
+    similarLinkId: 12,
   };
   const cache = new Map();
   const e621Service = createE621Service({
@@ -138,7 +139,7 @@ async function fixture(
         query: 'test',
         total: 1,
         has_next: false,
-        link_id: 12,
+        link_id: state.similarLinkId,
       };
     if (group === 'links') {
       if (op === 'list') return { links: [state.link] };
@@ -235,6 +236,41 @@ test('all wallpaper/search pages and lazy frames render natively without Rails',
   const full = await get('/porn_search/search?link=12&full_rerender=1');
   assert.match(full.headers.get('content-type'), /turbo-stream/);
   assert.match(await full.text(), /target="pornsearch_input"/);
+});
+test('Try another link uses the authenticated identity and leaves HEAD/prefetch requests out of the cycle', async (t) => {
+  const { state, get } = await fixture(t);
+  for (const options of [{ method: 'HEAD' }, { headers: { purpose: 'prefetch' } }]) {
+    const response = await get('/links/12/show_similar', options);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/links/12');
+    assert.ok(!state.calls.some(call => call.group === 'discovery' && call.op === 'similar'));
+  }
+  const response = await get('/links/12/show_similar?viewer_id=8&cycle_id=spoofed');
+  assert.equal(response.status, 302);
+  assert.deepEqual(state.calls.find(call => call.group === 'discovery' && call.op === 'similar').input,
+    { link_id: 12, viewer_id: 7 });
+  assert.ok(!response.headers.getSetCookie().some(cookie => cookie.startsWith('walltaker_similar=')));
+  state.similarLinkId = null;
+  const empty = await get('/links/12/show_similar');
+  assert.equal(empty.headers.get('location'), '/links/12');
+  assert.ok(empty.headers.getSetCookie().some(cookie => cookie.startsWith('_walltaker_session=')));
+});
+test('anonymous Try another link choices use a persistent browser cookie with independent cycles', async (t) => {
+  const { state, get } = await fixture(t, { anonymous: true });
+  const response = await get('/links/12/show_similar');
+  const cookie = response.headers.getSetCookie().find(value => value.startsWith('walltaker_similar='));
+  assert.match(cookie, /^walltaker_similar=[a-f0-9]{32};/);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Lax/);
+  assert.match(cookie, /Max-Age=86400/);
+  const cycleId = state.calls.find(call => call.group === 'discovery' && call.op === 'similar').input.cycle_id;
+  await get('/links/12/show_similar', { headers: { cookie: cookie.split(';')[0] } });
+  const calls = () => state.calls.filter(call => call.group === 'discovery' && call.op === 'similar');
+  assert.deepEqual(calls()[1].input, { link_id: 12, viewer_id: null, cycle_id: cycleId });
+  await get('/links/12/show_similar');
+  assert.notEqual(calls()[2].input.cycle_id, cycleId);
+  await get('/links/12/show_similar', { headers: { cookie: 'walltaker_similar=invalid' } });
+  assert.match(calls()[3].input.cycle_id, /^[a-f0-9]{32}$/);
 });
 test('create/update whitelist settings and preserve submitted validation errors', async (t) => {
   const { state, get } = await fixture(t);
