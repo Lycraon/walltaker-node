@@ -43,6 +43,7 @@ test(
    INSERT INTO links(id,user_id) VALUES(1,2),(2,3);UPDATE links SET friends_only=true WHERE id=2;
    CREATE ROLE node_social LOGIN PASSWORD 'test';`);
       await admin.query(readRepositoryFile('db/migrations', '20261225000000_add_e621_tag_catalog.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261226000000_add_e621_tag_validity.sql'));
       const provision = readRepositoryFile('scripts', 'provision-social.sh');
       for (const line of provision.split('\n')) {
         const m = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
