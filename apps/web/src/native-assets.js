@@ -62,7 +62,7 @@ const types = {
 
 function isInsideDirectory(directory, file) {
   const path = relative(directory, resolve(directory, file));
-  return path !== '' && !path.startsWith('..' + sep) && path !== '..' && !resolve(path).startsWith(sep) && !isAbsolute(path);
+  return path !== '' && !path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path);
 }
 
 export async function serveAsset(req, res, path, config) {
