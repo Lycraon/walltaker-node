@@ -51,30 +51,70 @@ function store() {
 test('Node query construction matches the actual Rails builder across all contract fixtures', () => {
   for (const fixture of fixtures) assert.deepEqual(buildSearch(fixture.input), fixture.expected);
 });
-test('live tag existence includes zero-post tags, uses exact names, and caches exceptions to the export', async () => {
+test('live tag validation includes ordinary zero-post tags and caches only the new policy', async () => {
   const cache = store(), calls = [];
+  const oldKey = 'e621:v2:' + createHash('sha256').update(JSON.stringify(['tag', 'brand_new'])).digest('hex');
+  cache.data.set(oldKey, { exists: false });
   const service = createE621Service({ store: cache, userAgent: 'Walltaker-tests', fetchImpl: async (url) => {
     const query = new URL(url);
     calls.push(query);
+    if (query.pathname === '/tag_aliases.json') {
+      assert.equal(query.searchParams.get('search[status]'), 'active');
+      return Response.json([]);
+    }
     assert.equal(query.pathname, '/tags.json');
     assert.equal(query.searchParams.get('search[hide_empty]'), 'false');
     assert.equal(query.searchParams.get('limit'), '1');
     return Response.json(query.searchParams.get('search[name]') === 'brand_new'
-      ? [{ id: 99, name: 'brand_new', post_count: 0 }] : []);
+      ? [{ id: 99, name: 'brand_new', category: 0, post_count: 0 }] : []);
   } });
   assert.deepEqual(await service.tag({ name: 'brand_new' }), { exists: true });
   assert.deepEqual(await service.tag({ name: 'brand_new' }), { exists: true });
-  assert.equal(calls.length, 1);
-  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
-  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
   assert.equal(calls.length, 2);
+  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
+  assert.deepEqual(await service.tag({ name: 'absent' }), { exists: false });
+  assert.equal(calls.length, 4);
   assert.deepEqual(cache.writes.map(row => row.ttl), [2700, 60]);
   for (const name of ['', 'two tags', '*', [], 'x'.repeat(101)]) await assert.rejects(service.tag({ name }), { status: 422 });
   const mismatched = createE621Service({ store: store(), userAgent: 'test',
-    fetchImpl: async () => Response.json([{ name: 'different' }]) });
+    fetchImpl: async url => Response.json(new URL(url).pathname === '/tags.json' ? [{ name: 'different', category: 0 }] : []) });
   assert.deepEqual(await mismatched.tag({ name: 'exact' }), { exists: false });
-  const broken = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async () => Response.json({ error: 'bad' }) });
-  await assert.rejects(broken.tag({ name: 'exact' }), { status: 503 });
+  for (const response of [{ error: 'bad' }, [{ name: 'exact' }]]) {
+    const broken = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async url =>
+      Response.json(new URL(url).pathname === '/tags.json' ? response : []) });
+    await assert.rejects(broken.tag({ name: 'exact' }), { status: 503 });
+  }
+});
+
+test('live aliases must resolve to a non-invalid tag, including zero-post destinations', async () => {
+  const aliases = { chastity: 'chastity_(disambiguation)', chained: 'chastity', old_fox: 'fox',
+    valid_chain: 'old_fox', cycle_a: 'cycle_b', cycle_b: 'cycle_a', dangling: 'missing' };
+  const categories = { chastity: 0, 'chastity_(disambiguation)': 6, invalid_direct: 6, fox: 0 };
+  const cache = store();
+  // A cached positive from the old implementation must not reverify chastity.
+  cache.data.set('e621:v2:' + createHash('sha256').update(JSON.stringify(['tag', 'chastity'])).digest('hex'), { exists: true });
+  const calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async url => {
+    const query = new URL(url); calls.push(query);
+    if (query.pathname === '/tag_aliases.json') {
+      const name = query.searchParams.get('search[antecedent_name]');
+      return Response.json(aliases[name] ? [{ antecedent_name: name, consequent_name: aliases[name], status: 'active' }] : []);
+    }
+    const name = query.searchParams.get('search[name]');
+    return Response.json(name in categories ? [{ name, category: categories[name], post_count: 0 }] : []);
+  } });
+  for (const name of ['chastity','chained','invalid_direct','cycle_a','dangling'])
+    assert.deepEqual(await service.tag({ name }), { exists: false }, name);
+  for (const name of ['fox','old_fox','valid_chain'])
+    assert.deepEqual(await service.tag({ name }), { exists: true }, name);
+  const count = calls.length;
+  await service.tag({ name: 'chastity' });
+  assert.equal(calls.length, count);
+  const tooDeep = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async url => {
+    const name = new URL(url).searchParams.get('search[antecedent_name]');
+    return Response.json([{ antecedent_name: name, consequent_name: name + 'a', status: 'active' }]);
+  } });
+  assert.deepEqual(await tooDeep.tag({ name: 'a' }), { exists: false });
 });
 
 test('malformed policies, pagination and limits are rejected before upstream requests', () => {

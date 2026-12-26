@@ -3,6 +3,10 @@ import { setTimeout } from 'node:timers/promises';
 import { buildSearch, filterPosts, validPostId } from './e621-policy.js';
 import { CommandError } from './updates.js';
 import { normalizePost } from './e621-post.js';
+import { INVALID_TAG_CATEGORY, MAX_ALIAS_DEPTH, TAG_VALIDATION_VERSION } from './e621-tag-policy.js';
+
+const validTagName = (name) => typeof name === 'string' && name.length > 0 && name.length <= 100 &&
+  !/[\s,*?\u0000-\u001f]/.test(name);
 
 export class E621Unavailable extends CommandError {
   constructor() {
@@ -107,23 +111,42 @@ export function createE621Service({
       return filterPosts(posts, query.videos);
     });
   };
+  const tagIsValid = async (name) => {
+    const seen = new Set();
+    for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth++) {
+      if (seen.has(name)) return false;
+      seen.add(name);
+      const params = new URLSearchParams({ 'search[antecedent_name]': name, 'search[status]': 'active', limit: '2' });
+      const aliases = await request('/tag_aliases.json?' + params);
+      if (!Array.isArray(aliases) || aliases.some((alias) => !alias || typeof alias.antecedent_name !== 'string' ||
+          typeof alias.status !== 'string' || !validTagName(alias.consequent_name))) throw new E621Unavailable();
+      const active = aliases.filter((alias) => alias.status === 'active' && alias.antecedent_name === name);
+      if (active.length > 1) throw new E621Unavailable();
+      if (active.length) {
+        name = active[0].consequent_name;
+        continue;
+      }
+      // Include ordinary zero-post tags, but reject the Invalid category.
+      const query = new URLSearchParams({ 'search[name]': name, 'search[hide_empty]': 'false', limit: '1' });
+      const tags = await request('/tags.json?' + query);
+      if (!Array.isArray(tags) || tags.some((tag) => !tag || typeof tag.name !== 'string' ||
+          !Number.isInteger(tag.category) || tag.category < 0 || tag.category > 8)) throw new E621Unavailable();
+      return tags.some((tag) => tag.name === name && tag.category !== INVALID_TAG_CATEGORY);
+    }
+    return false;
+  };
   return {
     query: buildSearch,
     search,
     async tag({ name }) {
-      if (typeof name !== 'string' || !name || name.length > 100 || /[\s,*?\u0000-\u001f]/.test(name))
+      if (!validTagName(name))
         throw new CommandError(422, 'Invalid e621 tag name.');
       name = name.toLowerCase();
       return protect(async () => {
-        const result = await cached(keyFor(['tag', name]), async () => {
-          // Tag searches hide empty tags by default. Explicitly include them;
-          // existence, rather than a matching post/media file, is the criterion.
-          const params = new URLSearchParams({ 'search[name]': name, 'search[hide_empty]': 'false', limit: '1' });
-          const body = await request('/tags.json?' + params);
-          if (!Array.isArray(body) || body.some((tag) => !tag || typeof tag.name !== 'string'))
-            throw new E621Unavailable();
-          const found = { exists: body.some((tag) => tag.name === name) };
-          await store.set(keyFor(['tag', name]), found, found.exists ? 2700 : 60);
+        const key = keyFor(['tag', TAG_VALIDATION_VERSION, name]);
+        const result = await cached(key, async () => {
+          const found = { exists: await tagIsValid(name) };
+          await store.set(key, found, found.exists ? 2700 : 60);
           return found;
         });
         if (typeof result?.exists !== 'boolean') throw new E621Unavailable();
