@@ -126,12 +126,57 @@ test('malformed policies, pagination and limits are rejected before upstream req
     { limit: 0 },
     { after: '1&tags=bad' },
     { before: '0' },
+    { page: 0 },
+    { page: 751 },
+    { page: 1.5 },
+    { page: '2' },
     { policy: {} },
     { policy: { ...policy, can_show_videos: 'false' } },
     { policy: { ...policy, min_score: -1 } },
     { policy: { ...policy, kinks: [null] } },
   ]) {
     assert.throws(() => buildSearch(input), { status: 422 });
+  }
+});
+
+test('numbered search counts the full policy query, clamps to the last page, and caches counts', async () => {
+  const cache = store(), calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    return Response.json(parsed.pathname === '/posts/count.json' ? { count: 45, capped: false } : [post(1)]);
+  } });
+  const input = { tags: 'forest order:score', page: 750, limit: 15, policy: { ...policy, theme: 'trees', min_score: 50 } };
+  const result = await service.search_page(input);
+  assert.equal(result.page, 3);
+  assert.equal(result.totalPages, 3);
+  assert.equal(result.posts[0].id, 1);
+  assert.equal(calls[0].pathname, '/posts/count.json');
+  assert.equal(calls[0].searchParams.get('tags'), calls[1].searchParams.get('tags'));
+  assert.match(calls[0].searchParams.get('tags'), /trees.*score:>50.*-animated/);
+  assert.equal(calls[1].searchParams.get('page'), '3');
+  assert.equal(calls[1].searchParams.has('after'), false);
+  await service.search_page({ ...input, page: 1 });
+  assert.equal(calls.filter((url) => url.pathname === '/posts/count.json').length, 1);
+});
+
+test('numbered search handles empty, partial, capped and malformed counts', async () => {
+  for (const [count, expected] of [[0, 1], [1, 1], [15, 1], [16, 2], [100000, 750]]) {
+    const service = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async (url) => {
+      if (new URL(url).pathname === '/posts/count.json') return Response.json({ count, capped: count > 10000 });
+      assert.notEqual(count, 0, 'Empty searches must not request posts');
+      return Response.json([post(1)]);
+    } });
+    const result = await service.search_page({ tags: 'cat', page: 750, limit: 15 });
+    assert.equal(result.page, expected);
+    assert.equal(result.totalPages, expected);
+    assert.equal(result.posts.length, count ? 1 : 0);
+  }
+  for (const body of [{ count: -1, capped: false }, { count: '1', capped: false }, { count: 1 }, []]) {
+    const cache = store();
+    const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async () => Response.json(body) });
+    await assert.rejects(service.search_page({ tags: 'cat', page: 1 }), { status: 503 });
+    assert.equal(cache.writes.length, 0);
   }
 });
 

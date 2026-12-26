@@ -138,6 +138,24 @@ export function createE621Service({
   return {
     query: buildSearch,
     search,
+    async search_page(input) {
+      const query = buildSearch(input);
+      return protect(async () => {
+        const count = await cached(keyFor(['count', query.tags]), async () => {
+          const body = await request('/posts/count.json?' + new URLSearchParams({ tags: query.tags }));
+          if (!Number.isSafeInteger(body?.count) || body.count < 0 || typeof body.capped !== 'boolean')
+            throw new E621Unavailable();
+          await store.set(keyFor(['count', query.tags]), body.count, 60);
+          return body.count;
+        });
+        if (!Number.isSafeInteger(count) || count < 0) throw new E621Unavailable();
+        // Numbered e621 pages stop at 750; cursor pagination ignores sort order.
+        const totalPages = Math.max(1, Math.min(750, Math.ceil(count / query.limit)));
+        const page = Math.min(input.page || 1, totalPages);
+        const posts = count ? await search({ ...input, page }) : [];
+        return { posts, page, totalPages };
+      });
+    },
     async tag({ name }) {
       if (!validTagName(name))
         throw new CommandError(422, 'Invalid e621 tag name.');

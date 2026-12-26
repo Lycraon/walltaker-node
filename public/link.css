@@ -678,6 +678,97 @@ turbo-frame#pornsearch form > button ion-icon {
   transform: translateY(0.1rem);
 }
 
+turbo-frame#pornsearch form.e621-search {
+  flex-wrap: wrap;
+}
+
+turbo-frame#pornsearch form.e621-search input#tags {
+  min-width: 0;
+  flex-basis: 50%;
+}
+
+.e621-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.e621-filters > label {
+  display: flex;
+  flex: 1 1 7rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.e621-filters input,
+.e621-filters select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.e621-ratings {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 5rem;
+}
+
+.e621-ratings legend {
+  padding: 0;
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+}
+
+.e621-rating {
+  display: inline-block;
+  position: relative;
+  cursor: pointer;
+  --rating-color: #ffb300;
+}
+
+.e621-rating--e {
+  --rating-color: var(--danger);
+}
+.e621-rating--s {
+  --rating-color: var(--success);
+}
+
+.e621-rating input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.e621-rating span {
+  display: inline-block;
+  padding: 0.5rem 0.25rem;
+  text-decoration: underline;
+}
+
+.e621-rating input:checked + span {
+  color: var(--rating-color);
+  font-weight: bold;
+}
+
+.e621-rating input:focus-visible + span {
+  outline: 2px solid var(--rating-color);
+  outline-offset: 2px;
+}
+
+.e621-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
 turbo-frame#pornsearch_results .results {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
@@ -723,6 +814,77 @@ turbo-frame#pornsearch_results .results form button {
   background: none;
   padding: 0;
   width: 100%;
+}
+
+turbo-frame#pornsearch_results .results button[aria-pressed='true'] {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+
+turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:first-child {
+  justify-self: start;
+}
+
+turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:last-child {
+  justify-self: end;
+}
+
+.e621-pages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.e621-pages__side {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.e621-pages__side--left {
+  justify-content: end;
+}
+.e621-pages__current {
+  text-decoration: underline;
+}
+
+turbo-frame#pornsearch_results .e621-pages a {
+  background: none;
+  color: var(--accent);
+  padding: 0.5rem 0;
+  border: 0;
+  margin: 0;
+}
+
+.e621-selection-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.e621-selection-actions[hidden] {
+  display: none;
+}
+.e621-selection-actions button {
+  margin: 0;
+}
+
+dialog[data-porn-search-target='modal'] {
+  box-sizing: border-box;
+  min-width: 0;
+  width: min(32rem, calc(100vw - 2rem));
+}
+
+dialog[data-porn-search-target='modal'] .modal__buttons {
+  flex-wrap: wrap;
 }
 
 .link--response {

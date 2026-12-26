@@ -286,9 +286,10 @@ test('e621 uses original search field selectors, nested styled kink chips, stars
   assert.ok(elements(kink, (node) => node.name === 'ion-icon' && node.attribs.name === 'star').length);
   const anchor = elements(kink, (node) => node.name === 'a')[0];
   assert.equal(new URL(anchor.attribs.href, 'http://localhost').searchParams.get('tags'), 'test_kink');
-  assert.equal(anchor.attribs['data-turbo-frame'], 'pornsearch_results');
+  assert.equal(anchor.attribs['data-action'], 'click->porn-search#add_kink');
+  assert.equal(anchor.attribs['data-kink'], 'test_kink');
   assert.equal(anchor.attribs.target, '_self');
-  assert.ok('data-turbo-stream' in anchor.attribs);
+  assert.ok(!('data-turbo-stream' in anchor.attribs));
   assert.equal(
     text(
       byId(dom, 'pornsearch_results')

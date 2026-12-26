@@ -62,7 +62,7 @@ export function kinkList(v, l, { editable = false, search = false } = {}) {
         <a
           href="${search ? queryURL('/porn_search/search', { tags: k.name, link: l.id, full_rerender: '1' }) : '/kinks/' + k.id}"
           target="${search ? '_self' : '_top'}"
-          ${search ? html`data-turbo-frame="pornsearch_results" data-turbo-stream` : empty}
+          ${search ? html`data-action="click->porn-search#add_kink" data-kink="${k.name}"` : empty}
           >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}</a
         >
         ${editable ? html`${button(icon(starred ? 'star' : 'star-outline'), '/kinks/' + k.id + '/star', v.csrf, { turbo: true })}${button(icon('trash'), '/kinks/' + k.id, v.csrf, { method: 'delete', turbo: true })}` : empty}
@@ -208,6 +208,7 @@ export function selector(v, l) {
       data-tabs-target="tab"
       data-title="Search"
       data-controller="porn-search"
+      data-action="turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize"
       data-porn-search-seconds-since-last-wallpaper-value="${seconds}"
     >
       <dialog class="modal" data-porn-search-target="modal">
@@ -232,7 +233,9 @@ export function selector(v, l) {
       <p>Enter some e621 tags, click search, then click any post to set ${owner(v, l)?.username}'s wallpaper.</p>
       ${l.theme ? html`<p class="subdued">The theme tag <strong>${icon('pricetag-outline')} ${l.theme}</strong> is being automatically applied.</p>` : empty}
       ${ability(v, l, 'can_show_videos') ? html`<p class="subdued">You can select <strong>${icon('videocam', 'video-icon')} videos</strong> on this link.</p>` : empty}
-      <turbo-frame id="pornsearch" src="/porn_search/index?link=${l.id}"><div>Loading</div></turbo-frame>
+      <div id="link_search_${l.id}" data-turbo-permanent style="display: contents">
+        <turbo-frame id="pornsearch" src="/porn_search/index?link=${l.id}"><div>Loading</div></turbo-frame>
+      </div>
     </div>
     <div class="tab" data-tabs-target="tab" data-title="Post ID">
       <turbo-frame id="submit_link_${l.id}">
@@ -899,6 +902,7 @@ export function searchResults(v) {
   >`;
 }
 export function e621Input(v) {
+  const filters = v.filters || {};
   return html`<turbo-frame id="pornsearch_input"
     ><form
       method="get"
@@ -906,6 +910,8 @@ export function e621Input(v) {
       data-turbo-frame="pornsearch_results"
       data-turbo-stream
       data-porn-search-target="search"
+      class="${v.link ? 'e621-search' : ''}"
+      ${v.link ? html`data-action="submit->porn-search#start_search"` : empty}
     >
       <input
         type="text"
@@ -913,11 +919,62 @@ export function e621Input(v) {
         name="tags"
         placeholder="E621 Tags"
         value="${v.tags}"
+        aria-label="E621 Tags"
+        data-porn-search-target="tags"
       />${v.link ? hidden('link', v.link.id) : empty}${hidden('message_thread', v.thread_id || '')}${hidden('full_rerender', '1')}<button
         type="submit"
       >
         ${icon('search-outline')} Search E621
       </button>
+      ${
+        v.link
+          ? html`<div class="e621-filters">
+        <label>Sort by:
+          <select name="sort" aria-label="Sort by">
+            ${[
+              ['latest', 'Latest'],
+              ['oldest', 'Oldest'],
+              ['score', 'Score'],
+              ['random', 'Random'],
+            ].map(
+              ([value, label]) =>
+                html`<option value="${value}" ${filters.sort === value ? html`selected` : empty}>${label}</option>`,
+            )}
+          </select>
+        </label>
+        <label>Minimum Score:
+          <input type="number" name="min_score" placeholder="0" step="1" value="${filters.min_score || ''}" />
+        </label>
+        <label>Favorited by:
+          <input type="text" name="favorited_by" placeholder="e621 Username" value="${filters.favorited_by || ''}" />
+        </label>
+        <fieldset class="e621-ratings"><legend>Rating:</legend>
+          ${[
+            ['e', 'Explicit'],
+            ['q', 'Questionable'],
+            ['s', 'Safe'],
+          ].map(
+            ([rating, label]) =>
+              html`<label class="e621-rating e621-rating--${rating}"><input type="checkbox" name="rating_${rating}" value="1" aria-label="${label}" ${checked(filters['rating_' + rating] === '1')} /><span>${rating.toUpperCase()}</span></label>`,
+          )}
+        </fieldset>
+        <label>Filetype:
+          <select name="filetype" aria-label="Filetype">
+            ${[
+              ['any', 'Any'],
+              ['image', 'Image'],
+              ['gif', 'GIF'],
+              ['video', 'Video'],
+            ].map(
+              ([value, label]) =>
+                html`<option value="${value}" ${filters.filetype === value ? html`selected` : empty}>${label}</option>`,
+            )}
+          </select>
+        </label>
+        <button type="button" class="e621-clear" data-action="click->porn-search#clear">Clear ${icon('close')}</button>
+      </div>`
+          : empty
+      }
     </form></turbo-frame
   >`;
 }
@@ -927,14 +984,30 @@ export function kinkTools(v) {
   >`;
 }
 export function e621Results(v) {
-  const base = { tags: v.tags, ...(v.link ? { link: v.link.id } : { message_thread: v.thread_id }) };
-  return html`<turbo-frame id="pornsearch_results"
+  const base = {
+    tags: v.tags,
+    ...(v.link ? { link: v.link.id, ...v.filters, random_seed: v.randomSeed } : { message_thread: v.thread_id }),
+  };
+  const pageLink = (page) => queryURL('/porn_search/search', { ...base, page_number: page });
+  const totalPages = v.totalPages || 1;
+  const firstPage = Math.max(1, v.pageNumber - 2),
+    lastPage = Math.min(totalPages, v.pageNumber + 2);
+  return html`<turbo-frame id="pornsearch_results" ${v.link ? html`data-porn-search-target="results"` : empty}
     >${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
         : v.posts.length
           ? html`<div class="pornsearch_results__buttons">
-                ${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}
+                ${
+                  v.link
+                    ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
+                  <div class="e621-pages" role="navigation" aria-label="Search result pages">
+                    <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
+                    <span class="e621-pages__current" aria-current="page">${v.pageNumber}</span>
+                    <span class="e621-pages__side">${Array.from({ length: lastPage - v.pageNumber }, (_, i) => html`<a href="${pageLink(v.pageNumber + i + 1)}">${v.pageNumber + i + 1}</a>`)}${lastPage < totalPages ? html`<span>…</span>` : empty}</span>
+                  </div>${nav('next', pageLink(v.pageNumber + 1), v.pageNumber < totalPages)}`
+                    : html`${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}`
+                }
               </div>
               <div class="results">
                 ${v.posts.map((post) =>
@@ -946,15 +1019,22 @@ export function e621Results(v) {
                         data-turbo-frame="_top"
                       >
                         ${v.link ? html`${patch(v)}${hidden('link[post_id]', post.id)}` : html`${csrf(v)}${hidden('message', post.file?.url || '')}`}<button
-                          type="submit"
-                          ${v.link ? html`data-porn-search-target="thumbnail" data-action="click->porn-search#click_thumbnail"` : empty}
+                          type="${v.link ? 'button' : 'submit'}"
+                          ${v.link ? html`data-porn-search-target="thumbnail" data-action="click->porn-search#click_thumbnail" data-post-id="${post.id}" aria-pressed="false"` : empty}
                         >
-                          <img src="${v.media(post.preview.url)}" alt="Select post ${post.id}" />
+                          <img src="${v.media(post.preview.url)}" ${v.link && Number.isInteger(post.preview.width) && post.preview.width > 0 && Number.isInteger(post.preview.height) && post.preview.height > 0 ? html`width="${post.preview.width}" height="${post.preview.height}"` : empty} alt="Select post ${post.id}" />
                         </button>
                       </form>`
                     : html`<strong>Blacklisted</strong>`,
                 )}
+              </div>${
+                v.link
+                  ? html`<div class="e621-selection-actions" data-porn-search-target="selectionActions" hidden>
+                <button type="button" data-action="click->porn-search#set_wallpaper">Set Wallpaper</button>
+                <a data-porn-search-target="postLink" target="_blank" rel="noopener" class="no-underline">Show on E621 ${icon('arrow-forward')}</a>
               </div>`
+                  : empty
+              }`
           : html`<p>
               <strong>Sorry</strong>
               ${v.link ? (v.link.theme ? html`that search may not have returned any results that match the theme tag (${v.link.theme}) that the link owner chose. Search with an empty tag list to see all theme-matching posts.` : html`that search returned nothing. This search obeys the e621 global blacklist, and also has some light filtering to prevent easy abuse.`) : html`that search did not return any results.`}

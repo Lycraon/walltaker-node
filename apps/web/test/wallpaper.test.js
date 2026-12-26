@@ -72,22 +72,24 @@ async function fixture(
     },
     fetchImpl: async (url) => {
       const request = new URL(url);
+      if (request.pathname === '/posts/count.json')
+        return Response.json({ count: state.searchCount ?? 1, capped: false });
       assert.equal(request.searchParams.get('mode'), 'extended');
       assert.equal(request.searchParams.has('v1'), false);
-      return Response.json([
-        {
-          id: post.id,
+      return Response.json(
+        (state.searchPages?.[request.searchParams.get('page') || '1'] || state.searchPosts || [post]).map((result) => ({
+          id: result.id,
           files: {
             meta: { ext: 'png' },
             original: post.file,
-            preview: { jpg: post.preview.url, webp: null },
+            preview: { ...result.preview, jpg: result.preview.url, webp: null },
             sample: { jpg: post.sample.url, webp: null },
           },
           tags: post.tags,
           rating: post.rating,
           description: post.description,
-        },
-      ]);
+        })),
+      );
     },
   });
   const graph = () => ({
@@ -97,7 +99,7 @@ async function fixture(
     memberships: state.memberships,
     kinks: state.kinks,
     leashes: [],
-    past_links: [],
+    past_links: state.pastLinks || [],
     connected: [],
   });
   const backend = async (group, op, input) => {
@@ -521,9 +523,9 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
     assert.match(body, /id="kink_21" class="kink valid"/);
     assert.match(body, /owner_kink/);
     assert.doesNotMatch(body, /other_users_kink/);
-    const href =
-      /<a\b[^>]*href="([^"]+)"[^>]*>\s*owner_kink\b/.exec(body)?.[1];
-    assert.ok(href, 'Kink must be a Turbo-interceptable stream link');
+    const href = /href="([^"]+)"\s+target="_self"/.exec(body)?.[1];
+    assert.ok(href);
+    assert.match(body, /data-action="click->porn-search#add_kink" data-kink="owner_kink"/);
     const selected = await get(href.replaceAll('&amp;', '&'), {
       headers: { 'turbo-frame': 'pornsearch_results', accept: 'text/vnd.turbo-stream.html' },
     });
@@ -534,18 +536,27 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
     assert.match(stream, /id="tags"[^>]*value="owner_kink"/);
     assert.match(stream, /target="pornsearch_results"/);
   }
-  assert.ok(state.calls.some((c) => c.group === 'e621' && c.op === 'search' && c.input.tags === 'owner_kink'));
+  assert.ok(state.calls.some((c) => c.group === 'e621' && c.op === 'search_page' && c.input.tags === 'owner_kink'));
 });
 
 // Optional real-Turbo regression: WALLTAKER_TEST_BROWSER=/path/to/chromium
 test(
-  'embedded typed and kink searches render results, outages and retries in Turbo',
+  'embedded e621 search supports filters, additive kinks, bounded pages and confirmed selection',
   { skip: !process.env.WALLTAKER_TEST_BROWSER },
   async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t, { anonymous: true });
-    state.memberships = [{ id: 1, user_id: 7, kink_id: 21 }];
-    state.kinks = [{ id: 21, name: 'owner_kink', works_on_e621: true }];
+    state.memberships = [
+      { id: 1, user_id: 7, kink_id: 21 },
+      { id: 2, user_id: 7, kink_id: 22 },
+    ];
+    state.kinks = [
+      { id: 21, name: 'owner_kink', works_on_e621: true },
+      { id: 22, name: 'another_kink', works_on_e621: true },
+    ];
+    state.searchCount = 91;
+    state.searchPosts = [post, { ...post, id: 998 }];
+    state.pastLinks = [{ id: 1, link_id: 12, created_at: new Date().toISOString() }];
     const base = new URL((await get('/links/12')).url).origin;
     const browser = await chromium.launch({
       executablePath: process.env.WALLTAKER_TEST_BROWSER,
@@ -558,9 +569,15 @@ test(
     page.setDefaultTimeout(10000);
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem('age', 'true'));
-    await page.route('**/*', (route) =>
-      new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
-    );
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/e621-media' || url.hostname === 'static1.e621.net')
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="#666"/></svg>',
+        });
+      return url.origin === base ? route.continue() : route.abort();
+    });
     await page.goto(base + '/links/alias');
     const search = async (tags, status) => {
       await page.locator('#tags').fill(tags);
@@ -571,26 +588,280 @@ test(
       assert.equal((await response).status(), status);
     };
     await search('cat', 200);
-    await page.locator('#pornsearch_results img').waitFor();
-    await page.locator('#pornsearch_results a', { hasText: 'next' }).click();
-    await page.waitForFunction(() => document.querySelector('.pornsearch_results__buttons span')?.textContent === '2');
+    const currentPage = page.locator('[aria-current="page"]');
+    const pageNav = page.getByRole('navigation', { name: 'Search result pages' });
+    await page.locator('#pornsearch_results img').first().waitFor();
+    assert.equal(await currentPage.innerText(), '1');
+    assert.equal(await page.locator('.pornsearch_results__buttons > a').first().getAttribute('aria-disabled'), 'true');
+    assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3']);
+    for (const number of [3, 4, 6, 7]) {
+      await pageNav.getByRole('link', { name: String(number), exact: true }).click();
+      await page.waitForFunction(
+        (number) => document.querySelector('[aria-current="page"]')?.textContent === String(number),
+        number,
+      );
+      if (number === 4) {
+        assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3', '5', '6']);
+        assert.match(await pageNav.innerText(), /….*2.*3.*4.*5.*6.*…/s);
+        assert.ok(
+          await currentPage.evaluate((element) => {
+            const current = element.getBoundingClientRect(),
+              container = element.closest('.pornsearch_results__buttons').getBoundingClientRect();
+            return Math.abs(current.x + current.width / 2 - container.x - container.width / 2) < 1;
+          }),
+        );
+      }
+    }
+    assert.equal(await page.locator('.pornsearch_results__buttons > a').last().getAttribute('aria-disabled'), 'true');
+    assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['5', '6']);
+    const searchesBeforeKinks = state.calls.filter((call) => call.op === 'search_page').length;
     await page.locator('#kink_21 a').click();
-    await page.waitForFunction(() => document.querySelector('#tags')?.value === 'owner_kink');
-    assert.equal(await page.locator('.pornsearch_results__buttons span').innerText(), '1');
+    await page.locator('#kink_22 a').click();
+    assert.equal(await page.locator('#tags').inputValue(), 'cat owner_kink another_kink');
+    assert.equal(await currentPage.innerText(), '7');
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, searchesBeforeKinks);
 
+    await page.getByLabel('Sort by').selectOption('oldest');
+    await page.getByLabel('Minimum Score:').fill('0');
+    await page.getByLabel('Favorited by:').fill('Example_User');
+    await page.getByLabel('Filetype').selectOption('video');
+    await page.locator('.e621-rating--e').click();
+    await page.locator('.e621-rating--q').click();
+    await search('cat dog', 200);
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    const expectedTags = 'cat dog order:id_asc score:>=0 fav:Example_User -rating:s animated -type:gif';
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, expectedTags);
+    assert.equal(await page.locator('#tags').inputValue(), 'cat dog');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'oldest');
+    assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), true);
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, expectedTags);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'latest');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '');
+    assert.equal(await page.getByLabel('Favorited by:').inputValue(), '');
+    assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
+    assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), false);
+    assert.equal(await page.getByLabel('Questionable', { exact: true }).isChecked(), false);
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
     state.unavailable = true;
     await search('retry_cat', 503);
     await page.locator('#pornsearch_results [role="alert"]').waitFor();
-    assert.equal(await page.locator('#tags').inputValue(), 'retry_cat');
     await page.locator('#kink_21 a').click();
-    await page.waitForFunction(() => document.querySelector('#tags')?.value === 'owner_kink');
-    assert.match(await page.locator('#pornsearch_results').innerText(), /temporarily unavailable/);
+    assert.equal(await page.locator('#tags').inputValue(), 'retry_cat owner_kink');
     state.unavailable = false;
     await search('cat', 200);
-    await page.locator('#pornsearch_results img').waitFor();
-    assert.doesNotMatch(await page.locator('#pornsearch').innerText(), /Content missing/);
+    await page.locator('#pornsearch_results img').first().waitFor();
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, 'cat');
+    const thumbnails = page.locator('[data-porn-search-target="thumbnail"]');
+    const setButton = page.getByRole('button', { name: 'Set Wallpaper', exact: true });
+    await thumbnails.first().click();
+    assert.equal(await thumbnails.first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await setButton.isVisible(), true);
+    await thumbnails.last().click();
+    assert.equal(await thumbnails.first().getAttribute('aria-pressed'), 'false');
+    assert.equal(await thumbnails.last().getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      await page.getByRole('link', { name: 'Show on E621' }).last().getAttribute('href'),
+      'https://e621.net/posts/998',
+    );
+    assert.ok(!state.calls.some((call) => call.group === 'wallpaper' && call.op === 'update'));
+    assert.deepEqual(
+      await thumbnails.last().evaluate((button) => {
+        const style = getComputedStyle(button);
+        return [style.outlineWidth, style.outlineOffset, style.outlineColor];
+      }),
+      ['3px', '4px', 'rgb(13, 71, 161)'],
+    );
+    await page.screenshot({ path: '/tmp/walltaker-e621-search-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.e621-rating--q').click();
+    assert.equal(
+      await page.locator('.e621-rating--q span').evaluate((element) => getComputedStyle(element).color),
+      'rgb(255, 179, 0)',
+    );
+    await page.emulateMedia({ colorScheme: 'dark' });
+    assert.equal(
+      await thumbnails.last().evaluate((element) => getComputedStyle(element).outlineColor),
+      'rgb(255, 179, 0)',
+    );
+    await page.emulateMedia({ colorScheme: 'light' });
+    state.searchCount = 11250;
+    await page
+      .locator('#pornsearch_results')
+      .evaluate((frame) => (frame.src = '/porn_search/search?link=12&tags=many_results&page_number=748'));
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '748');
+    assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['746', '747', '749', '750']);
+    assert.ok(
+      await pageNav.evaluate((nav) => {
+        const bounds = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll('a')].every((link) => {
+          const rect = link.getBoundingClientRect();
+          return rect.left >= bounds.left && rect.right <= bounds.right;
+        });
+      }),
+    );
+    assert.equal(await setButton.isVisible(), false);
+    await thumbnails.last().click();
+    await page.screenshot({ path: '/tmp/walltaker-e621-search-mobile.png', fullPage: true });
+    assert.ok(await page.locator('.e621-filters').evaluate((element) => element.scrollWidth <= element.clientWidth));
+    await page.locator('#tags').fill('cat dog owner_kink');
+    await page.getByLabel('Sort by').selectOption('random');
+    await page.getByLabel('Minimum Score:').fill('42');
+    await page.getByLabel('Favorited by:').fill('Example_User');
+    await page.getByLabel('Filetype').selectOption('image');
+    await page.locator('.e621-rating--e').click();
+    await page.locator('.e621-rating--q').click();
+    await page.locator('.e621-rating--s').click();
+    await setButton.click();
+    const modal = page.locator('[data-porn-search-target="modal"]');
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await modal.getAttribute('data-open'), 'false');
+    await setButton.click();
+    const submitted = page.waitForRequest(
+      (request) => request.method() === 'POST' && new URL(request.url()).pathname === '/links/12',
+    );
+    await modal.getByRole('button', { name: 'Yes, Use This Wallpaper' }).click();
+    assert.equal(new URLSearchParams((await submitted).postData()).get('link[post_id]'), '998');
+    await page.waitForURL(base + '/links/12');
+    assert.equal(await page.locator('#tags').inputValue(), 'cat dog owner_kink');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'random');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '42');
+    assert.equal(await page.getByLabel('Favorited by:').inputValue(), 'Example_User');
+    assert.equal(await page.getByLabel('Filetype').inputValue(), 'image');
+    assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), true);
+    assert.equal(await page.getByLabel('Questionable', { exact: true }).isChecked(), false);
+    assert.equal(await page.getByLabel('Safe', { exact: true }).isChecked(), true);
+    assert.equal(await currentPage.innerText(), '748');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'latest');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '');
+    assert.equal(await page.getByLabel('Favorited by:').inputValue(), '');
+    assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
+    assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), false);
+    assert.equal(await page.getByLabel('Safe', { exact: true }).isChecked(), false);
     assert.deepEqual(errors, []);
-    assert.equal(new URL(page.url()).pathname, '/links/alias');
+  },
+);
+
+test(
+  'e621 pagination reserves thumbnail dimensions and keeps space for shorter pages while images load',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    const preview = (id, height) => ({
+      ...post,
+      id,
+      preview: {
+        url: `https://static1.e621.net/data/preview/aa/bb/${String(id).padStart(32, '0')}.jpg`,
+        width: 150,
+        height,
+      },
+    });
+    const shortPost = preview(2000, 50);
+    state.searchCount = 16;
+    state.searchPages = {
+      1: Array.from({ length: 15 }, (_, i) => preview(1000 + i, 200)),
+      2: [shortPost],
+    };
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    let releaseImages,
+      delayImages = false;
+    const imagesReleased = new Promise((resolve) => {
+      releaseImages = resolve;
+    });
+    t.after(() => releaseImages());
+    await page.route('**/*', async (route) => {
+      const request = route.request(),
+        url = new URL(request.url());
+      if (
+        request.resourceType() === 'image' &&
+        (url.pathname === '/e621-media' || url.hostname === 'static1.e621.net')
+      ) {
+        const height = url.pathname.endsWith(String(shortPost.id).padStart(32, '0') + '.jpg') ? 50 : 200;
+        if (delayImages && height === 50) await imagesReleased;
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="${height}"><rect width="150" height="${height}" fill="#666"/></svg>`,
+        });
+      }
+      return url.origin === base ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/links/12');
+    const tab = page.locator('[data-controller="porn-search"]');
+    const images = page.locator('#pornsearch_results img');
+    await page.locator('#tags').fill('landscape');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('#pornsearch_results img').length === 15 &&
+        [...document.querySelectorAll('#pornsearch_results img')].every((image) => image.complete),
+    );
+    const firstHeight = (await tab.boundingBox()).height;
+    assert.ok(firstHeight > 600);
+    assert.equal(await images.first().getAttribute('width'), '150');
+    assert.equal(await images.first().getAttribute('height'), '200');
+    await tab.evaluate((element) => {
+      window.searchHeights = [];
+      window.searchHeightObserver = new ResizeObserver(() =>
+        window.searchHeights.push(element.getBoundingClientRect().height),
+      );
+      window.searchHeightObserver.observe(element);
+    });
+    delayImages = true;
+    const imageRequested = page.waitForRequest((request) => request.resourceType() === 'image');
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await imageRequested;
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.equal(await images.count(), 1);
+    assert.equal(await images.first().evaluate((image) => image.complete), false);
+    const beforeLoad = await images.first().boundingBox();
+    assert.equal(beforeLoad.width, 150);
+    assert.equal(beforeLoad.height, 50);
+    assert.ok((await tab.boundingBox()).height >= firstHeight - 1, 'The shorter page must keep the previous height');
+    releaseImages();
+    await page.waitForFunction(() => document.querySelector('#pornsearch_results img')?.complete);
+    const afterLoad = await images.first().boundingBox();
+    assert.equal(afterLoad.width, beforeLoad.width);
+    assert.equal(afterLoad.height, beforeLoad.height);
+    assert.ok((await tab.boundingBox()).height >= firstHeight - 1);
+    assert.ok(await page.evaluate((height) => window.searchHeights.every((value) => value >= height - 1), firstHeight));
+    await tab.evaluate(() => window.searchHeightObserver.disconnect());
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => !document.querySelector('[data-controller="porn-search"]').style.minHeight);
+    assert.ok((await tab.boundingBox()).height < firstHeight, 'Viewport resizing must recalculate the reserved space');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByRole('link', { name: 'back', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    state.searchPages[1] = [shortPost];
+    await page.locator('#tags').fill('new_landscape');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#pornsearch_results img').length === 1);
+    assert.ok((await tab.boundingBox()).height < firstHeight, 'A new search must start with its own height');
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    const beforeClear = (await tab.boundingBox()).height;
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await tab.evaluate((element) => element.style.minHeight), '');
+    assert.ok((await tab.boundingBox()).height < beforeClear);
+    assert.deepEqual(errors, []);
   },
 );
 
