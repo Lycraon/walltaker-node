@@ -2,16 +2,23 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "allowJs": true,
     "types": ["node"]
   },
   "include": [
     "src/**/*.d.ts",
     "src/**/*.spec.ts",
+    "src/**/*.spec.js",
     "src/**/*.test.ts",
+    "src/**/*.test.js",
     "src/**/*.mock.ts",
+    "src/**/*.mock.js",
     "frontend/**/*.d.ts",
     "frontend/**/*.spec.ts",
+    "frontend/**/*.spec.js",
     "frontend/**/*.test.ts",
-    "frontend/**/*.mock.ts"
+    "frontend/**/*.test.js",
+    "frontend/**/*.mock.ts",
+    "frontend/**/*.mock.js"
   ]
 }

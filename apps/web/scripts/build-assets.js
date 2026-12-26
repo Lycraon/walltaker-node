@@ -78,7 +78,7 @@ export async function buildAssets() {
     'messages.css',
     'news-room.css',
   ].map( (name) =>
-     join(sourceRoot, 'public', name),
+    join(sourceRoot, 'public', name),
   );
 
   const assetStyleSheets = await filesIn(join(sourceRoot, 'app/assets/stylesheets'),['.css']);
