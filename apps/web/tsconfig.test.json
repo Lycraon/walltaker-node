@@ -19,6 +19,13 @@
     "frontend/**/*.test.ts",
     "frontend/**/*.test.js",
     "frontend/**/*.mock.ts",
-    "frontend/**/*.mock.js"
+    "frontend/**/*.mock.js",
+    "test/**/*.d.ts",
+    "test/**/*.spec.ts",
+    "test/**/*.spec.js",
+    "test/**/*.test.ts",
+    "test/**/*.test.js",
+    "test/**/*.mock.ts",
+    "test/**/*.mock.js"
   ]
 }
