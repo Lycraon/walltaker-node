@@ -214,6 +214,14 @@ export function watchAssets() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await buildAssets();
-  if (process.argv.includes('--watch')) watchAssets();
+  let watching = false;
+  try {
+    await buildAssets();
+    if (process.argv.includes('--watch')) {
+      watchAssets();
+      watching = true;
+    }
+  } finally {
+    if (!watching) await esbuild.closeBuild();
+  }
 }
