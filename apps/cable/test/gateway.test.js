@@ -505,8 +505,10 @@ test('native pong deadlines reset from now, quiet healthy sockets renew leases, 
   d.send('subscribe', identifier('Turbo::StreamsChannel', { signed_stream_name: signed('other') }));
   await d.next();
   c.ws.close();
-  await delay(100);
-  assert.equal(state.heartbeats, before);
+  const afterClose = state.heartbeats;
+  await delay(140);
+  assert.equal(afterClose, before, 'opening an closing connextion does not result in the same connection count!');
+  assert.equal(state.heartbeats, afterClose, 'connection count changed after close');
   assert.equal(d.closed, false);
 });
 test('stalled sockets are removed after bounded pong timeout even after many previous good pongs', async (t) => {
