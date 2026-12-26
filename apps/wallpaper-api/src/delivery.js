@@ -204,8 +204,8 @@ export function createNativeDelivery({
       const link = graph.links.find((row) => String(row.id) === String(event.link_id)),
         past = graph.past_links.find((row) => String(row.id) === String(event.past_link_id));
       if (link && past) {
-        await linkPage(graph, link.id);
         await queue.enqueue('link:' + link.id);
+        await linkPage(graph, link.id);
         await updateUser(link.user_id);
         if (past.set_by_id) await updateUser(past.set_by_id);
         await change(graph, 'link_details_' + link.id, 'replace', 'link_details_' + link.id, 'links/details', {
@@ -216,8 +216,8 @@ export function createNativeDelivery({
       }
     } else if (kind === 'reaction') {
       if (linkIds(graph).has(String(event.link_id))) {
-        await linkPage(graph, event.link_id);
         await queue.enqueue('link:' + event.link_id);
+        await linkPage(graph, event.link_id);
         await updateUser(graph.links.find((l) => String(l.id) === String(event.link_id)).user_id);
         for (const comment of graph.comments
           .filter((row) => (event.comment_ids || []).map(String).includes(String(row.id)))

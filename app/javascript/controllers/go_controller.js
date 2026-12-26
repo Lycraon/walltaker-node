@@ -4,6 +4,7 @@ function getControls() {
   const controls = document.createElement('a');
   controls.className = 'link--anchor-shade';
   controls.setAttribute('aria-label', 'Open link');
+  controls.dataset.turboFrame = '_top';
 
   return controls;
 }
