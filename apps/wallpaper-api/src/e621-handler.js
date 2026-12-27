@@ -18,7 +18,7 @@ export function createE621Handler({ secretKeyBase, service }) {
     const supplied = Buffer.from(request.headers.authorization || '');
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
       return send(403, { message: 'Forbidden.' });
-    const operation = /^\/_internal\/e621\/(query|search|select|post)$/.exec(url.pathname)?.[1];
+    const operation = /^\/_internal\/e621\/(query|search|search_page|select|post)$/.exec(url.pathname)?.[1];
     if (!operation) return send(404, { message: 'Not found.' });
     if (request.method !== 'POST') return send(405, { message: 'POST required.' });
     try {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
+import { filteredTags, searchFilters } from './e621-search.js';
 
 export const wizardSteps = [
   'intro',
@@ -258,16 +259,33 @@ async function e621(ctx, results = false) {
   const data = await searchData(ctx);
   if (!data) return;
   const input = values(ctx);
+  const filters = data.link ? searchFilters(input) : {};
+  const requestedPage = Number(input.page_number) || 1;
+  let pageNumber = Math.max(1, Math.min(750, Math.floor(requestedPage))),
+    totalPages = 1;
+  const randomSeed =
+    input.page_number && /^\d{1,10}$/.test(input.random_seed || '')
+      ? input.random_seed
+      : String(randomBytes(4).readUInt32BE());
   let posts = [],
     unavailable = false;
   if (results)
     try {
-      posts = await ctx.call('e621', 'search', {
-        ...pick(input, ['tags', 'after', 'before']),
-        tags: input.tags || '',
-        limit: 15,
-        policy: data.policy,
-      });
+      if (data.link) {
+        const result = await ctx.call('e621', 'search_page', {
+          tags: filteredTags(input.tags || '', filters, randomSeed),
+          page: pageNumber,
+          limit: 15,
+          policy: data.policy,
+        });
+        ({ posts, page: pageNumber, totalPages } = result);
+      } else
+        posts = await ctx.call('e621', 'search', {
+          ...pick(input, ['tags', 'after', 'before']),
+          tags: input.tags || '',
+          limit: 15,
+          policy: data.policy,
+        });
     } catch (error) {
       if (error.status !== 503) throw error;
       unavailable = true;
@@ -275,7 +293,10 @@ async function e621(ctx, results = false) {
   return page(ctx, results ? 'wallpaper-e621-results' : 'wallpaper-e621', {
     ...data,
     tags: input.tags || '',
-    pageNumber: Math.max(1, Number(input.page_number) || 1),
+    filters,
+    randomSeed,
+    pageNumber,
+    totalPages,
     posts,
     unavailable,
     fullRerender: !!input.full_rerender,

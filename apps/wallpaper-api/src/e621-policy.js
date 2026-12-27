@@ -16,7 +16,16 @@ export function buildSearch(input) {
     if (cursor != null && cursor !== '' && !validPostId(cursor)) throw new CommandError(422, 'Invalid search cursor.');
   }
   // The previous Rails request appended before last when both were supplied.
-  const page = input.before ? `a${input.before}` : input.after ? `b${input.after}` : null;
+  if (input.page != null && (!Number.isInteger(input.page) || input.page < 1 || input.page > 750))
+    throw new CommandError(422, 'Invalid search page.');
+  const page =
+    input.page != null
+      ? String(input.page)
+      : input.before
+        ? `a${input.before}`
+        : input.after
+          ? `b${input.after}`
+          : null;
   if (input.policy == null) return { tags, limit, page, suffix: '', blacklist: '', videos: true };
   const policy = input.policy;
   if (

@@ -87,7 +87,7 @@ const groups = {
     namespace: 'walltaker:links:commands:v1',
     operations: ['list', 'create', 'update', 'destroy', 'toggle-ability', 'export', 'wizard-start', 'wizard-apply'],
   },
-  e621: { namespace: 'walltaker:e621:commands:v1', operations: ['query', 'search', 'select', 'post'] },
+  e621: { namespace: 'walltaker:e621:commands:v1', operations: ['query', 'search', 'search_page', 'select', 'post'] },
   automation: { namespace: 'walltaker:automation:commands:v1', operations: ['newsroom'] },
   blazer: {
     namespace: 'walltaker:blazer:commands:v1',
