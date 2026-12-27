@@ -93,7 +93,7 @@ async function fixture(
     },
   });
   const graph = () => ({
-    links: [state.link],
+    links: [state.link, ...(state.otherLinks || [])],
     users: [user, other],
     abilities: state.masterOnly ? [{ id: 1, link_id: 12, ability: 'is_master_only' }] : [],
     memberships: state.memberships,
@@ -115,8 +115,12 @@ async function fixture(
       if (op === 'csrf') return { verified: input.tokens.includes('valid') };
       if (op === 'authorize') return { allowed: true };
       if (op === 'link') {
-        if (!['12', 'alias'].includes(input.identifier)) throw new HttpError(404, 'Private link');
-        return { link_id: 12, graph: graph() };
+        const link =
+          input.identifier === 'alias'
+            ? state.link
+            : graph().links.find((link) => String(link.id) === input.identifier);
+        if (!link) throw new HttpError(404, 'Private link');
+        return { link_id: link.id, graph: graph() };
       }
       if (op === 'hydrate') return { graph: graph() };
       if (op === 'user') return { user_id: 7, graph: graph() };
@@ -744,6 +748,199 @@ test(
     assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
     assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), false);
     assert.equal(await page.getByLabel('Safe', { exact: true }).isChecked(), false);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'e621 search preferences follow navigation between links, reloads, tabs and browser sessions',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    state.searchCount = 91;
+    state.otherLinks = [{ ...initial, id: 13 }];
+    state.similarLinkId = 13;
+    state.pastLinks = [{ id: 1, link_id: 12, created_at: new Date().toISOString() }];
+    state.memberships = [{ id: 1, user_id: 7, kink_id: 21 }];
+    state.kinks = [{ id: 21, name: 'owner_kink', works_on_e621: true }];
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const errors = [];
+    const newContext = async (options = {}) => {
+      const context = await browser.newContext(options);
+      context.on('page', (page) => {
+        page.setDefaultTimeout(10000);
+        page.on('pageerror', (error) => errors.push(error.message));
+      });
+      await context.addInitScript((origin) => {
+        if (location.origin === origin) localStorage.setItem('age', 'true');
+      }, base);
+      await context.route('**/*', (route) => {
+        const request = route.request(),
+          url = new URL(request.url());
+        if (request.resourceType() === 'image')
+          return route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>',
+          });
+        return url.origin === base ? route.continue() : route.abort();
+      });
+      return context;
+    };
+    const fields = (page) =>
+      page.locator('form.e621-search').evaluate((form) => {
+        const names = ['tags', 'sort', 'min_score', 'favorited_by', 'filetype', 'rating_e', 'rating_q', 'rating_s'];
+        return Object.fromEntries(
+          names.map((name) => {
+            const input = form.elements.namedItem(name);
+            return [name, input.type === 'checkbox' ? input.checked : input.value];
+          }),
+        );
+      });
+    let context = await newContext(),
+      page = await context.newPage();
+    await page.goto(base + '/links/alias');
+    await page.locator('#tags').fill('cat dog');
+    await page.getByLabel('Sort by').selectOption('random');
+    await page.getByLabel('Minimum Score:').fill('0');
+    await page.getByLabel('Favorited by:').fill('Example_User');
+    await page.getByLabel('Filetype').selectOption('image');
+    await page.locator('.e621-rating--e').click();
+    await page.locator('.e621-rating--q').click();
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page
+      .getByRole('navigation', { name: 'Search result pages' })
+      .getByRole('link', { name: '3', exact: true })
+      .click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
+    const submittedTags = state.calls.findLast((call) => call.op === 'search_page').input.tags;
+    assert.match(submittedTags, /order:random randseed:\d+/);
+    await page.locator('#tags').fill('cat dog pending');
+    await page.getByLabel('Sort by').selectOption('score');
+    await page.getByLabel('Minimum Score:').fill('42');
+    await page.getByLabel('Favorited by:').fill('Draft_User');
+    await page.getByLabel('Filetype').selectOption('video');
+    await page.locator('.e621-rating--q').click();
+    await page.locator('.e621-rating--s').click();
+    await page.locator('#kink_21 a').click();
+    const draft = await fields(page);
+    assert.equal(draft.tags, 'cat dog pending owner_kink');
+    const beforeReload = state.calls.filter((call) => call.op === 'search_page').length;
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, beforeReload + 1);
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+
+    const otherPage = await context.newPage();
+    await otherPage.goto(base + '/links/12');
+    await otherPage.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.deepEqual(await fields(otherPage), draft);
+    await otherPage.close();
+    await page.getByRole('link', { name: 'Try another link', exact: true }).click();
+    await page.waitForURL(base + '/links/13');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+    await page.locator('#tags').fill('fox');
+    await page.getByLabel('Sort by').selectOption('oldest');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    const sharedDraft = await fields(page);
+    const sharedTags = state.calls.findLast((call) => call.op === 'search_page').input.tags;
+    state.link.blacklist = 'updated_blacklist';
+    await page.goBack();
+    await page.waitForURL(base + '/links/alias');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.policy.blacklist, 'updated_blacklist');
+
+    const saved = await context.storageState();
+    await context.close();
+    context = await newContext({ storageState: saved });
+    page = await context.newPage();
+    await page.goto(base + '/links/12');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
+    assert.equal(await page.locator('[data-porn-search-target="thumbnail"][aria-pressed="true"]').count(), 0);
+    state.searchCount = 1;
+    state.link.theme = 'updated_theme';
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.policy.theme, 'updated_theme');
+
+    let releaseRestore;
+    const restoreReleased = new Promise((resolve) => {
+      releaseRestore = resolve;
+    });
+    t.after(() => releaseRestore());
+    await page.route('**/porn_search/search?**', async (route) => {
+      await restoreReleased;
+      await route.continue();
+    });
+    const restoring = page.waitForRequest((request) => new URL(request.url()).pathname === '/porn_search/search');
+    await page.reload();
+    await restoring;
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    releaseRestore();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#pornsearch_results')?.hasAttribute('complete') &&
+        !document.querySelector('#pornsearch_results').hasAttribute('aria-busy'),
+    );
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    await page.unroute('**/porn_search/search?**');
+    const afterClear = state.calls.filter((call) => call.op === 'search_page').length;
+    await page.reload();
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'latest');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '');
+    assert.equal(await page.getByLabel('Favorited by:').inputValue(), '');
+    assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, afterClear);
+    await page.evaluate(() => localStorage.setItem('walltaker:e621-search:v1', 'invalid json'));
+    await page.reload();
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, afterClear);
+    await page.goto(base + '/links/13');
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    await page.locator('#tags').fill('draft for every link');
+    await page.getByLabel('Minimum Score:').fill('17');
+    await page.goto(base + '/links/12');
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), 'draft for every link');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '17');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    await page.evaluate(() => {
+      const key = 'walltaker:e621-search:v1';
+      const saved = JSON.parse(localStorage.getItem(key));
+      saved.draft.tags = 'latest settings from another link';
+      localStorage.setItem(key, JSON.stringify(saved));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    assert.equal(await page.locator('#tags').inputValue(), 'latest settings from another link');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '17');
     assert.deepEqual(errors, []);
   },
 );

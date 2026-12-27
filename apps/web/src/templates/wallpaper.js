@@ -208,7 +208,8 @@ export function selector(v, l) {
       data-tabs-target="tab"
       data-title="Search"
       data-controller="porn-search"
-      data-action="turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize"
+      data-action="input->porn-search#save_search change->porn-search#save_search turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize pageshow@window->porn-search#restore_page"
+      data-porn-search-link-id-value="${l.id}"
       data-porn-search-seconds-since-last-wallpaper-value="${seconds}"
     >
       <dialog class="modal" data-porn-search-target="modal">
@@ -993,7 +994,7 @@ export function e621Results(v) {
   const firstPage = Math.max(1, v.pageNumber - 2),
     lastPage = Math.min(totalPages, v.pageNumber + 2);
   return html`<turbo-frame id="pornsearch_results" ${v.link ? html`data-porn-search-target="results"` : empty}
-    >${
+    >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber })}"></template>` : empty}${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
         : v.posts.length
@@ -1046,6 +1047,7 @@ export function e621(v) {
   return html`<turbo-frame id="pornsearch"
     >${e621Input(v)}${v.link && kinks(v, v.link).length ? html`<br /><strong>Some of ${owner(v, v.link)?.username}'s kinks:</strong>${kinkTools(v)}` : empty}<turbo-frame
       id="pornsearch_results"
+      ${v.link ? html`data-porn-search-target="results"` : empty}
       >${v.unavailable ? html`<p>Search is temporarily unavailable. Please try again shortly.</p>` : empty}</turbo-frame
     ></turbo-frame
   >`;
