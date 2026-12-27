@@ -86,7 +86,8 @@ overflow. Toggling must not submit a search or leave reserved blank space below 
 Suggested kink tags use the selected-image outline when their exact,
 case-insensitive tag is present in the search field. Clicking or typing a tag
 highlights it; deleting it or using Clear removes the highlight. Partial names
-and excluded tags do not match. Clicking an included tag does not duplicate it.
+and excluded tags do not match. Clicking an included tag removes all exact matches
+from the search field and clears its highlight; clicking it again adds it back.
 Enter/Space work on the shortcuts. Highlights are derived from the field rather
 than stored separately, so saved drafts, pagination and refreshed suggestion
 frames stay synchronized. Verify valid and untested tags in both themes.

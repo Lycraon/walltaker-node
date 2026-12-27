@@ -197,8 +197,14 @@ class PornSearchController extends Controller {
   add_kink(e) {
     e.preventDefault();
     const kink = e.currentTarget.dataset.kink;
-    if (!this.search_tags().has(kink.toLowerCase()))
+    if (this.search_tags().has(kink.toLowerCase())) {
+      this.tagsTarget.value = this.tagsTarget.value
+        .split(/\s+/)
+        .filter((tag) => tag && tag.toLowerCase() !== kink.toLowerCase())
+        .join(' ');
+    } else {
       this.tagsTarget.value = [this.tagsTarget.value.trim(), kink].filter(Boolean).join(' ');
+    }
     this.save_search();
     this.tagsTarget.focus();
   }

@@ -1358,7 +1358,7 @@ test(
 );
 
 test(
-  'search kink highlights follow clicks, exact typed tags, deletion, restored drafts and Turbo frames',
+  'search kink highlights follow toggles, exact typed tags, deletion, restored drafts and Turbo frames',
   { skip: !process.env.WALLTAKER_TEST_BROWSER },
   async (t) => {
     const { chromium } = await import('playwright-core');
@@ -1415,7 +1415,12 @@ test(
     assert.equal(await input.inputValue(), 'owner_kink');
     assert.deepEqual(await pressed(), ['true', 'false', 'false']);
     await owner.click();
-    assert.equal(await input.inputValue(), 'owner_kink', 'Clicking an included tag must not duplicate it');
+    assert.equal(await input.inputValue(), '', 'Clicking an included tag must remove it');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    await page.reload();
+    await owner.waitFor();
+    assert.equal(await input.inputValue(), '', 'Removing a tag must update the saved draft');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
     await input.fill('unrelated another_kink');
     assert.deepEqual(await pressed(), ['false', 'true', 'false']);
     await input.fill('another_kink_extra -owner_kink');
@@ -1428,15 +1433,29 @@ test(
     })));
     if (firstChip.y === nextChip.y) assert.ok(nextChip.left - firstChip.right >= 14, 'Selected chip outlines must not overlap');
     await owner.click();
-    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink');
+    assert.equal(await input.inputValue(), 'another_kink');
+    assert.deepEqual(await pressed(), ['false', 'true', 'false']);
+    await input.fill('owner owner_kink OWNER_KINK -owner_kink owner_kink_extra another_kink');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'owner -owner_kink owner_kink_extra another_kink', 'Remove all exact matches while keeping other query terms');
+    assert.deepEqual(await pressed(), ['false', 'true', 'true']);
+    await input.fill('OWNER_KINK   another_kink');
     await short.focus();
     await page.keyboard.press('Space');
     assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink owner');
     assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await short.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink');
+    assert.deepEqual(await pressed(), ['true', 'true', 'false']);
+    await short.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
     assert.equal(state.calls.filter((call) => call.op === 'search_page').length, 0, 'Editing tags must not submit a search');
     await page.reload();
     await owner.waitFor();
-    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink owner');
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink owner');
     assert.deepEqual(await pressed(), ['true', 'true', 'true']);
     const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === '/porn_search/search/kinks_for/12');
     await page.locator('#kink_tools').evaluate((frame) => { frame.src = '/porn_search/search/kinks_for/12'; });
