@@ -60,6 +60,7 @@ async function fixture(
     unavailable,
     masterOnly,
     similarLinkId: 12,
+    sentHistory: [],
   };
   const cache = new Map();
   const e621Service = createE621Service({
@@ -81,7 +82,7 @@ async function fixture(
           id: result.id,
           files: {
             meta: { ext: 'png' },
-            original: post.file,
+            original: result.file,
             preview: { ...result.preview, jpg: result.preview.url, webp: null },
             sample: { jpg: post.sample.url, webp: null },
           },
@@ -123,6 +124,24 @@ async function fixture(
         return { link_id: link.id, graph: graph() };
       }
       if (op === 'hydrate') return { graph: graph() };
+      if (op === 'sent-posts') {
+        const recipient = graph().links.find((link) => String(link.id) === String(input.link_id)).user_id;
+        return {
+          post_ids: input.posts
+            .filter(
+              (candidate) =>
+                !state.anonymous &&
+                state.sentHistory.some(
+                  (sent) =>
+                    sent.set_by_id === user.id &&
+                    sent.user_id === recipient &&
+                    (String(sent.e621_post_id) === String(candidate.id) ||
+                      (candidate.url && sent.post_url === candidate.url)),
+                ),
+            )
+            .map((candidate) => String(candidate.id)),
+        };
+      }
       if (op === 'user') return { user_id: 7, graph: graph() };
       if (op === 'thread') return { thread_id: 3, graph: graph() };
     }
@@ -176,7 +195,15 @@ async function fixture(
       }
       return {};
     }
-    if (group === 'wallpaper') return op === 'history' ? [{ ...post, post_url: post.file.url, id: 1 }] : {};
+    if (group === 'wallpaper') {
+      if (op === 'history') return [{ ...post, post_url: post.file.url, id: 1 }];
+      if (op === 'update') {
+        const link = graph().links.find((link) => link.id === input.link_id);
+        Object.assign(link, { e621_post_id: input.post_id, set_by_id: input.set_by_id });
+        state.sentHistory.push({ ...input, user_id: link.user_id, e621_post_id: input.post_id });
+      }
+      return {};
+    }
     if (group === 'e621') {
       if (state.unavailable) throw new HttpError(503, 'Unavailable');
       return e621Service[op](input);
@@ -543,7 +570,123 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
   assert.ok(state.calls.some((c) => c.group === 'e621' && c.op === 'search_page' && c.input.tags === 'owner_kink'));
 });
 
+test('e621 results mark only this sender’s previous sends to the current recipient', async (t) => {
+  const { state, get } = await fixture(t);
+  state.otherLinks = [
+    { ...initial, id: 13 },
+    { ...initial, id: 14, user_id: 8 },
+  ];
+  state.searchPosts = [post, { ...post, id: 998, file: { url: post.file.url.replaceAll('c', 'd') } }];
+  state.sentHistory = [
+    { set_by_id: 7, user_id: 7, link_id: 13, e621_post_id: 999 },
+    { set_by_id: 8, user_id: 7, link_id: 12, e621_post_id: 998 },
+    { set_by_id: 7, user_id: 8, link_id: 14, e621_post_id: 998 },
+  ];
+  for (const id of [12, 13, 14]) {
+    const response = await get('/porn_search/search?link=' + id);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const buttons = [...html.matchAll(/data-post-id="(\d+)"[^>]*>([\s\S]*?)<\/button>/g)];
+    assert.deepEqual(
+      buttons.filter(([, , body]) => body.includes('e621-sent-badge')).map(([, postId]) => postId),
+      [id === 14 ? '998' : '999'],
+    );
+    assert.match(html, /name="checkmark-circle"/);
+    assert.match(html, /Previously sent to (Alice|Bob)/);
+  }
+  state.anonymous = true;
+  const calls = state.calls.filter((call) => call.op === 'sent-posts').length;
+  assert.doesNotMatch(await (await get('/porn_search/search?link=12')).text(), /e621-sent-badge/);
+  assert.equal(state.calls.filter((call) => call.op === 'sent-posts').length, calls);
+});
+
 // Optional real-Turbo regression: WALLTAKER_TEST_BROWSER=/path/to/chromium
+test(
+  'sent badges follow theme colors, preserve selection and appear on retained results after sending',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.searchPosts = [post, { ...post, id: 998, file: { url: post.file.url.replaceAll('c', 'd') } }];
+    state.sentHistory = [{ set_by_id: 7, user_id: 7, link_id: 13, e621_post_id: 999 }];
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript((origin) => {
+      if (location.origin === origin) localStorage.setItem('age', 'true');
+    }, base);
+    await page.route('**/*', (route) => {
+      if (route.request().resourceType() === 'image')
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>',
+        });
+      return new URL(route.request().url()).origin === base ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/links/12');
+    await page.locator('#tags').fill('cat');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    const first = page.locator('[data-post-id="999"]'),
+      second = page.locator('[data-post-id="998"]');
+    const badge = first.locator('.e621-sent-badge');
+    await badge.waitFor();
+    assert.equal(await second.locator('.e621-sent-badge').count(), 0);
+    assert.equal(await badge.locator('ion-icon').getAttribute('name'), 'checkmark-circle');
+    assert.equal(await badge.getAttribute('aria-label'), 'Previously sent to Alice');
+    for (const [theme, background, color] of [
+      ['force-light', 'rgb(13, 71, 161)', 'rgb(255, 255, 255)'],
+      ['force-dark', 'rgb(255, 179, 0)', 'rgb(33, 33, 33)'],
+    ]) {
+      await page.evaluate((theme) => {
+        document.documentElement.classList.remove('force-light', 'force-dark');
+        document.documentElement.classList.add(theme);
+      }, theme);
+      assert.deepEqual(
+        await badge.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]),
+        [background, color],
+      );
+    }
+    await first.scrollIntoViewIfNeeded();
+    const imageBox = await first.locator('img').boundingBox(),
+      badgeBox = await badge.boundingBox(),
+      iconBox = await badge.locator('ion-icon').boundingBox();
+    const rootFontSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.ok(Math.abs(badgeBox.width - rootFontSize * 1.75 * 0.9) < 0.1);
+    assert.ok(Math.abs(badgeBox.width - badgeBox.height) < 0.1);
+    assert.ok(Math.abs(iconBox.x + iconBox.width / 2 - (badgeBox.x + badgeBox.width / 2)) < 0.1);
+    assert.ok(Math.abs(iconBox.y + iconBox.height / 2 - (badgeBox.y + badgeBox.height / 2)) < 0.1);
+    const rightGap = imageBox.x + imageBox.width - (badgeBox.x + badgeBox.width),
+      bottomGap = imageBox.y + imageBox.height - (badgeBox.y + badgeBox.height);
+    assert.ok(Math.abs(rightGap - rootFontSize * 0.25) < 0.1);
+    assert.ok(Math.abs(rightGap - bottomGap) < 0.1);
+    assert.ok(
+      badgeBox.x > imageBox.x + imageBox.width / 2 && badgeBox.x + badgeBox.width <= imageBox.x + imageBox.width,
+    );
+    assert.ok(
+      badgeBox.y > imageBox.y + imageBox.height / 2 && badgeBox.y + badgeBox.height <= imageBox.y + imageBox.height,
+    );
+    await page.mouse.click(badgeBox.x + badgeBox.width / 2, badgeBox.y + badgeBox.height / 2);
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    await second.click();
+    await page.getByRole('button', { name: 'Set Wallpaper', exact: true }).click();
+    await second.locator('.e621-sent-badge').waitFor();
+    assert.equal(await first.locator('.e621-sent-badge').count(), 1);
+    assert.equal(await page.locator('#tags').inputValue(), 'cat');
+    await page.reload();
+    await second.locator('.e621-sent-badge').waitFor();
+    assert.equal(await first.locator('.e621-sent-badge').count(), 1);
+    assert.deepEqual(errors, []);
+  },
+);
+
 test(
   'embedded e621 search supports filters, additive kinks, bounded pages and confirmed selection',
   { skip: !process.env.WALLTAKER_TEST_BROWSER },

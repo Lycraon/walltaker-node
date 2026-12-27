@@ -120,6 +120,38 @@ export function createBrowserData({ pool, sessions, store, accounts }) {
           }
         }
         result.graph = await graph();
+      } else if (operation === 'sent-posts') {
+        if (
+          !browserId(input.link_id) ||
+          !Array.isArray(input.posts) ||
+          input.posts.length > 150 ||
+          input.posts.some(
+            (post) =>
+              !post ||
+              !browserId(post.id) ||
+              (post.url != null && (typeof post.url !== 'string' || post.url.length > 2048)),
+          )
+        )
+          fail(422, 'Invalid sent-post lookup.');
+        const link = await one(
+          c,
+          `SELECT l.user_id FROM links l JOIN users u ON u.id=l.user_id
+           WHERE l.id=$1 AND u.deleted_at IS NULL AND ${access('l')}`,
+          [input.link_id, viewer],
+        );
+        if (!link) fail(404, 'This link is not available.');
+        result = { post_ids: [] };
+        if (viewer && input.posts.length) {
+          const matches = await rows(
+            c,
+            `SELECT DISTINCT candidate.id FROM unnest($3::bigint[],$4::text[]) AS candidate(id,post_url)
+             WHERE EXISTS(SELECT 1 FROM past_links p
+               WHERE p.set_by_id=$1 AND p.user_id=$2
+                 AND (p.e621_post_id=candidate.id OR p.post_url=candidate.post_url))`,
+            [viewer, link.user_id, input.posts.map((post) => post.id), input.posts.map((post) => post.url || null)],
+          );
+          result.post_ids = matches.map((post) => String(post.id));
+        }
       } else if (operation === 'link') {
         const identifier = input.identifier;
         if (typeof identifier !== 'string' && !Number.isSafeInteger(identifier)) fail(404, 'Link not found.');

@@ -810,10 +810,40 @@ turbo-frame#pornsearch_results .results form {
 }
 
 turbo-frame#pornsearch_results .results form button {
+  position: relative;
   display: block;
   background: none;
   padding: 0;
   width: 100%;
+}
+
+turbo-frame#pornsearch_results .results form button img {
+  display: block;
+}
+
+.e621-sent-badge {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  width: 1.575rem;
+  height: 1.575rem;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  pointer-events: none;
+}
+
+turbo-frame#pornsearch_results .e621-sent-badge ion-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  /* Allow for the icon's SVG padding, then scale it to 90%. */
+  width: calc(90% * 512 / 416);
+  height: calc(90% * 512 / 416);
+  transform: translate(-50%, -50%);
 }
 
 turbo-frame#pornsearch_results .results button[aria-pressed='true'] {

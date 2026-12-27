@@ -268,6 +268,7 @@ async function e621(ctx, results = false) {
       ? input.random_seed
       : String(randomBytes(4).readUInt32BE());
   let posts = [],
+    sentPostIds = [],
     unavailable = false;
   if (results)
     try {
@@ -279,6 +280,13 @@ async function e621(ctx, results = false) {
           policy: data.policy,
         });
         ({ posts, page: pageNumber, totalPages } = result);
+        if (ctx.auth.user && posts.length) {
+          const sent = await ctx.call('browser', 'sent-posts', {
+            link_id: data.link.id,
+            posts: posts.map((post) => ({ id: post.id, url: post.file?.url || null })),
+          });
+          sentPostIds = sent.post_ids;
+        }
       } else
         posts = await ctx.call('e621', 'search', {
           ...pick(input, ['tags', 'after', 'before']),
@@ -298,6 +306,7 @@ async function e621(ctx, results = false) {
     pageNumber,
     totalPages,
     posts,
+    sentPostIds,
     unavailable,
     fullRerender: !!input.full_rerender,
     status: unavailable ? 503 : 200,

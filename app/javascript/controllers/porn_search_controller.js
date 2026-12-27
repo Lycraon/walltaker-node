@@ -11,13 +11,15 @@ import {
 } from 'modules/e621_search_state';
 
 class PornSearchController extends Controller {
-  static targets = ['thumbnail', 'search', 'tags', 'results', 'query', 'selectionActions', 'postLink'];
+  static targets = ['thumbnail', 'search', 'tags', 'results', 'query', 'selectionActions', 'postLink', 'sentBadge'];
   static values = {
     secondsSinceLastWallpaper: Number,
     linkId: String,
+    sentPostId: String,
   };
 
   connect() {
+    this.thumbnailTargets.forEach((button) => this.thumbnailTargetConnected(button));
     this.timer = setInterval(() => {
       this.secondsSinceLastWallpaperValue++;
     }, 1000);
@@ -25,6 +27,16 @@ class PornSearchController extends Controller {
 
   disconnect() {
     clearInterval(this.timer);
+  }
+
+  thumbnailTargetConnected(button) {
+    if (
+      this.sentPostIdValue &&
+      button.dataset.postId === this.sentPostIdValue &&
+      this.hasSentBadgeTarget &&
+      !button.querySelector('.e621-sent-badge')
+    )
+      button.append(this.sentBadgeTarget.content.cloneNode(true));
   }
 
   get storageKey() {

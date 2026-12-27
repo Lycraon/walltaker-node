@@ -199,6 +199,9 @@ function linkFlashes(v) {
       .map(([, message]) => html`<div class="flash--danger">${message}</div>`)}
   </div>`;
 }
+function sentBadge(v) {
+  return html`<span class="e621-sent-badge" role="img" aria-label="Previously sent to ${owner(v, v.link)?.username}" title="Previously sent to ${owner(v, v.link)?.username}">${icon('checkmark-circle')}</span>`;
+}
 export function selector(v, l) {
   const seconds = latest(v, l) ? Math.max(0, (Date.now() - new Date(latest(v, l).created_at)) / 1000) : 86400;
   return html`<div class="tabs" data-controller="tabs">
@@ -210,8 +213,10 @@ export function selector(v, l) {
       data-controller="porn-search"
       data-action="input->porn-search#save_search change->porn-search#save_search turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize pageshow@window->porn-search#restore_page"
       data-porn-search-link-id-value="${l.id}"
+      data-porn-search-sent-post-id-value="${v.user && String(l.set_by_id) === String(v.user.id) ? l.e621_post_id || '' : ''}"
       data-porn-search-seconds-since-last-wallpaper-value="${seconds}"
     >
+      <template data-porn-search-target="sentBadge">${sentBadge({ ...v, link: l })}</template>
       <dialog class="modal" data-porn-search-target="modal">
         <h4>Confirm Wallpaper</h4>
         <p>This link's wallpaper was changed less than a minute ago, are you sure you want to overwrite it so soon?</p>
@@ -985,6 +990,7 @@ export function kinkTools(v) {
   >`;
 }
 export function e621Results(v) {
+  const sentPostIds = new Set((v.sentPostIds || []).map(String));
   const base = {
     tags: v.tags,
     ...(v.link ? { link: v.link.id, ...v.filters, random_seed: v.randomSeed } : { message_thread: v.thread_id }),
@@ -1024,6 +1030,7 @@ export function e621Results(v) {
                           ${v.link ? html`data-porn-search-target="thumbnail" data-action="click->porn-search#click_thumbnail" data-post-id="${post.id}" aria-pressed="false"` : empty}
                         >
                           <img src="${v.media(post.preview.url)}" ${v.link && Number.isInteger(post.preview.width) && post.preview.width > 0 && Number.isInteger(post.preview.height) && post.preview.height > 0 ? html`width="${post.preview.width}" height="${post.preview.height}"` : empty} alt="Select post ${post.id}" />
+                          ${v.link && sentPostIds.has(String(post.id)) ? sentBadge(v) : empty}
                         </button>
                       </form>`
                     : html`<strong>Blacklisted</strong>`,
