@@ -999,23 +999,24 @@ export function e621Results(v) {
   const totalPages = v.totalPages || 1;
   const firstPage = Math.max(1, v.pageNumber - 2),
     lastPage = Math.min(totalPages, v.pageNumber + 2);
+  const pageSelector = () => html`<div class="pornsearch_results__buttons">
+    ${
+      v.link
+        ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
+      <div class="e621-pages" role="navigation" aria-label="Search result pages">
+        <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
+        <span class="e621-pages__current" aria-current="page">${v.pageNumber}</span>
+        <span class="e621-pages__side">${Array.from({ length: lastPage - v.pageNumber }, (_, i) => html`<a href="${pageLink(v.pageNumber + i + 1)}">${v.pageNumber + i + 1}</a>`)}${lastPage < totalPages ? html`<span>…</span>` : empty}</span>
+      </div>${nav('next', pageLink(v.pageNumber + 1), v.pageNumber < totalPages)}`
+        : html`${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}`
+    }
+  </div>`;
   return html`<turbo-frame id="pornsearch_results" ${v.link ? html`data-porn-search-target="results"` : empty}
     >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber })}"></template>` : empty}${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
         : v.posts.length
-          ? html`<div class="pornsearch_results__buttons">
-                ${
-                  v.link
-                    ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
-                  <div class="e621-pages" role="navigation" aria-label="Search result pages">
-                    <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
-                    <span class="e621-pages__current" aria-current="page">${v.pageNumber}</span>
-                    <span class="e621-pages__side">${Array.from({ length: lastPage - v.pageNumber }, (_, i) => html`<a href="${pageLink(v.pageNumber + i + 1)}">${v.pageNumber + i + 1}</a>`)}${lastPage < totalPages ? html`<span>…</span>` : empty}</span>
-                  </div>${nav('next', pageLink(v.pageNumber + 1), v.pageNumber < totalPages)}`
-                    : html`${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}`
-                }
-              </div>
+          ? html`${pageSelector()}
               <div class="results">
                 ${v.posts.map((post) =>
                   post.preview?.url
@@ -1035,7 +1036,7 @@ export function e621Results(v) {
                       </form>`
                     : html`<strong>Blacklisted</strong>`,
                 )}
-              </div>${
+              </div>${v.link ? pageSelector() : empty}${
                 v.link
                   ? html`<div class="e621-selection-actions" data-porn-search-target="selectionActions" hidden>
                 <button type="button" data-action="click->porn-search#set_wallpaper">Set Wallpaper</button>

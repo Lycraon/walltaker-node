@@ -900,6 +900,10 @@ turbo-frame#pornsearch_results .e621-pages a {
   gap: 1.5rem;
 }
 
+.pornsearch_results__buttons + .e621-selection-actions {
+  margin-top: 2rem;
+}
+
 .e621-selection-actions[hidden] {
   display: none;
 }

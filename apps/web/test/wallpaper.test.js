@@ -735,18 +735,26 @@ test(
       assert.equal((await response).status(), status);
     };
     await search('cat', 200);
-    const currentPage = page.locator('[aria-current="page"]');
-    const pageNav = page.getByRole('navigation', { name: 'Search result pages' });
+    const currentPage = page.locator('[aria-current="page"]').first();
+    const pageNav = page.getByRole('navigation', { name: 'Search result pages' }).first();
     await page.locator('#pornsearch_results img').first().waitFor();
+    assert.equal(await page.getByRole('navigation', { name: 'Search result pages' }).count(), 2);
+    assert.equal(await page.locator('.results + .pornsearch_results__buttons + .e621-selection-actions').count(), 1);
+    const selectors = await page.locator('.pornsearch_results__buttons').evaluateAll((elements) =>
+      elements.map((element) => element.innerHTML),
+    );
+    assert.equal(selectors[0], selectors[1]);
     assert.equal(await currentPage.innerText(), '1');
     assert.equal(await page.locator('.pornsearch_results__buttons > a').first().getAttribute('aria-disabled'), 'true');
     assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3']);
     for (const number of [3, 4, 6, 7]) {
-      await pageNav.getByRole('link', { name: String(number), exact: true }).click();
+      const selector = number === 3 ? page.getByRole('navigation', { name: 'Search result pages' }).last() : pageNav;
+      await selector.getByRole('link', { name: String(number), exact: true }).click();
       await page.waitForFunction(
         (number) => document.querySelector('[aria-current="page"]')?.textContent === String(number),
         number,
       );
+      assert.deepEqual(await page.locator('[aria-current="page"]').allTextContents(), [String(number), String(number)]);
       if (number === 4) {
         assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3', '5', '6']);
         assert.match(await pageNav.innerText(), /….*2.*3.*4.*5.*6.*…/s);
@@ -781,7 +789,7 @@ test(
     assert.equal(await page.locator('#tags').inputValue(), 'cat dog');
     assert.equal(await page.getByLabel('Sort by').inputValue(), 'oldest');
     assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), true);
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).last().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, expectedTags);
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
@@ -959,6 +967,7 @@ test(
     await page.getByRole('button', { name: 'Search E621' }).click();
     await page
       .getByRole('navigation', { name: 'Search result pages' })
+      .first()
       .getByRole('link', { name: '3', exact: true })
       .click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
@@ -980,7 +989,7 @@ test(
     assert.deepEqual(await fields(page), draft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
     assert.equal(state.calls.filter((call) => call.op === 'search_page').length, beforeReload + 1);
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
     assert.deepEqual(await fields(page), draft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
@@ -999,7 +1008,7 @@ test(
     await page.getByLabel('Sort by').selectOption('oldest');
     await page.getByRole('button', { name: 'Search E621' }).click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     const sharedDraft = await fields(page);
     const sharedTags = state.calls.findLast((call) => call.op === 'search_page').input.tags;
@@ -1166,7 +1175,7 @@ test(
     });
     delayImages = true;
     const imageRequested = page.waitForRequest((request) => request.resourceType() === 'image');
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await imageRequested;
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     assert.equal(await images.count(), 1);
@@ -1188,14 +1197,14 @@ test(
     await page.waitForFunction(() => !document.querySelector('[data-controller="porn-search"]').style.minHeight);
     assert.ok((await tab.boundingBox()).height < firstHeight, 'Viewport resizing must recalculate the reserved space');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('link', { name: 'back', exact: true }).click();
+    await page.getByRole('link', { name: 'back', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
     state.searchPages[1] = [shortPost];
     await page.locator('#tags').fill('new_landscape');
     await page.getByRole('button', { name: 'Search E621' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#pornsearch_results img').length === 1);
     assert.ok((await tab.boundingBox()).height < firstHeight, 'A new search must start with its own height');
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     const beforeClear = (await tab.boundingBox()).height;
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
