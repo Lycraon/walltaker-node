@@ -53,6 +53,11 @@ export function kinks(v, l) {
 }
 export function kinkList(v, l, { editable = false, search = false } = {}) {
   const memberships = v.graph.memberships || [];
+  const matchingKinks = new Set(
+    v.user && !own(v, l)
+      ? memberships.filter((m) => String(m.user_id) === String(v.user.id)).map((m) => String(m.kink_id))
+      : [],
+  );
   return html`<turbo-frame id="kink_list" ${search ? html`target="pornsearch"` : empty}
     >${kinks(v, l).map((k) => {
       const starred = memberships.some(
@@ -63,7 +68,7 @@ export function kinkList(v, l, { editable = false, search = false } = {}) {
           href="${search ? queryURL('/porn_search/search', { tags: k.name, link: l.id, full_rerender: '1' }) : '/kinks/' + k.id}"
           target="${search ? '_self' : '_top'}"
           ${search ? html`data-action="click->porn-search#add_kink" data-kink="${k.name}"` : empty}
-          >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}</a
+          >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}${!editable && matchingKinks.has(String(k.id)) ? html` <span role="img" aria-label="In your kink list" title="In your kink list">${icon('heart', 'big heart')}</span>` : empty}</a
         >
         ${editable ? html`${button(icon(starred ? 'star' : 'star-outline'), '/kinks/' + k.id + '/star', v.csrf, { turbo: true })}${button(icon('trash'), '/kinks/' + k.id, v.csrf, { method: 'delete', turbo: true })}` : empty}
       </turbo-frame>`;
