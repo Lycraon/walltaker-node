@@ -21,6 +21,7 @@ const groups = {
       'profile-page',
       'settings',
       'link',
+      'sent-posts',
       'site',
       'site-clients',
       'thread',

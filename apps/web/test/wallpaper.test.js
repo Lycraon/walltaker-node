@@ -60,6 +60,7 @@ async function fixture(
     unavailable,
     masterOnly,
     similarLinkId: 12,
+    sentHistory: [],
   };
   const cache = new Map();
   const e621Service = createE621Service({
@@ -81,7 +82,7 @@ async function fixture(
           id: result.id,
           files: {
             meta: { ext: 'png' },
-            original: post.file,
+            original: result.file,
             preview: { ...result.preview, jpg: result.preview.url, webp: null },
             sample: { jpg: post.sample.url, webp: null },
           },
@@ -93,7 +94,7 @@ async function fixture(
     },
   });
   const graph = () => ({
-    links: [state.link],
+    links: [state.link, ...(state.otherLinks || [])],
     users: [user, other],
     abilities: state.masterOnly ? [{ id: 1, link_id: 12, ability: 'is_master_only' }] : [],
     memberships: state.memberships,
@@ -115,10 +116,32 @@ async function fixture(
       if (op === 'csrf') return { verified: input.tokens.includes('valid') };
       if (op === 'authorize') return { allowed: true };
       if (op === 'link') {
-        if (!['12', 'alias'].includes(input.identifier)) throw new HttpError(404, 'Private link');
-        return { link_id: 12, graph: graph() };
+        const link =
+          input.identifier === 'alias'
+            ? state.link
+            : graph().links.find((link) => String(link.id) === input.identifier);
+        if (!link) throw new HttpError(404, 'Private link');
+        return { link_id: link.id, graph: graph() };
       }
       if (op === 'hydrate') return { graph: graph() };
+      if (op === 'sent-posts') {
+        const recipient = graph().links.find((link) => String(link.id) === String(input.link_id)).user_id;
+        return {
+          post_ids: input.posts
+            .filter(
+              (candidate) =>
+                !state.anonymous &&
+                state.sentHistory.some(
+                  (sent) =>
+                    sent.set_by_id === user.id &&
+                    sent.user_id === recipient &&
+                    (String(sent.e621_post_id) === String(candidate.id) ||
+                      (candidate.url && sent.post_url === candidate.url)),
+                ),
+            )
+            .map((candidate) => String(candidate.id)),
+        };
+      }
       if (op === 'user') return { user_id: 7, graph: graph() };
       if (op === 'thread') return { thread_id: 3, graph: graph() };
     }
@@ -172,7 +195,15 @@ async function fixture(
       }
       return {};
     }
-    if (group === 'wallpaper') return op === 'history' ? [{ ...post, post_url: post.file.url, id: 1 }] : {};
+    if (group === 'wallpaper') {
+      if (op === 'history') return [{ ...post, post_url: post.file.url, id: 1 }];
+      if (op === 'update') {
+        const link = graph().links.find((link) => link.id === input.link_id);
+        Object.assign(link, { e621_post_id: input.post_id, set_by_id: input.set_by_id });
+        state.sentHistory.push({ ...input, user_id: link.user_id, e621_post_id: input.post_id });
+      }
+      return {};
+    }
     if (group === 'e621') {
       if (state.unavailable) throw new HttpError(503, 'Unavailable');
       return e621Service[op](input);
@@ -525,7 +556,7 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
     assert.doesNotMatch(body, /other_users_kink/);
     const href = /href="([^"]+)"\s+target="_self"/.exec(body)?.[1];
     assert.ok(href);
-    assert.match(body, /data-action="click->porn-search#add_kink" data-kink="owner_kink"/);
+    assert.match(body, /data-action="click->porn-search#add_kink keydown.space->porn-search#add_kink" data-kink="owner_kink"/);
     const selected = await get(href.replaceAll('&amp;', '&'), {
       headers: { 'turbo-frame': 'pornsearch_results', accept: 'text/vnd.turbo-stream.html' },
     });
@@ -539,7 +570,123 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
   assert.ok(state.calls.some((c) => c.group === 'e621' && c.op === 'search_page' && c.input.tags === 'owner_kink'));
 });
 
+test('e621 results mark only this sender’s previous sends to the current recipient', async (t) => {
+  const { state, get } = await fixture(t);
+  state.otherLinks = [
+    { ...initial, id: 13 },
+    { ...initial, id: 14, user_id: 8 },
+  ];
+  state.searchPosts = [post, { ...post, id: 998, file: { url: post.file.url.replaceAll('c', 'd') } }];
+  state.sentHistory = [
+    { set_by_id: 7, user_id: 7, link_id: 13, e621_post_id: 999 },
+    { set_by_id: 8, user_id: 7, link_id: 12, e621_post_id: 998 },
+    { set_by_id: 7, user_id: 8, link_id: 14, e621_post_id: 998 },
+  ];
+  for (const id of [12, 13, 14]) {
+    const response = await get('/porn_search/search?link=' + id);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const buttons = [...html.matchAll(/data-post-id="(\d+)"[^>]*>([\s\S]*?)<\/button>/g)];
+    assert.deepEqual(
+      buttons.filter(([, , body]) => body.includes('e621-sent-badge')).map(([, postId]) => postId),
+      [id === 14 ? '998' : '999'],
+    );
+    assert.match(html, /name="checkmark-circle"/);
+    assert.match(html, /Previously sent to (Alice|Bob)/);
+  }
+  state.anonymous = true;
+  const calls = state.calls.filter((call) => call.op === 'sent-posts').length;
+  assert.doesNotMatch(await (await get('/porn_search/search?link=12')).text(), /e621-sent-badge/);
+  assert.equal(state.calls.filter((call) => call.op === 'sent-posts').length, calls);
+});
+
 // Optional real-Turbo regression: WALLTAKER_TEST_BROWSER=/path/to/chromium
+test(
+  'sent badges follow theme colors, preserve selection and appear on retained results after sending',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.searchPosts = [post, { ...post, id: 998, file: { url: post.file.url.replaceAll('c', 'd') } }];
+    state.sentHistory = [{ set_by_id: 7, user_id: 7, link_id: 13, e621_post_id: 999 }];
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript((origin) => {
+      if (location.origin === origin) localStorage.setItem('age', 'true');
+    }, base);
+    await page.route('**/*', (route) => {
+      if (route.request().resourceType() === 'image')
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>',
+        });
+      return new URL(route.request().url()).origin === base ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/links/12');
+    await page.locator('#tags').fill('cat');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    const first = page.locator('[data-post-id="999"]'),
+      second = page.locator('[data-post-id="998"]');
+    const badge = first.locator('.e621-sent-badge');
+    await badge.waitFor();
+    assert.equal(await second.locator('.e621-sent-badge').count(), 0);
+    assert.equal(await badge.locator('ion-icon').getAttribute('name'), 'checkmark-circle');
+    assert.equal(await badge.getAttribute('aria-label'), 'Previously sent to Alice');
+    for (const [theme, background, color] of [
+      ['force-light', 'rgb(13, 71, 161)', 'rgb(255, 255, 255)'],
+      ['force-dark', 'rgb(255, 179, 0)', 'rgb(33, 33, 33)'],
+    ]) {
+      await page.evaluate((theme) => {
+        document.documentElement.classList.remove('force-light', 'force-dark');
+        document.documentElement.classList.add(theme);
+      }, theme);
+      assert.deepEqual(
+        await badge.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]),
+        [background, color],
+      );
+    }
+    await first.scrollIntoViewIfNeeded();
+    const imageBox = await first.locator('img').boundingBox(),
+      badgeBox = await badge.boundingBox(),
+      iconBox = await badge.locator('ion-icon').boundingBox();
+    const rootFontSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.ok(Math.abs(badgeBox.width - rootFontSize * 1.75 * 0.9) < 0.1);
+    assert.ok(Math.abs(badgeBox.width - badgeBox.height) < 0.1);
+    assert.ok(Math.abs(iconBox.x + iconBox.width / 2 - (badgeBox.x + badgeBox.width / 2)) < 0.1);
+    assert.ok(Math.abs(iconBox.y + iconBox.height / 2 - (badgeBox.y + badgeBox.height / 2)) < 0.1);
+    const rightGap = imageBox.x + imageBox.width - (badgeBox.x + badgeBox.width),
+      bottomGap = imageBox.y + imageBox.height - (badgeBox.y + badgeBox.height);
+    assert.ok(Math.abs(rightGap - rootFontSize * 0.25) < 0.1);
+    assert.ok(Math.abs(rightGap - bottomGap) < 0.1);
+    assert.ok(
+      badgeBox.x > imageBox.x + imageBox.width / 2 && badgeBox.x + badgeBox.width <= imageBox.x + imageBox.width,
+    );
+    assert.ok(
+      badgeBox.y > imageBox.y + imageBox.height / 2 && badgeBox.y + badgeBox.height <= imageBox.y + imageBox.height,
+    );
+    await page.mouse.click(badgeBox.x + badgeBox.width / 2, badgeBox.y + badgeBox.height / 2);
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    await second.click();
+    await page.getByRole('button', { name: 'Set Wallpaper', exact: true }).click();
+    await second.locator('.e621-sent-badge').waitFor();
+    assert.equal(await first.locator('.e621-sent-badge').count(), 1);
+    assert.equal(await page.locator('#tags').inputValue(), 'cat');
+    await page.reload();
+    await second.locator('.e621-sent-badge').waitFor();
+    assert.equal(await first.locator('.e621-sent-badge').count(), 1);
+    assert.deepEqual(errors, []);
+  },
+);
+
 test(
   'embedded e621 search supports filters, additive kinks, bounded pages and confirmed selection',
   { skip: !process.env.WALLTAKER_TEST_BROWSER },
@@ -579,6 +726,12 @@ test(
       return url.origin === base ? route.continue() : route.abort();
     });
     await page.goto(base + '/links/alias');
+    const advancedFilters = page.getByRole('button', { name: 'Advanced Filters', exact: true });
+    await advancedFilters.waitFor();
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('.e621-filters').isVisible(), false);
+    await advancedFilters.click();
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'true');
     const search = async (tags, status) => {
       await page.locator('#tags').fill(tags);
       const response = page.waitForResponse(
@@ -588,18 +741,26 @@ test(
       assert.equal((await response).status(), status);
     };
     await search('cat', 200);
-    const currentPage = page.locator('[aria-current="page"]');
-    const pageNav = page.getByRole('navigation', { name: 'Search result pages' });
+    const currentPage = page.locator('[aria-current="page"]').first();
+    const pageNav = page.getByRole('navigation', { name: 'Search result pages' }).first();
     await page.locator('#pornsearch_results img').first().waitFor();
+    assert.equal(await page.getByRole('navigation', { name: 'Search result pages' }).count(), 2);
+    assert.equal(await page.locator('.results + .pornsearch_results__buttons + .e621-selection-actions').count(), 1);
+    const selectors = await page.locator('.pornsearch_results__buttons').evaluateAll((elements) =>
+      elements.map((element) => element.innerHTML),
+    );
+    assert.equal(selectors[0], selectors[1]);
     assert.equal(await currentPage.innerText(), '1');
     assert.equal(await page.locator('.pornsearch_results__buttons > a').first().getAttribute('aria-disabled'), 'true');
     assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3']);
     for (const number of [3, 4, 6, 7]) {
-      await pageNav.getByRole('link', { name: String(number), exact: true }).click();
+      const selector = number === 3 ? page.getByRole('navigation', { name: 'Search result pages' }).last() : pageNav;
+      await selector.getByRole('link', { name: String(number), exact: true }).click();
       await page.waitForFunction(
         (number) => document.querySelector('[aria-current="page"]')?.textContent === String(number),
         number,
       );
+      assert.deepEqual(await page.locator('[aria-current="page"]').allTextContents(), [String(number), String(number)]);
       if (number === 4) {
         assert.deepEqual(await pageNav.getByRole('link').allTextContents(), ['2', '3', '5', '6']);
         assert.match(await pageNav.innerText(), /….*2.*3.*4.*5.*6.*…/s);
@@ -634,7 +795,7 @@ test(
     assert.equal(await page.locator('#tags').inputValue(), 'cat dog');
     assert.equal(await page.getByLabel('Sort by').inputValue(), 'oldest');
     assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), true);
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).last().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, expectedTags);
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
@@ -676,6 +837,16 @@ test(
       ['3px', '4px', 'rgb(13, 71, 161)'],
     );
     await page.screenshot({ path: '/tmp/walltaker-e621-search-desktop.png', fullPage: true });
+    for (const width of [320, 390, 600]) {
+      await page.setViewportSize({ width, height: 844 });
+      const input = await page.locator('#tags').boundingBox();
+      const submit = await page.getByRole('button', { name: 'Search E621', exact: true }).boundingBox();
+      assert.equal(input.y, submit.y, `Search input and button must share a row at ${width}px`);
+      assert.equal(input.height, submit.height);
+      assert.equal(submit.width, submit.height);
+      assert.ok(input.width > 0 && submit.width >= 44);
+      assert.equal(await page.locator('.e621-search-submit__label').isVisible(), false);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.e621-rating--q').click();
     assert.equal(
@@ -744,6 +915,223 @@ test(
     assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
     assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), false);
     assert.equal(await page.getByLabel('Safe', { exact: true }).isChecked(), false);
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'e621 search preferences follow navigation between links, reloads, tabs and browser sessions',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    state.searchCount = 91;
+    state.otherLinks = [{ ...initial, id: 13 }];
+    state.similarLinkId = 13;
+    state.pastLinks = [{ id: 1, link_id: 12, created_at: new Date().toISOString() }];
+    state.memberships = [{ id: 1, user_id: 7, kink_id: 21 }];
+    state.kinks = [{ id: 21, name: 'owner_kink', works_on_e621: true }];
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const errors = [];
+    const newContext = async (options = {}) => {
+      const context = await browser.newContext(options);
+      context.on('page', (page) => {
+        page.setDefaultTimeout(10000);
+        page.on('pageerror', (error) => errors.push(error.message));
+      });
+      await context.addInitScript((origin) => {
+        if (location.origin === origin) localStorage.setItem('age', 'true');
+      }, base);
+      await context.route('**/*', (route) => {
+        const request = route.request(),
+          url = new URL(request.url());
+        if (request.resourceType() === 'image')
+          return route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>',
+          });
+        return url.origin === base ? route.continue() : route.abort();
+      });
+      return context;
+    };
+    const fields = (page) =>
+      page.locator('form.e621-search').evaluate((form) => {
+        const names = ['tags', 'sort', 'min_score', 'favorited_by', 'filetype', 'rating_e', 'rating_q', 'rating_s'];
+        return Object.fromEntries(
+          names.map((name) => {
+            const input = form.elements.namedItem(name);
+            return [name, input.type === 'checkbox' ? input.checked : input.value];
+          }),
+        );
+      });
+    let context = await newContext(),
+      page = await context.newPage();
+    await page.goto(base + '/links/alias');
+    const filtersButton = () => page.getByRole('button', { name: 'Advanced Filters', exact: true });
+    await filtersButton().waitFor();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await filtersButton().focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
+    await page.locator('#tags').fill('cat dog');
+    await page.getByLabel('Sort by').selectOption('random');
+    await page.getByLabel('Minimum Score:').fill('0');
+    await page.getByLabel('Favorited by:').fill('Example_User');
+    await page.getByLabel('Filetype').selectOption('image');
+    await page.locator('.e621-rating--e').click();
+    await page.locator('.e621-rating--q').click();
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page
+      .getByRole('navigation', { name: 'Search result pages' })
+      .first()
+      .getByRole('link', { name: '3', exact: true })
+      .click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
+    const submittedTags = state.calls.findLast((call) => call.op === 'search_page').input.tags;
+    assert.match(submittedTags, /order:random randseed:\d+/);
+    await page.locator('#tags').fill('cat dog pending');
+    await page.getByLabel('Sort by').selectOption('score');
+    await page.getByLabel('Minimum Score:').fill('42');
+    await page.getByLabel('Favorited by:').fill('Draft_User');
+    await page.getByLabel('Filetype').selectOption('video');
+    await page.locator('.e621-rating--q').click();
+    await page.locator('.e621-rating--s').click();
+    await page.locator('#kink_21 a').click();
+    const draft = await fields(page);
+    assert.equal(draft.tags, 'cat dog pending owner_kink');
+    const beforeReload = state.calls.filter((call) => call.op === 'search_page').length;
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, beforeReload + 1);
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+
+    const otherPage = await context.newPage();
+    await otherPage.goto(base + '/links/12');
+    await otherPage.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.equal(await otherPage.getByRole('button', { name: 'Advanced Filters', exact: true }).getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await fields(otherPage), draft);
+    await otherPage.close();
+    await page.getByRole('link', { name: 'Try another link', exact: true }).click();
+    await page.waitForURL(base + '/links/13');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.deepEqual(await fields(page), draft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
+    await page.locator('#tags').fill('fox');
+    await page.getByLabel('Sort by').selectOption('oldest');
+    await page.getByRole('button', { name: 'Search E621' }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    const sharedDraft = await fields(page);
+    const sharedTags = state.calls.findLast((call) => call.op === 'search_page').input.tags;
+    state.link.blacklist = 'updated_blacklist';
+    await page.goBack();
+    await page.waitForURL(base + '/links/alias');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.policy.blacklist, 'updated_blacklist');
+
+    const saved = await context.storageState();
+    await context.close();
+    context = await newContext({ storageState: saved });
+    page = await context.newPage();
+    await page.goto(base + '/links/12');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('[data-porn-search-target="thumbnail"][aria-pressed="true"]').count(), 0);
+    state.searchCount = 1;
+    state.link.theme = 'updated_theme';
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.deepEqual(await fields(page), sharedDraft);
+    assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.policy.theme, 'updated_theme');
+
+    let releaseRestore;
+    const restoreReleased = new Promise((resolve) => {
+      releaseRestore = resolve;
+    });
+    t.after(() => releaseRestore());
+    await page.route('**/porn_search/search?**', async (route) => {
+      await restoreReleased;
+      await route.continue();
+    });
+    const restoring = page.waitForRequest((request) => new URL(request.url()).pathname === '/porn_search/search');
+    await page.reload();
+    await restoring;
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
+    releaseRestore();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#pornsearch_results')?.hasAttribute('complete') &&
+        !document.querySelector('#pornsearch_results').hasAttribute('aria-busy'),
+    );
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    await page.unroute('**/porn_search/search?**');
+    const afterClear = state.calls.filter((call) => call.op === 'search_page').length;
+    await page.reload();
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.getByLabel('Sort by').inputValue(), 'latest');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '');
+    assert.equal(await page.getByLabel('Favorited by:').inputValue(), '');
+    assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, afterClear);
+    await page.evaluate(() => localStorage.setItem('walltaker:e621-search:v1', 'invalid json'));
+    await page.reload();
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, afterClear);
+    await page.goto(base + '/links/13');
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await filtersButton().click();
+    await page.locator('#tags').fill('draft for every link');
+    await page.getByLabel('Minimum Score:').fill('17');
+    await page.goto(base + '/links/12');
+    await page.locator('#tags').waitFor();
+    assert.equal(await page.locator('#tags').inputValue(), 'draft for every link');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '17');
+    assert.equal(await page.locator('#pornsearch_results').innerText(), '');
+    await page.evaluate(() => {
+      const key = 'walltaker:e621-search:v1';
+      const saved = JSON.parse(localStorage.getItem(key));
+      saved.draft.tags = 'latest settings from another link';
+      localStorage.setItem(key, JSON.stringify(saved));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    assert.equal(await page.locator('#tags').inputValue(), 'latest settings from another link');
+    assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '17');
+    await filtersButton().click();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('.e621-filters').isVisible(), false);
+    await page.reload();
+    await filtersButton().waitFor();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await page.getByRole('button', { name: 'Search E621', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
     assert.deepEqual(errors, []);
   },
 );
@@ -826,7 +1214,7 @@ test(
     });
     delayImages = true;
     const imageRequested = page.waitForRequest((request) => request.resourceType() === 'image');
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await imageRequested;
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     assert.equal(await images.count(), 1);
@@ -848,15 +1236,16 @@ test(
     await page.waitForFunction(() => !document.querySelector('[data-controller="porn-search"]').style.minHeight);
     assert.ok((await tab.boundingBox()).height < firstHeight, 'Viewport resizing must recalculate the reserved space');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('link', { name: 'back', exact: true }).click();
+    await page.getByRole('link', { name: 'back', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
     state.searchPages[1] = [shortPost];
     await page.locator('#tags').fill('new_landscape');
     await page.getByRole('button', { name: 'Search E621' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#pornsearch_results img').length === 1);
     assert.ok((await tab.boundingBox()).height < firstHeight, 'A new search must start with its own height');
-    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    await page.getByRole('button', { name: 'Advanced Filters', exact: true }).click();
     const beforeClear = (await tab.boundingBox()).height;
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     assert.equal(await tab.evaluate((element) => element.style.minHeight), '');
@@ -964,6 +1353,139 @@ test(
         image.naturalWidth > 0
       );
     });
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'search kink highlights follow toggles, exact typed tags, deletion, restored drafts and Turbo frames',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    state.memberships = [
+      { id: 1, user_id: 7, kink_id: 21 },
+      { id: 2, user_id: 7, kink_id: 22 },
+      { id: 3, user_id: 7, kink_id: 23 },
+    ];
+    state.kinks = [
+      { id: 21, name: 'owner_kink', works_on_e621: true },
+      { id: 22, name: 'another_kink', works_on_e621: false },
+      { id: 23, name: 'owner', works_on_e621: true },
+    ];
+    state.searchCount = 31;
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) => {
+      if (route.request().resourceType() === 'image')
+        return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>' });
+      return new URL(route.request().url()).origin === base ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/links/12');
+    const input = page.locator('#tags');
+    const owner = page.locator('#pornsearch #kink_21 a');
+    const another = page.locator('#pornsearch #kink_22 a');
+    const short = page.locator('#pornsearch #kink_23 a');
+    const pressed = () => page.locator('#pornsearch [data-porn-search-target="kink"]').evaluateAll(
+      (links) => links.map((link) => link.getAttribute('aria-pressed')),
+    );
+    await owner.waitFor();
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    const appearance = await owner.evaluate((link) => {
+      const measure = () => {
+        const css = getComputedStyle(link), box = link.closest('.kink').getBoundingClientRect();
+        return { font: css.fontSize, padding: css.padding, margin: css.margin, width: box.width, height: box.height };
+      };
+      const button = measure();
+      link.setAttribute('role', 'link');
+      const regular = measure();
+      link.setAttribute('role', 'button');
+      return { button, regular };
+    });
+    assert.deepEqual(appearance.button, appearance.regular, 'Search shortcuts must retain their normal chip size');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'owner_kink');
+    assert.deepEqual(await pressed(), ['true', 'false', 'false']);
+    await owner.click();
+    assert.equal(await input.inputValue(), '', 'Clicking an included tag must remove it');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    await page.reload();
+    await owner.waitFor();
+    assert.equal(await input.inputValue(), '', 'Removing a tag must update the saved draft');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    await input.fill('unrelated another_kink');
+    assert.deepEqual(await pressed(), ['false', 'true', 'false']);
+    await input.fill('another_kink_extra -owner_kink');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    await input.fill('OWNER_KINK   another_kink');
+    assert.deepEqual(await pressed(), ['true', 'true', 'false']);
+    const [firstChip, nextChip] = await Promise.all([owner, another].map((tag) => tag.evaluate((link) => {
+      const rect = link.closest('.kink').getBoundingClientRect();
+      return { y: rect.y, left: rect.left, right: rect.right };
+    })));
+    if (firstChip.y === nextChip.y) assert.ok(nextChip.left - firstChip.right >= 14, 'Selected chip outlines must not overlap');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'another_kink');
+    assert.deepEqual(await pressed(), ['false', 'true', 'false']);
+    await input.fill('owner owner_kink OWNER_KINK -owner_kink owner_kink_extra another_kink');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'owner -owner_kink owner_kink_extra another_kink', 'Remove all exact matches while keeping other query terms');
+    assert.deepEqual(await pressed(), ['false', 'true', 'true']);
+    await input.fill('OWNER_KINK   another_kink');
+    await short.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await short.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink');
+    assert.deepEqual(await pressed(), ['true', 'true', 'false']);
+    await short.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, 0, 'Editing tags must not submit a search');
+    await page.reload();
+    await owner.waitFor();
+    assert.equal(await input.inputValue(), 'OWNER_KINK another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === '/porn_search/search/kinks_for/12');
+    await page.locator('#kink_tools').evaluate((frame) => { frame.src = '/porn_search/search/kinks_for/12'; });
+    assert.equal((await refreshed).status(), 200);
+    await page.waitForFunction(() => document.querySelector('#kink_tools')?.hasAttribute('complete'));
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await page.getByRole('button', { name: 'Search E621', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    for (const [theme, color] of [['light', 'rgb(13, 71, 161)'], ['dark', 'rgb(255, 179, 0)']]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await input.fill('unrelated');
+      const normal = await owner.evaluate((link) => getComputedStyle(link.closest('.kink')).backgroundColor);
+      await input.fill('owner_kink');
+      assert.deepEqual(await owner.evaluate((link) => {
+        const style = getComputedStyle(link.closest('.kink'));
+        return [style.outlineWidth, style.outlineOffset, style.outlineColor, style.backgroundColor];
+      }), ['3px', '4px', color, normal]);
+      await input.fill('unrelated');
+      assert.equal(await owner.getAttribute('aria-pressed'), 'false');
+      assert.equal(await owner.evaluate((link) => getComputedStyle(link.closest('.kink')).outlineStyle), 'none');
+    }
+    await input.fill('owner_kink another_kink');
+    await page.getByRole('button', { name: 'Advanced Filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    assert.equal(await input.inputValue(), '');
     assert.deepEqual(errors, []);
   },
 );

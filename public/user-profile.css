@@ -605,8 +605,13 @@ h2.with-chart #chart-1 {
   display: contents;
 }
 
-.kink ion-icon.star {
+.kink ion-icon.star,
+.kink ion-icon.heart {
   margin-left: 0.5rem;
+}
+
+.kink ion-icon.star + span ion-icon.heart {
+  margin-left: 0;
 }
 
 .user_segments {

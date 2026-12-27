@@ -665,7 +665,8 @@ turbo-frame#pornsearch form {
 }
 
 turbo-frame#pornsearch form input#tags {
-  flex: 1 1 400px;
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
 }
 
@@ -682,9 +683,57 @@ turbo-frame#pornsearch form.e621-search {
   flex-wrap: wrap;
 }
 
-turbo-frame#pornsearch form.e621-search input#tags {
+.e621-search-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.e621-advanced-filters {
+  flex: 1 0 100%;
   min-width: 0;
-  flex-basis: 50%;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.e621-advanced-filters > .accent-block__charm--accordion-header {
+  background: transparent;
+  color: var(--border);
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+}
+
+.e621-advanced-filters > .accent-block__charm--accordion-header:hover {
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  turbo-frame#pornsearch form input#tags {
+    height: 2.75rem;
+    box-sizing: border-box;
+  }
+
+  turbo-frame#pornsearch form > .e621-search-submit {
+    flex: 0 0 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  .e621-search-submit__label {
+    display: none;
+  }
+
+  turbo-frame#pornsearch form > .e621-search-submit ion-icon {
+    font-size: 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    transform: none;
+  }
 }
 
 .e621-filters {
@@ -810,13 +859,58 @@ turbo-frame#pornsearch_results .results form {
 }
 
 turbo-frame#pornsearch_results .results form button {
+  position: relative;
   display: block;
   background: none;
   padding: 0;
   width: 100%;
 }
 
-turbo-frame#pornsearch_results .results button[aria-pressed='true'] {
+turbo-frame#pornsearch_results .results form button img {
+  display: block;
+}
+
+.e621-sent-badge {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  width: 1.575rem;
+  height: 1.575rem;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  pointer-events: none;
+}
+
+turbo-frame#pornsearch_results .e621-sent-badge ion-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  /* Allow for the icon's SVG padding, then scale it to 90%. */
+  width: calc(90% * 512 / 416);
+  height: calc(90% * 512 / 416);
+  transform: translate(-50%, -50%);
+}
+
+/* Search tags keep the existing chip appearance while exposing button state. */
+turbo-frame#pornsearch .kinks {
+  gap: 1rem;
+}
+
+turbo-frame#pornsearch .kink > a[data-porn-search-target~='kink'] {
+  background: transparent;
+  border-radius: 0;
+  font: inherit;
+  margin: 0;
+  padding: 0 0.5rem;
+  filter: none;
+}
+
+turbo-frame#pornsearch_results .results button[aria-pressed='true'],
+turbo-frame#pornsearch .kink:has(> a[data-porn-search-target~='kink'][aria-pressed='true']) {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
@@ -868,6 +962,10 @@ turbo-frame#pornsearch_results .e621-pages a {
   align-items: center;
   flex-wrap: wrap;
   gap: 1.5rem;
+}
+
+.pornsearch_results__buttons + .e621-selection-actions {
+  margin-top: 2rem;
 }
 
 .e621-selection-actions[hidden] {

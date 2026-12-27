@@ -53,6 +53,11 @@ export function kinks(v, l) {
 }
 export function kinkList(v, l, { editable = false, search = false } = {}) {
   const memberships = v.graph.memberships || [];
+  const matchingKinks = new Set(
+    v.user && !own(v, l)
+      ? memberships.filter((m) => String(m.user_id) === String(v.user.id)).map((m) => String(m.kink_id))
+      : [],
+  );
   return html`<turbo-frame id="kink_list" ${search ? html`target="pornsearch"` : empty}
     >${kinks(v, l).map((k) => {
       const starred = memberships.some(
@@ -62,8 +67,8 @@ export function kinkList(v, l, { editable = false, search = false } = {}) {
         <a
           href="${search ? queryURL('/porn_search/search', { tags: k.name, link: l.id, full_rerender: '1' }) : '/kinks/' + k.id}"
           target="${search ? '_self' : '_top'}"
-          ${search ? html`data-action="click->porn-search#add_kink" data-kink="${k.name}"` : empty}
-          >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}</a
+          ${search ? html`data-action="click->porn-search#add_kink keydown.space->porn-search#add_kink" data-kink="${k.name}" data-porn-search-target="kink" role="button" aria-pressed="false"` : empty}
+          >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}${!editable && matchingKinks.has(String(k.id)) ? html` <span role="img" aria-label="In your kink list" title="In your kink list">${icon('heart', 'big heart')}</span>` : empty}</a
         >
         ${editable ? html`${button(icon(starred ? 'star' : 'star-outline'), '/kinks/' + k.id + '/star', v.csrf, { turbo: true })}${button(icon('trash'), '/kinks/' + k.id, v.csrf, { method: 'delete', turbo: true })}` : empty}
       </turbo-frame>`;
@@ -199,6 +204,9 @@ function linkFlashes(v) {
       .map(([, message]) => html`<div class="flash--danger">${message}</div>`)}
   </div>`;
 }
+function sentBadge(v) {
+  return html`<span class="e621-sent-badge" role="img" aria-label="Previously sent to ${owner(v, v.link)?.username}" title="Previously sent to ${owner(v, v.link)?.username}">${icon('checkmark-circle')}</span>`;
+}
 export function selector(v, l) {
   const seconds = latest(v, l) ? Math.max(0, (Date.now() - new Date(latest(v, l).created_at)) / 1000) : 86400;
   return html`<div class="tabs" data-controller="tabs">
@@ -208,9 +216,12 @@ export function selector(v, l) {
       data-tabs-target="tab"
       data-title="Search"
       data-controller="porn-search"
-      data-action="turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize"
+      data-action="input->porn-search#save_search change->porn-search#save_search turbo:before-frame-render->porn-search#preserve_height resize@window->porn-search#resize pageshow@window->porn-search#restore_page"
+      data-porn-search-link-id-value="${l.id}"
+      data-porn-search-sent-post-id-value="${v.user && String(l.set_by_id) === String(v.user.id) ? l.e621_post_id || '' : ''}"
       data-porn-search-seconds-since-last-wallpaper-value="${seconds}"
     >
+      <template data-porn-search-target="sentBadge">${sentBadge({ ...v, link: l })}</template>
       <dialog class="modal" data-porn-search-target="modal">
         <h4>Confirm Wallpaper</h4>
         <p>This link's wallpaper was changed less than a minute ago, are you sure you want to overwrite it so soon?</p>
@@ -922,13 +933,22 @@ export function e621Input(v) {
         aria-label="E621 Tags"
         data-porn-search-target="tags"
       />${v.link ? hidden('link', v.link.id) : empty}${hidden('message_thread', v.thread_id || '')}${hidden('full_rerender', '1')}<button
-        type="submit"
+        type="submit" class="e621-search-submit" aria-label="Search E621" title="Search E621"
       >
-        ${icon('search-outline')} Search E621
+        ${icon('search-outline')} <span class="e621-search-submit__label">Search E621</span>
       </button>
       ${
         v.link
-          ? html`<div class="e621-filters">
+          ? html`<div class="accent-block accent-block__charm--accordion e621-advanced-filters"
+        data-controller="accordion" data-accordion-expand-value="false" aria-expanded="false"
+        data-porn-search-target="advancedFilters" data-action="accordion:toggle->porn-search#save_filter_visibility">
+        <button type="button" class="accent-block__charm accent-block__charm--accordion-header"
+          data-action="click->accordion#toggle" data-accordion-target="trigger" aria-expanded="false" aria-label="Advanced Filters"
+          aria-controls="e621_advanced_filters_${v.link.id}">
+          Advanced Filters ${icon('chevron-down', 'accent-block__charm--accordion-header__indicator')}
+        </button>
+        <div id="e621_advanced_filters_${v.link.id}" data-accordion-target="content" style="display: none" aria-hidden="true">
+        <div class="e621-filters">
         <label>Sort by:
           <select name="sort" aria-label="Sort by">
             ${[
@@ -972,7 +992,7 @@ export function e621Input(v) {
           </select>
         </label>
         <button type="button" class="e621-clear" data-action="click->porn-search#clear">Clear ${icon('close')}</button>
-      </div>`
+      </div></div></div>`
           : empty
       }
     </form></turbo-frame
@@ -984,6 +1004,7 @@ export function kinkTools(v) {
   >`;
 }
 export function e621Results(v) {
+  const sentPostIds = new Set((v.sentPostIds || []).map(String));
   const base = {
     tags: v.tags,
     ...(v.link ? { link: v.link.id, ...v.filters, random_seed: v.randomSeed } : { message_thread: v.thread_id }),
@@ -992,23 +1013,24 @@ export function e621Results(v) {
   const totalPages = v.totalPages || 1;
   const firstPage = Math.max(1, v.pageNumber - 2),
     lastPage = Math.min(totalPages, v.pageNumber + 2);
+  const pageSelector = () => html`<div class="pornsearch_results__buttons">
+    ${
+      v.link
+        ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
+      <div class="e621-pages" role="navigation" aria-label="Search result pages">
+        <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
+        <span class="e621-pages__current" aria-current="page">${v.pageNumber}</span>
+        <span class="e621-pages__side">${Array.from({ length: lastPage - v.pageNumber }, (_, i) => html`<a href="${pageLink(v.pageNumber + i + 1)}">${v.pageNumber + i + 1}</a>`)}${lastPage < totalPages ? html`<span>…</span>` : empty}</span>
+      </div>${nav('next', pageLink(v.pageNumber + 1), v.pageNumber < totalPages)}`
+        : html`${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}`
+    }
+  </div>`;
   return html`<turbo-frame id="pornsearch_results" ${v.link ? html`data-porn-search-target="results"` : empty}
-    >${
+    >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber })}"></template>` : empty}${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
         : v.posts.length
-          ? html`<div class="pornsearch_results__buttons">
-                ${
-                  v.link
-                    ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
-                  <div class="e621-pages" role="navigation" aria-label="Search result pages">
-                    <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
-                    <span class="e621-pages__current" aria-current="page">${v.pageNumber}</span>
-                    <span class="e621-pages__side">${Array.from({ length: lastPage - v.pageNumber }, (_, i) => html`<a href="${pageLink(v.pageNumber + i + 1)}">${v.pageNumber + i + 1}</a>`)}${lastPage < totalPages ? html`<span>…</span>` : empty}</span>
-                  </div>${nav('next', pageLink(v.pageNumber + 1), v.pageNumber < totalPages)}`
-                    : html`${nav('back', queryURL('/porn_search/search', { ...base, before: v.posts[0].id, page_number: v.pageNumber - 1 }), v.pageNumber > 1)}<span>${v.pageNumber}</span>${nav('next', queryURL('/porn_search/search', { ...base, after: v.posts.at(-1).id, page_number: v.pageNumber + 1 }))}`
-                }
-              </div>
+          ? html`${pageSelector()}
               <div class="results">
                 ${v.posts.map((post) =>
                   post.preview?.url
@@ -1023,11 +1045,12 @@ export function e621Results(v) {
                           ${v.link ? html`data-porn-search-target="thumbnail" data-action="click->porn-search#click_thumbnail" data-post-id="${post.id}" aria-pressed="false"` : empty}
                         >
                           <img src="${v.media(post.preview.url)}" ${v.link && Number.isInteger(post.preview.width) && post.preview.width > 0 && Number.isInteger(post.preview.height) && post.preview.height > 0 ? html`width="${post.preview.width}" height="${post.preview.height}"` : empty} alt="Select post ${post.id}" />
+                          ${v.link && sentPostIds.has(String(post.id)) ? sentBadge(v) : empty}
                         </button>
                       </form>`
                     : html`<strong>Blacklisted</strong>`,
                 )}
-              </div>${
+              </div>${v.link ? pageSelector() : empty}${
                 v.link
                   ? html`<div class="e621-selection-actions" data-porn-search-target="selectionActions" hidden>
                 <button type="button" data-action="click->porn-search#set_wallpaper">Set Wallpaper</button>
@@ -1046,6 +1069,7 @@ export function e621(v) {
   return html`<turbo-frame id="pornsearch"
     >${e621Input(v)}${v.link && kinks(v, v.link).length ? html`<br /><strong>Some of ${owner(v, v.link)?.username}'s kinks:</strong>${kinkTools(v)}` : empty}<turbo-frame
       id="pornsearch_results"
+      ${v.link ? html`data-porn-search-target="results"` : empty}
       >${v.unavailable ? html`<p>Search is temporarily unavailable. Please try again shortly.</p>` : empty}</turbo-frame
     ></turbo-frame
   >`;

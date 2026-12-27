@@ -17,6 +17,7 @@ import {
   details,
 } from '../src/templates/wallpaper.js';
 import { html } from '../src/templates/html.js';
+import { profilePages } from '../src/templates/profiles.js';
 
 const user = { id: 7, username: 'CopyReview', set_count: 400, mascot: 'ki', pervert: false };
 const link = { id: 12, user_id: 7, never_expires: true, min_score: 0, blacklist: '', terms: '', expires: null };
@@ -280,14 +281,27 @@ test('e621 uses original search field selectors, nested styled kink chips, stars
   const searchForm = elements(byId(dom, 'pornsearch_input'), (node) => node.name === 'form')[0];
   assert.ok('data-turbo-stream' in searchForm.attribs);
   assert.equal(elements(searchForm, (node) => node.attribs.name === 'full_rerender')[0].attribs.value, '1');
+  const advanced = elements(searchForm, (node) => node.attribs['data-porn-search-target'] === 'advancedFilters')[0];
+  assert.equal(advanced.attribs['data-accordion-expand-value'], 'false');
+  const toggle = elements(advanced, (node) => node.name === 'button' && node.attribs['data-accordion-target'] === 'trigger')[0];
+  assert.equal(toggle.attribs.type, 'button');
+  assert.equal(toggle.attribs['aria-expanded'], 'false');
+  assert.equal(toggle.attribs['aria-label'], 'Advanced Filters');
+  assert.equal(byId(dom, toggle.attribs['aria-controls']).attribs.style, 'display: none');
+  const submit = elements(searchForm, (node) => node.name === 'button' && node.attribs.type === 'submit')[0];
+  assert.equal(submit.attribs['aria-label'], 'Search E621');
+  assert.ok(elements(submit, (node) => node.name === 'ion-icon' && node.attribs.name === 'search-outline').length);
   assert.ok(text(output).includes("Some of CopyReview's kinks:"));
   const kink = byId(dom, 'kink_21');
   assert.equal(kink.attribs.class, 'kink valid');
   assert.ok(elements(kink, (node) => node.name === 'ion-icon' && node.attribs.name === 'star').length);
   const anchor = elements(kink, (node) => node.name === 'a')[0];
   assert.equal(new URL(anchor.attribs.href, 'http://localhost').searchParams.get('tags'), 'test_kink');
-  assert.equal(anchor.attribs['data-action'], 'click->porn-search#add_kink');
+  assert.equal(anchor.attribs['data-action'], 'click->porn-search#add_kink keydown.space->porn-search#add_kink');
   assert.equal(anchor.attribs['data-kink'], 'test_kink');
+  assert.equal(anchor.attribs['data-porn-search-target'], 'kink');
+  assert.equal(anchor.attribs.role, 'button');
+  assert.equal(anchor.attribs['aria-pressed'], 'false');
   assert.equal(anchor.attribs.target, '_self');
   assert.ok(!('data-turbo-stream' in anchor.attribs));
   assert.equal(
@@ -316,6 +330,52 @@ test('enabled profile kinks retain the edit/star/remove controls and card chip l
   assert.ok(elements(dom, (n) => n.name === 'form' && n.attribs.action === '/kinks/21/star').length);
   assert.ok(elements(dom, (n) => n.name === 'form' && n.attribs.action === '/kinks/21').length);
   assert.match(String(card(v, link)), /class="kink valid"/);
+});
+test('profile and link kink hearts match the viewer’s list and follow any owner star', () => {
+  const other = { id: 8, username: 'OtherUser' },
+    otherLink = { ...link, user_id: 8 };
+  const v = view({ link: otherLink, targetUser: other, isCurrent: false });
+  v.users.set('8', other);
+  v.graph.abilities = [{ link_id: 12, ability: 'is_kink_aligned' }];
+  v.graph.kinks = [21, 22, 23, 24].map((id) => ({ id, name: 'kink_' + id, works_on_e621: true }));
+  v.graph.memberships = [
+    { id: 1, user_id: '7', kink_id: '21', is_starred: false },
+    { id: 2, user_id: 7, kink_id: 22, is_starred: true },
+    { id: 3, user_id: 8, kink_id: 21, is_starred: true },
+    { id: 4, user_id: 8, kink_id: 22, is_starred: false },
+    { id: 5, user_id: 8, kink_id: 23, is_starred: true },
+    { id: 6, user_id: 8, kink_id: 24, is_starred: false },
+  ];
+  const renderers = [
+    (values) => profilePages['profile-interests'](values),
+    (values) => card(values, values.link),
+    kinkTools,
+  ];
+  const names = (dom, id) =>
+    elements(byId(dom, id), (node) => node.name === 'ion-icon').map((node) => node.attribs.name);
+  for (const render of renderers) {
+    const dom = parseDocument(String(render(v)));
+    assert.deepEqual(names(dom, 'kink_21'), ['star', 'heart']);
+    assert.deepEqual(names(dom, 'kink_22'), ['heart']);
+    assert.deepEqual(names(dom, 'kink_23'), ['star']);
+    assert.deepEqual(names(dom, 'kink_24'), []);
+    assert.equal(elements(dom, (node) => node.attribs['aria-label'] === 'In your kink list').length, 2);
+    const anonymous = parseDocument(String(render({ ...v, user: null })));
+    assert.equal(elements(anonymous, (node) => node.name === 'ion-icon' && node.attribs.name === 'heart').length, 0);
+    assert.deepEqual(names(anonymous, 'kink_21'), ['star']);
+    const changedList = {
+      ...v,
+      graph: { ...v.graph, memberships: v.graph.memberships.filter((m) => String(m.user_id) !== '7') },
+    };
+    assert.doesNotMatch(String(render(changedList)), /name="heart"/);
+    const ownView = { ...v, link: { ...link, user_id: '7' }, targetUser: user };
+    const ownKinks = parseDocument(String(render(ownView)));
+    assert.equal(elements(ownKinks, (node) => node.name === 'ion-icon' && node.attribs.name === 'heart').length, 0);
+    assert.deepEqual(names(ownKinks, 'kink_22'), ['star']);
+  }
+  const ownProfile = profilePages['profile-interests']({ ...v, targetUser: user, isCurrent: true });
+  assert.doesNotMatch(String(ownProfile), /name="heart"/);
+  assert.match(String(ownProfile), /action="\/kinks\/21\/star"/);
 });
 test('e621 empty search results preserve the original theme/no-theme/thread wording', () => {
   for (const [target, expected] of [

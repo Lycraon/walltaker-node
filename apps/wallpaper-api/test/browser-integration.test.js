@@ -305,6 +305,48 @@ test(
         },
       );
       await t.test(
+        'sent-post badges use the signed-in sender and recipient across their full link history',
+        async () => {
+          await admin.query(`
+          INSERT INTO links(id,user_id,never_expires,friends_only,created_at,updated_at)
+            VALUES(4,43,true,false,now(),now()),(5,43,true,false,now(),now());
+          INSERT INTO past_links(user_id,set_by_id,link_id,e621_post_id,post_url,created_at,updated_at) VALUES
+            (43,42,4,9001,'https://sent-test/9001',now(),now()),
+            (43,42,1,9002,'https://sent-test/9002',now(),now()),
+            (43,44,4,9003,'https://sent-test/9003',now(),now()),
+            (44,42,4,9004,'https://sent-test/9004',now(),now()),
+            (43,42,NULL,NULL,'https://sent-test/9005',now(),now()),
+            (43,NULL,4,9006,'https://sent-test/9006',now(),now());
+          INSERT INTO past_links(user_id,set_by_id,link_id,e621_post_id,post_url,created_at,updated_at)
+            SELECT 43,42,4,10000+n,'https://sent-test/newer/'||n,now(),now() FROM generate_series(1,60) n;
+        `);
+          try {
+            const posts = Array.from({ length: 6 }, (_, i) => ({
+              id: 9001 + i,
+              url: 'https://sent-test/' + (9001 + i),
+            }));
+            const lookup = (link_id, credentials, extra = {}) =>
+              data('sent-posts', { link_id, posts, ...extra }, credentials);
+            for (const id of [4, 5])
+              assert.deepEqual((await lookup(id, cookie(alice))).post_ids.sort(), ['9001', '9002', '9005']);
+            assert.deepEqual((await lookup(5, cookie(bob))).post_ids, []);
+            assert.deepEqual((await lookup(5, '')).post_ids, []);
+            assert.deepEqual((await lookup(1, cookie(alice))).post_ids, []);
+            assert.deepEqual((await lookup(5, cookie(await login('Admin')), { set_by_id: 42, user_id: 43 })).post_ids, [
+              '9003',
+            ]);
+            for (const id of [2, 3, 999]) await assert.rejects(lookup(id, cookie(alice)), { status: 404 });
+            for (const extra of [{ posts: Array(151).fill(posts[0]) }, { posts: [{ id: 'bad' }] }, { posts: null }])
+              await assert.rejects(lookup(5, cookie(alice), extra), { status: 422 });
+            assert.deepEqual((await lookup(5, cookie(alice), { posts: [] })).post_ids, []);
+          } finally {
+            await admin.query(
+              "DELETE FROM past_links WHERE post_url LIKE 'https://sent-test/%';DELETE FROM links WHERE id IN(4,5)",
+            );
+          }
+        },
+      );
+      await t.test(
         'admin assumptions, role changes, invite-only evil access, IP bans, expiry and deletion are checked against current data',
         async () => {
           const adminDoc = await login('Admin');
