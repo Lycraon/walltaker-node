@@ -1,0 +1,333 @@
+@if (error()) {
+  <div class="error" role="alert"
+    >{{ error() }}
+    @if (retryURL()) {
+      <button type="button" (click)="retry()">Try again</button>
+    }
+  </div>
+}
+@if (busy()) {
+  <div class="turbo-progress-bar" style="width:100%" role="status"
+    ><span class="discovery-status">Loading…</span></div
+  >
+}
+<div class="discovery-status" role="status" aria-live="polite">{{ announcement() }}</div>
+@for (notice of notices(); track $index) {
+  <div
+    class="flash"
+    [class.flash--success]="notice.type === 'success'"
+    [class.flash--danger]="notice.type === 'danger'"
+    role="status"
+    >{{ notice.message }}</div
+  >
+}
+@if (state().kind === 'list') {
+  <div class="task-tools"
+    ><div class="left"><a href="/">Back</a></div
+    ><div class="right"
+      ><a href="/links/wizard" title="Return to wizard" class="no-underline"
+        ><ion-icon role="presentation" name="color-wand"></ion-icon> Link Wizard</a
+      ><form class="button_to" method="get" action="/links/new" (submit)="navigate($event, '/links/new')"
+        ><button type="submit">New link</button></form
+      ></div
+    ></div
+  >
+  <h2 class="owned-links-heading"
+    ><ion-icon role="presentation" name="document" class="big"></ion-icon> Your Links</h2
+  >
+  <div id="links" class="owned-links">
+    @for (card of state().cards; track card.id) {
+      <div><walltaker-link-card [card]="card" /></div>
+    } @empty {
+      <h4>No links?</h4
+      ><p
+        >You'll need to create a link that others can use to push wallpapers to your device. Try the
+        <span class="mock-link"><ion-icon role="presentation" name="color-wand"></ion-icon> Link Wizard</span
+        >for a guided tutorial!</p
+      >
+    }
+  </div>
+} @else {
+  <div class="task-tools"
+    ><div class="left"
+      ><a
+        [href]="state().creating ? '/links' : '/links/' + state().linkId"
+        >{{ state().creating ? 'Back to links' : 'Back to link' }}</a
+      ></div
+    ><div class="right"></div
+  ></div>
+  @if (state().creating) {
+    <h2>New link</h2>
+  }
+  <form
+    method="post"
+    [action]="formPath()"
+    class="link-settings"
+    (input)="capture($event)"
+    (change)="capture($event)"
+    (submit)="save($event)"
+  >
+    <input type="hidden" name="authenticity_token" [value]="state().csrf" />
+    @if (!state().creating) {
+      <input type="hidden" name="_method" value="patch" />
+    }
+    @if (state().errors?.length) {
+      <div class="error" role="alert" tabindex="-1"
+        ><ul>
+          @for (message of state().errors; track $index) {
+            <li>{{ message }}</li>
+          }
+        </ul></div
+      >
+    }
+    <div class="link--form__section">
+      <h3><ion-icon role="presentation" name="newspaper"></ion-icon> Metadata</h3>
+      <p
+        >Tell people about yourself! What do you like, what do you not like? Customize your link to fit
+        you.</p
+      >
+      <div
+        ><label for="link_terms" style="display:block">Description (Basic HTML supported)</label
+        ><textarea id="link_terms" name="link[terms]" cols="70" rows="5" [value]="draft().terms"></textarea>
+      </div>
+      <div class="accent-block spaced"
+        ><div class="accent-block__charm"
+          ><ion-icon role="presentation" name="trophy-sharp"></ion-icon> Requires the silver trophy (set
+          &gt;300 wallpapers for others)</div
+        >
+        <div class="link--form--theme">
+          <label for="link_custom_url_checkbox" class="no-margin"
+            ><ion-icon role="presentation" name="document-attach-outline"></ion-icon> Custom URL
+            <input
+              #customSwitch
+              type="checkbox"
+              id="link_custom_url_checkbox"
+              [checked]="customEnabled()"
+              [disabled]="!state().customURLAllowed"
+              (change)="toggleCustom(customSwitch.checked)"
+            />
+          </label>
+          <div [style.display]="customEnabled() ? 'block' : 'none'">
+            <p class="text-light"
+              >In addition to your regular walltaker link URL ({{ state().baseUrl }}/links/1), you can provide
+              your own text for a custom url. It will be accessible as
+              <strong>{{ state().baseUrl }}/links/ <mark>your-text-here</mark></strong></p
+            >
+            {{ state().baseUrl }}/links
+            <input
+              type="text"
+              id="link_custom_url"
+              name="link[custom_url]"
+              [value]="draft().custom_url"
+              placeholder="horny-deer-please"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="link--form__section">
+      <h3><ion-icon role="presentation" name="funnel"></ion-icon> Restrictions</h3>
+      <p>Define when and by who your wallpaper can be set using this link.</p>
+      <div>
+        <div class="link--form--checkbox-row"
+          ><label for="link_never_expires"
+            ><ion-icon role="presentation" name="infinite"></ion-icon> Never expires</label
+          ><input type="hidden" name="link[never_expires]" value="0" /><input
+            #never
+            type="checkbox"
+            id="link_never_expires"
+            name="link[never_expires]"
+            value="1"
+            [checked]="draft().never_expires"
+            (change)="toggleExpiry(never.checked)"
+        /></div>
+        <div class="link--form--text-row" [style.display]="draft().never_expires ? 'none' : 'flex'"
+          ><label for="link_expires" style="display:block">Expires</label
+          ><input type="datetime-local" id="link_expires" name="link[expires]" [value]="draft().expires"
+        /></div>
+      </div>
+      <div class="link--form--checkbox-row"
+        ><label for="link_friends_only"
+          ><ion-icon role="presentation" name="document-lock"></ion-icon> Friends Only (No public
+          access)</label
+        ><input type="hidden" name="link[friends_only]" value="0" /><input
+          type="checkbox"
+          id="link_friends_only"
+          name="link[friends_only]"
+          value="1"
+          [checked]="draft().friends_only"
+      /></div>
+    </div>
+    <div class="link--form__section">
+      <h3><ion-icon role="presentation" name="receipt"></ion-icon> Content</h3>
+      <p
+        >Set the scope of content that users can select for this link. Pay attention to what you enter here,
+        these are the most important settings for avoiding shock content.</p
+      >
+      <div
+        ><label for="link_blacklist" style="display:block">Blacklist (same format as e621.net)</label
+        ><input type="text" id="link_blacklist" name="link[blacklist]" [value]="draft().blacklist"
+      /></div>
+      <div class="link--form--min_score"
+        ><label for="link_min_score"
+          ><ion-icon role="presentation" name="shield-outline"></ion-icon> Minimum score</label
+        ><input
+          type="range"
+          id="link_min_score"
+          name="link[min_score]"
+          min="0"
+          max="300"
+          [value]="draft().min_score"
+        /><output
+          for="link_min_score"
+          >{{ draft().min_score === '0' ? 'allow all' : 'score > ' + draft().min_score }}</output
+        ></div
+      >
+      <div class="link--form--theme">
+        <label for="link_theme"
+          ><ion-icon role="presentation" name="pricetag-outline"></ion-icon> Theme tag
+          <input
+            #themeSwitch
+            type="checkbox"
+            [checked]="themeEnabled()"
+            (change)="toggleTheme(themeSwitch.checked)"
+        /></label>
+        <div [style.display]="themeEnabled() ? 'block' : 'none'"
+          ><em
+            >All wallpapers selected for this link must contain this tag. You can only use 1 theme tag. Leave
+            it blank to allow all posts that are not otherwise blacklisted.</em
+          ><br /><input
+            type="text"
+            id="link_theme"
+            name="link[theme]"
+            [value]="draft().theme"
+            placeholder="loimu_(character)"
+        /></div>
+      </div>
+    </div>
+    <div class="link--form--submit-row"
+      ><input
+        type="submit"
+        name="commit"
+        [value]="state().creating ? 'Create Link' : 'Update Link'"
+        [disabled]="busy()" /><input
+        type="submit"
+        name="commit"
+        value="Update and Test"
+        class="secondary"
+        [disabled]="busy()"
+    /></div>
+  </form>
+  @if (!state().creating) {
+    <div class="link--form__section"
+      ><h3><ion-icon role="presentation" name="sparkles"></ion-icon> Abilities</h3>
+      <p
+        >Some clients support special features that aren't required to be possible on every client. You can
+        toggle those here, but they make break compatibility with some clients that don't support them.</p
+      >
+      <div id="link_form_abilities"
+        ><div class="abilities">
+          @for (ability of state().abilities; track ability.name) {
+            <div class="abilities__ability"
+              ><div class="abilities__ability__title"
+                ><strong>
+                  @if (ability.image) {
+                    <img [src]="ability.image" class="mascot" height="25" width="25" alt="" />
+                  } @else {
+                    <ion-icon role="presentation" [attr.name]="ability.icon"></ion-icon>
+                  }
+                  {{ ability.title }}</strong
+                ><p>{{ ability.description }}</p>
+                @if (ability.name === 'is_kink_aligned' && ability.enabled) {
+                  <span id="kink_tools"
+                    ><div class="kink_tools"
+                      ><div class="kinks"
+                        ><span id="kink_list">
+                          @for (kink of state().kinks; track kink.id) {
+                            <span
+                              [id]="'kink_' + kink.id"
+                              class="kink"
+                              [class.valid]="kink.valid"
+                              [class.untested]="!kink.valid"
+                              ><a [href]="'/kinks/' + kink.id">{{ kink.name }}</a>
+                              <form
+                                class="button_to"
+                                method="post"
+                                [action]="'/kinks/' + kink.id + '/star'"
+                                (submit)="mutate($event)"
+                                ><input
+                                  type="hidden"
+                                  name="authenticity_token"
+                                  [value]="state().csrf" /><button
+                                  type="submit"
+                                  [disabled]="busy()"
+                                  [attr.aria-label]="(kink.starred ? 'Unstar ' : 'Star ') + kink.name"
+                                  ><ion-icon
+                                    role="presentation"
+                                    [attr.name]="kink.starred ? 'star' : 'star-outline'"
+                                  ></ion-icon></button
+                              ></form>
+                              <form
+                                class="button_to"
+                                method="post"
+                                [action]="'/kinks/' + kink.id"
+                                (submit)="mutate($event)"
+                                ><input
+                                  type="hidden"
+                                  name="authenticity_token"
+                                  [value]="state().csrf" /><input
+                                  type="hidden"
+                                  name="_method"
+                                  value="delete" /><button
+                                  type="submit"
+                                  [disabled]="busy()"
+                                  [attr.aria-label]="'Remove ' + kink.name"
+                                  ><ion-icon role="presentation" name="trash"></ion-icon></button
+                              ></form>
+                            </span>
+                          }</span
+                        ><form
+                          method="post"
+                          action="/kinks"
+                          id="kink_form"
+                          class="kink_form"
+                          (submit)="mutate($event)"
+                          ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><input
+                            type="text"
+                            id="kink_name"
+                            name="kink[name]"
+                            placeholder="Enter a kink" /><input
+                            type="submit"
+                            name="commit"
+                            value="+"
+                            [disabled]="busy()" /></form></div></div
+                  ></span>
+                }</div
+              ><div class="abilities__ability__controls"
+                ><form
+                  class="button_to"
+                  method="post"
+                  [action]="'/links/' + state().linkId + '/abilities/' + ability.name"
+                  (submit)="mutate($event)"
+                  ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><button
+                    type="submit"
+                    [class.enabled]="ability.enabled"
+                    [class.disabled]="!ability.enabled"
+                    [disabled]="busy()"
+                    >{{ ability.button }}</button
+                  ></form
+                ></div
+              ></div
+            >
+          }
+        </div></div
+      >
+    </div>
+    <div class="accent-block"
+      ><div class="accent-block__charm"
+        ><ion-icon role="presentation" name="information-circle"></ion-icon> Need help?</div
+      >There's a concise explanation of every single one of these options on the
+      <a href="/help#getting-started-make-a-link">help page.</a></div
+    >
+  }
+}

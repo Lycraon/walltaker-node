@@ -70,6 +70,7 @@ services:
       # Outer TLS proxy and the internal Nginx router.
       NODE_WEB_TRUST_PROXY_HOPS: "2"
       WALLTAKER_ANGULAR_DISCOVERY: ${WALLTAKER_ANGULAR_DISCOVERY:-true}
+      WALLTAKER_ANGULAR_LINKS: ${WALLTAKER_ANGULAR_LINKS:-true}
     depends_on:
       - wallpaper_api
     networks:

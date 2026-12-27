@@ -43,6 +43,7 @@ h2.owned-links-heading {
 }
 
 walltaker-discovery,
+walltaker-links,
 walltaker-link-card,
 walltaker-pagination {
   display: block;
@@ -51,6 +52,9 @@ walltaker-pagination {
    Angular keeps ownership of the card's DOM. */
 walltaker-link-card .link-card__content {
   display: inline;
+}
+walltaker-link-card .link-card__content.accent-block {
+  display: block;
 }
 walltaker-link-card .kink_tools {
   margin-bottom: 1rem;
@@ -61,4 +65,15 @@ walltaker-link-card .kink_tools {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+#links.owned-links > div > walltaker-link-card {
+  display: flow-root;
+}
+#links.owned-links > div + div {
+  margin-top: 1.25rem;
+}
+#links.owned-links > div + div .link,
+#links.owned-links > div + div .accent-block--link {
+  margin-top: 0;
 }

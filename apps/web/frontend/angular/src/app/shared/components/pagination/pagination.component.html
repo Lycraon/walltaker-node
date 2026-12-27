@@ -1,0 +1,26 @@
+<div class="center">
+  <span class="pagy info">
+    @if (!total()) {
+      No {{ item() }}s found
+    } @else if (total() === 1) {
+      Displaying <b>1</b> {{ item() }}
+    } @else {
+      Displaying {{ item() }}s <b>{{ start() }}-{{ end() }}</b> of <b>{{ total() }}</b> in total
+    }
+  </span>
+  <nav class="pagy nav" aria-label="Pages">
+    @if (page() > 1) {
+      <a [href]="url(page() - 1)" aria-label="Previous">&lt;</a>
+    } @else {
+      <a role="link" aria-disabled="true" disabled>&lt;</a>
+    }
+    <!-- Keep number anchors adjacent: whitespace changes the shared pagination spacing. -->
+    <!-- prettier-ignore -->
+    @for (number of numbers(); track number) {@if (number === page()) {<a role="link" aria-current="page" class="current">{{ number }}</a>} @else {<a [href]="url(number)">{{ number }}</a>}}
+    @if (page() < pages()) {
+      <a [href]="url(page() + 1)" aria-label="Next">&gt;</a>
+    } @else {
+      <a role="link" aria-disabled="true" disabled>&gt;</a>
+    }
+  </nav>
+</div>

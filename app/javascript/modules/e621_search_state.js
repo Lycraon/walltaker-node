@@ -53,7 +53,10 @@ export function readSearchFields(form) {
   return Object.fromEntries(
     Object.entries(searchFields).map(([name, fallback]) => {
       const input = form.elements.namedItem(name);
-      return [name, input ? (input.type === 'checkbox' ? (input.checked ? '1' : '') : input.value) : fallback];
+      return [
+        name,
+        input ? (input.type === 'checkbox' ? (input.checked ? '1' : '') : input.value) : fallback,
+      ];
     }),
   );
 }
@@ -71,21 +74,32 @@ export function readSavedSearch(key) {
   try {
     const value = JSON.parse(localStorage.getItem(key));
     const draft = filters(value?.draft);
-    return draft ? { draft, query: searchQuery(value.query) } : null;
+    return draft
+      ? {
+          draft,
+          query: searchQuery(value.query),
+          advancedFiltersExpanded: value.advancedFiltersExpanded === true,
+        }
+      : null;
   } catch {
     return null;
   }
 }
 
-export function saveSearch(key, draft, query) {
+export function saveSearch(key, draft, query, advancedFiltersExpanded = false) {
   try {
     if (
       key !== searchStorageKey &&
       !query &&
+      !advancedFiltersExpanded &&
       Object.entries(searchFields).every(([name, fallback]) => draft[name] === fallback)
     )
       localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify({ draft, query }));
+    else
+      localStorage.setItem(
+        key,
+        JSON.stringify({ draft, query, advancedFiltersExpanded: advancedFiltersExpanded === true }),
+      );
     if (key === searchStorageKey) {
       for (let index = localStorage.length - 1; index >= 0; index--) {
         const oldKey = localStorage.key(index);

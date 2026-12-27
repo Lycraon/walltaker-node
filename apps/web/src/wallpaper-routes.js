@@ -3,6 +3,7 @@ import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
 import { filteredTags, searchFilters } from './e621-search.js';
+import { linkManagementRequest } from './link-management.js';
 
 export const wizardSteps = [
   'intro',
@@ -209,13 +210,15 @@ async function save(ctx, creating = false) {
       const fresh = await snapshot(ctx, 'edit', result.link.id);
       return updateTest(ctx, result.link, fresh.graph);
     }
-    if (jsonRequest(ctx)) return json(ctx, result.link, creating ? 201 : 200);
+    if (jsonRequest(ctx) && !linkManagementRequest(ctx)) return json(ctx, result.link, creating ? 201 : 200);
     ctx.flash.set('notice', `Link was successfully ${creating ? 'created' : 'updated'}.`);
+    if (linkManagementRequest(ctx))
+      return ctx.send(200, JSON.stringify({ redirect: path(result.link) }), { 'content-type': 'application/json; charset=utf-8' });
     ctx.redirect(path(result.link));
   } catch (error) {
     if (error.status !== 422) throw error;
     ctx.flash.remove('notice');
-    if (jsonRequest(ctx))
+    if (jsonRequest(ctx) && !linkManagementRequest(ctx))
       return ctx.send(422, JSON.stringify(error.errors || { base: [error.message] }), {
         'content-type': 'application/json',
       });
@@ -317,7 +320,7 @@ export function addWallpaperRoutes(router) {
     router.add('GET', url, async (ctx) => {
       if (!(await allowed(ctx))) return;
       const result = await ctx.call('links', 'list', actor(ctx));
-      if (jsonRequest(ctx)) {
+      if (jsonRequest(ctx) && (!linkManagementRequest(ctx) || ctx.path.endsWith('.json'))) {
         const links = await Promise.all(
           result.links.map(async (l) => ({
             ...pick(l, [
@@ -456,6 +459,8 @@ export function addWallpaperRoutes(router) {
       link_id: data.link.id,
       ability: ctx.params.ability,
     });
+    if (linkManagementRequest(ctx))
+      return page(ctx, 'wallpaper-form', { ...(await snapshot(ctx, 'edit')), creating: false });
     return ctx.redirect(path(data.link) + (String(ctx.auth.user.id) === String(data.link.user_id) ? '/edit' : ''));
   });
   for (const method of ['PATCH', 'PUT']) router.add(method, '/links/:id', (ctx) => save(ctx));

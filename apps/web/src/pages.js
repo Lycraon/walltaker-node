@@ -2,6 +2,7 @@ import { nativeAssets, assetUrl } from './native-assets.js';
 import { safeUrl } from './templates/html.js';
 import { createTokenIssuer } from '../../e621-media/src/token.js';
 import { discoveryModel, isDiscoveryPage } from './discovery.js';
+import { isLinkManagementPage, linkManagementModel, linkManagementRequest } from './link-management.js';
 
 export function mergeGraphs(...graphs) {
   const result = {};
@@ -73,6 +74,17 @@ export async function renderPage(
     error: assigns.error ?? values.error,
     email: parameters.email ?? values.email ?? '',
   });
+  if (ctx.config.angularLinks !== false && isLinkManagementPage(page)) {
+    const model = linkManagementModel(page, view, ctx.config.secretKeyBase);
+    if (linkManagementRequest(ctx)) {
+      if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
+      ctx.send(status, JSON.stringify(model), {
+        'content-type': 'application/json; charset=utf-8', 'vary': 'Accept, Turbo-Frame, X-Walltaker-View',
+      });
+      return;
+    }
+    if (!view.frameRequest) view.linkManagement = model;
+  }
   if (ctx.config.angularDiscovery !== false && isDiscoveryPage(page)) {
     const model = discoveryModel(page, view, ctx.config.secretKeyBase);
     if (/application\/json/.test(ctx.req.headers.accept || '')) {
@@ -91,6 +103,7 @@ export async function renderPage(
     'x-walltaker-renderer': 'node-native',
     'x-walltaker-rails-reads': '0',
     ...(isDiscoveryPage(page) ? { vary: 'Accept, Turbo-Frame' } : {}),
+    ...(isLinkManagementPage(page) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
     ...(values.headers || {}),
   });
 }

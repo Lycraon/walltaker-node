@@ -281,14 +281,27 @@ test('e621 uses original search field selectors, nested styled kink chips, stars
   const searchForm = elements(byId(dom, 'pornsearch_input'), (node) => node.name === 'form')[0];
   assert.ok('data-turbo-stream' in searchForm.attribs);
   assert.equal(elements(searchForm, (node) => node.attribs.name === 'full_rerender')[0].attribs.value, '1');
+  const advanced = elements(searchForm, (node) => node.attribs['data-porn-search-target'] === 'advancedFilters')[0];
+  assert.equal(advanced.attribs['data-accordion-expand-value'], 'false');
+  const toggle = elements(advanced, (node) => node.name === 'button' && node.attribs['data-accordion-target'] === 'trigger')[0];
+  assert.equal(toggle.attribs.type, 'button');
+  assert.equal(toggle.attribs['aria-expanded'], 'false');
+  assert.equal(toggle.attribs['aria-label'], 'Advanced Filters');
+  assert.equal(byId(dom, toggle.attribs['aria-controls']).attribs.style, 'display: none');
+  const submit = elements(searchForm, (node) => node.name === 'button' && node.attribs.type === 'submit')[0];
+  assert.equal(submit.attribs['aria-label'], 'Search E621');
+  assert.ok(elements(submit, (node) => node.name === 'ion-icon' && node.attribs.name === 'search-outline').length);
   assert.ok(text(output).includes("Some of CopyReview's kinks:"));
   const kink = byId(dom, 'kink_21');
   assert.equal(kink.attribs.class, 'kink valid');
   assert.ok(elements(kink, (node) => node.name === 'ion-icon' && node.attribs.name === 'star').length);
   const anchor = elements(kink, (node) => node.name === 'a')[0];
   assert.equal(new URL(anchor.attribs.href, 'http://localhost').searchParams.get('tags'), 'test_kink');
-  assert.equal(anchor.attribs['data-action'], 'click->porn-search#add_kink');
+  assert.equal(anchor.attribs['data-action'], 'click->porn-search#add_kink keydown.space->porn-search#add_kink');
   assert.equal(anchor.attribs['data-kink'], 'test_kink');
+  assert.equal(anchor.attribs['data-porn-search-target'], 'kink');
+  assert.equal(anchor.attribs.role, 'button');
+  assert.equal(anchor.attribs['aria-pressed'], 'false');
   assert.equal(anchor.attribs.target, '_self');
   assert.ok(!('data-turbo-stream' in anchor.attribs));
   assert.equal(

@@ -51,6 +51,7 @@ export function discoveryModel(page, v, secretKeyBase) {
         status: online ? 'Online' : l.last_ping || l.live_client_started_at ? 'Offline' : 'New',
         neverExpires: !!l.never_expires,
         expired: !l.never_expires && new Date(l.expires).getTime() <= Date.now(),
+        expiredMessage: "Only you " + ((graph.leashes || []).some((edge) => String(edge.pet_id) === String(l.user_id)) ? 'and your owner ' : '') + "see this because it's expired",
         expires: l.expires ? new Date(l.expires).toUTCString() : '',
         expiryDistance: timeAgo(l.expires, Date.now() + 2 * (new Date(l.expires).getTime() - Date.now())),
         theme: l.theme || '',

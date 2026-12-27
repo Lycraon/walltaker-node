@@ -11,6 +11,9 @@ Native groups now include homepage/authentication, wallpaper/search/wizard, prof
 Check the native pages first at desktop and mobile widths, in light and dark modes. For the Changes table, check that each header sits over the corresponding data column with one, several and many rows.
 
 Search, Browse and Browse by Interests now mount Angular for full-page requests.
+Your Links, New Link and Edit Link also mount Angular. See
+[Angular link management](angular-link-management.md) for controls, rollback and
+the shared Angular source structure.
 See [Angular discovery](angular-discovery.md) for the route aliases, live-update
 bridge, rollout switch and browser checks. Other page groups retain Hotwire.
 

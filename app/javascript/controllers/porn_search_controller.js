@@ -11,7 +11,18 @@ import {
 } from 'modules/e621_search_state';
 
 class PornSearchController extends Controller {
-  static targets = ['thumbnail', 'search', 'tags', 'results', 'query', 'selectionActions', 'postLink', 'sentBadge'];
+  static targets = [
+    'thumbnail',
+    'search',
+    'tags',
+    'results',
+    'query',
+    'selectionActions',
+    'postLink',
+    'sentBadge',
+    'advancedFilters',
+    'kink',
+  ];
   static values = {
     secondsSinceLastWallpaper: Number,
     linkId: String,
@@ -53,10 +64,13 @@ class PornSearchController extends Controller {
 
   searchTargetConnected(form) {
     if (this.ignoreResults && this.draft) writeSearchFields(form, this.draft);
+    this.highlight_kinks();
     if (this.initializedSearch || !this.hasLinkIdValue) return;
     this.initializedSearch = true;
     const currentQuery = this.hasQueryTarget ? this.queryTarget : null;
-    const saved = readSavedSearch(this.storageKey) || readSavedSearch(`${this.storageKey}:${this.linkIdValue}`);
+    const saved =
+      readSavedSearch(this.storageKey) || readSavedSearch(`${this.storageKey}:${this.linkIdValue}`);
+    this.restore_filter_visibility(saved?.advancedFiltersExpanded ?? this.advancedFiltersExpanded ?? false);
     if (!saved) {
       if (currentQuery) this.queryTargetConnected(currentQuery);
       return;
@@ -100,8 +114,31 @@ class PornSearchController extends Controller {
 
   save_search(e) {
     if (!this.hasLinkIdValue || !this.hasSearchTarget || (e && !this.searchTarget.contains(e.target))) return;
+    this.highlight_kinks();
     this.draft = readSearchFields(this.searchTarget);
-    saveSearch(this.storageKey, this.draft, this.activeQuery || null);
+    saveSearch(this.storageKey, this.draft, this.activeQuery || null, this.advancedFiltersExpanded ?? false);
+  }
+
+  advancedFiltersTargetConnected() {
+    if (this.advancedFiltersExpanded === undefined) {
+      const saved =
+        readSavedSearch(this.storageKey) || readSavedSearch(`${this.storageKey}:${this.linkIdValue}`);
+      this.advancedFiltersExpanded = saved?.advancedFiltersExpanded ?? false;
+    }
+    this.restore_filter_visibility(this.advancedFiltersExpanded);
+  }
+
+  restore_filter_visibility(expanded) {
+    this.advancedFiltersExpanded = expanded === true;
+    if (this.hasAdvancedFiltersTarget)
+      this.advancedFiltersTarget.dataset.accordionExpandValue = String(this.advancedFiltersExpanded);
+  }
+
+  save_filter_visibility(e) {
+    if (!this.hasAdvancedFiltersTarget || e.target !== this.advancedFiltersTarget) return;
+    this.advancedFiltersExpanded = e.detail.expanded === true;
+    this.resetHeight();
+    this.save_search();
   }
 
   resultsTargetConnected() {
@@ -149,7 +186,9 @@ class PornSearchController extends Controller {
 
   click_thumbnail(e) {
     const button = e.currentTarget;
-    this.thumbnailTargets.forEach((thumbnail) => thumbnail.setAttribute('aria-pressed', String(thumbnail === button)));
+    this.thumbnailTargets.forEach((thumbnail) =>
+      thumbnail.setAttribute('aria-pressed', String(thumbnail === button)),
+    );
     this.selectedForm = button.closest('form');
     this.postLinkTarget.href = `https://e621.net/posts/${button.dataset.postId}`;
     this.selectionActionsTarget.hidden = false;
@@ -157,9 +196,37 @@ class PornSearchController extends Controller {
 
   add_kink(e) {
     e.preventDefault();
-    this.tagsTarget.value = [this.tagsTarget.value.trim(), e.currentTarget.dataset.kink].filter(Boolean).join(' ');
+    const kink = e.currentTarget.dataset.kink;
+    if (this.search_tags().has(kink.toLowerCase())) {
+      this.tagsTarget.value = this.tagsTarget.value
+        .split(/\s+/)
+        .filter((tag) => tag && tag.toLowerCase() !== kink.toLowerCase())
+        .join(' ');
+    } else {
+      this.tagsTarget.value = [this.tagsTarget.value.trim(), kink].filter(Boolean).join(' ');
+    }
     this.save_search();
     this.tagsTarget.focus();
+  }
+
+  search_tags() {
+    const value = this.hasTagsTarget ? this.tagsTarget.value : '';
+    return new Set(value.toLowerCase().split(/\s+/).filter(Boolean));
+  }
+
+  tagsTargetConnected() {
+    this.highlight_kinks();
+  }
+
+  kinkTargetConnected(kink) {
+    this.highlight_kinks([kink]);
+  }
+
+  highlight_kinks(kinks = this.kinkTargets) {
+    const tags = this.search_tags();
+    kinks.forEach((kink) =>
+      kink.setAttribute('aria-pressed', String(tags.has(kink.dataset.kink.toLowerCase()))),
+    );
   }
 
   clear() {

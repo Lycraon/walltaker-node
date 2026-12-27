@@ -1,6 +1,7 @@
 import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
+import { linkManagementRequest } from './link-management.js';
 import {
   isMarkdown,
   dumpMarkdown,
@@ -117,6 +118,8 @@ async function kinkMutation(ctx, operation) {
     });
   } catch (error) {
     if (error.status !== 422) throw error;
+    if (linkManagementRequest(ctx))
+      return ctx.send(422, JSON.stringify({ message: error.message }), { 'content-type': 'application/json; charset=utf-8' });
     if (!stream) {
       ctx.flash.set('alert', error.message);
       return ctx.redirect(userPath(ctx.auth.user));
@@ -128,6 +131,8 @@ async function kinkMutation(ctx, operation) {
       headers: { 'content-type': 'text/vnd.turbo-stream.html; charset=utf-8' },
     });
   }
+  if (linkManagementRequest(ctx))
+    return ctx.send(200, JSON.stringify({ ok: true }), { 'content-type': 'application/json; charset=utf-8' });
   if (!stream) return ctx.redirect(userPath(ctx.auth.user));
   const data = await interests(ctx, ctx.auth.user.username);
   return page(ctx, 'profile-interest-update', {

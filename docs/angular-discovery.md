@@ -28,7 +28,7 @@ Legacy Turbo frame requests continue receiving the original fragments.
 
 The existing page routes also accept `Accept: application/json`. The web service
 projects private service results into the contract in
-`apps/web/frontend/discovery/model.ts`; it returns card fields, groups, filter
+`apps/web/frontend/angular/src/app/features/discovery/types/discovery.type.ts`; it returns card fields, groups, filter
 state and pagination. These responses use `no-store` and vary on `Accept` and
 `Turbo-Frame`. Account records, API keys and internal RPC credentials are omitted.
 
@@ -49,7 +49,8 @@ destroyed. The websocket gateway and publication protocol are unchanged.
 `npm run build --workspace=@walltaker/web` compiles Angular templates with `ngc`,
 then uses the Angular linker and esbuild to publish a hashed `discovery.js` in
 the existing asset manifest. Angular loads only on migrated full pages. The
-frontend watcher also watches the Angular source directory. Temporary compiler
+frontend watcher also watches the Angular source directory, including external
+component HTML templates. Temporary compiler
 output is removed after each build.
 
 The web workspace pins Angular 21 and a compatible TypeScript compiler; other

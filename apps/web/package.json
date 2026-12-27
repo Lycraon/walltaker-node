@@ -13,7 +13,7 @@
     "dev": "tsx scripts/dev.js",
     "pretest": "tsx scripts/build-assets.js",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.js",
-    "check-types": "tsc --build && ngc -p frontend/discovery/tsconfig.json --noEmit"
+    "check-types": "tsc --build && ngc -p frontend/angular/tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@angular/compiler": "21.2.28",

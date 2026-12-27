@@ -29,11 +29,17 @@ and session secrets remain server-side. Initial HTML includes escaped data and
 the existing template content. A separate, content-addressed `discovery.js`
 bundle replaces that content with Angular components. Angular's compiler checks
 templates ahead of time, and esbuild links/bundles the result without a runtime
-template compiler. Other pages do not load the Angular bundle.
+template compiler. Your Links, New Link and Edit Link load a separate
+`link-management.js` bundle, reusing the shared link cards. Other pages do not
+load either Angular bundle. All Angular components and their external HTML
+templates live in `frontend/angular/src/app`, grouped into `core`, `shared`
+and `features`.
 
 Set `WALLTAKER_ANGULAR_DISCOVERY=false` and restart/recreate the web service to
 restore the Hotwire discovery pages. See [migration boundaries, build details
 and verification](../../docs/angular-discovery.md).
+Set `WALLTAKER_ANGULAR_LINKS=false` to restore the original link-management
+pages independently; see [link management and source organization](../../docs/angular-link-management.md).
 
 `/node-assets/*` serves content-addressed files with ETags and immutable caching.
 Audio/video support byte ranges. Old hashes remain readable during preview

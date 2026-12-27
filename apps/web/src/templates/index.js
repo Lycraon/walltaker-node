@@ -28,6 +28,14 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream,
     };
+    if (view.linkManagement) {
+      const content = wallpaperPages[page](view);
+      const headContent = html`<meta name="turbo-visit-control" content="reload" />
+        <script type="module" src="${view.asset('link-management.js')}"></script>`;
+      return String(layout({ ...view, headContent }, html`
+        <walltaker-links data-turbo="false" data-state="${JSON.stringify(view.linkManagement)}">${content}</walltaker-links>
+      `, view.linkManagement.title));
+    }
     if (view.discovery) {
       const content = (wallpaperPages[page] || profilePages[page])(view);
       const headContent = html`<meta name="turbo-visit-control" content="reload" />
