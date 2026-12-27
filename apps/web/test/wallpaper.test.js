@@ -556,7 +556,7 @@ test('e621 browser pages carry the link owner’s kinks through the full view mo
     assert.doesNotMatch(body, /other_users_kink/);
     const href = /href="([^"]+)"\s+target="_self"/.exec(body)?.[1];
     assert.ok(href);
-    assert.match(body, /data-action="click->porn-search#add_kink" data-kink="owner_kink"/);
+    assert.match(body, /data-action="click->porn-search#add_kink keydown.space->porn-search#add_kink" data-kink="owner_kink"/);
     const selected = await get(href.replaceAll('&amp;', '&'), {
       headers: { 'turbo-frame': 'pornsearch_results', accept: 'text/vnd.turbo-stream.html' },
     });
@@ -726,6 +726,12 @@ test(
       return url.origin === base ? route.continue() : route.abort();
     });
     await page.goto(base + '/links/alias');
+    const advancedFilters = page.getByRole('button', { name: 'Advanced Filters', exact: true });
+    await advancedFilters.waitFor();
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('.e621-filters').isVisible(), false);
+    await advancedFilters.click();
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'true');
     const search = async (tags, status) => {
       await page.locator('#tags').fill(tags);
       const response = page.waitForResponse(
@@ -831,6 +837,16 @@ test(
       ['3px', '4px', 'rgb(13, 71, 161)'],
     );
     await page.screenshot({ path: '/tmp/walltaker-e621-search-desktop.png', fullPage: true });
+    for (const width of [320, 390, 600]) {
+      await page.setViewportSize({ width, height: 844 });
+      const input = await page.locator('#tags').boundingBox();
+      const submit = await page.getByRole('button', { name: 'Search E621', exact: true }).boundingBox();
+      assert.equal(input.y, submit.y, `Search input and button must share a row at ${width}px`);
+      assert.equal(input.height, submit.height);
+      assert.equal(submit.width, submit.height);
+      assert.ok(input.width > 0 && submit.width >= 44);
+      assert.equal(await page.locator('.e621-search-submit__label').isVisible(), false);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.e621-rating--q').click();
     assert.equal(
@@ -899,6 +915,7 @@ test(
     assert.equal(await page.getByLabel('Filetype').inputValue(), 'any');
     assert.equal(await page.getByLabel('Explicit', { exact: true }).isChecked(), false);
     assert.equal(await page.getByLabel('Safe', { exact: true }).isChecked(), false);
+    assert.equal(await advancedFilters.getAttribute('aria-expanded'), 'true');
     assert.deepEqual(errors, []);
   },
 );
@@ -957,6 +974,12 @@ test(
     let context = await newContext(),
       page = await context.newPage();
     await page.goto(base + '/links/alias');
+    const filtersButton = () => page.getByRole('button', { name: 'Advanced Filters', exact: true });
+    await filtersButton().waitFor();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await filtersButton().focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
     await page.locator('#tags').fill('cat dog');
     await page.getByLabel('Sort by').selectOption('random');
     await page.getByLabel('Minimum Score:').fill('0');
@@ -986,6 +1009,7 @@ test(
     const beforeReload = state.calls.filter((call) => call.op === 'search_page').length;
     await page.reload();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '3');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
     assert.deepEqual(await fields(page), draft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
     assert.equal(state.calls.filter((call) => call.op === 'search_page').length, beforeReload + 1);
@@ -997,10 +1021,12 @@ test(
     const otherPage = await context.newPage();
     await otherPage.goto(base + '/links/12');
     await otherPage.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
+    assert.equal(await otherPage.getByRole('button', { name: 'Advanced Filters', exact: true }).getAttribute('aria-expanded'), 'true');
     assert.deepEqual(await fields(otherPage), draft);
     await otherPage.close();
     await page.getByRole('link', { name: 'Try another link', exact: true }).click();
     await page.waitForURL(base + '/links/13');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '4');
     assert.deepEqual(await fields(page), draft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, submittedTags);
@@ -1028,6 +1054,7 @@ test(
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
     assert.deepEqual(await fields(page), sharedDraft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('[data-porn-search-target="thumbnail"][aria-pressed="true"]').count(), 0);
     state.searchCount = 1;
     state.link.theme = 'updated_theme';
@@ -1049,6 +1076,7 @@ test(
     await page.reload();
     await restoring;
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
     releaseRestore();
     await page.waitForFunction(
       () =>
@@ -1077,6 +1105,8 @@ test(
     await page.goto(base + '/links/13');
     await page.locator('#tags').waitFor();
     assert.equal(await page.locator('#tags').inputValue(), '');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await filtersButton().click();
     await page.locator('#tags').fill('draft for every link');
     await page.getByLabel('Minimum Score:').fill('17');
     await page.goto(base + '/links/12');
@@ -1093,6 +1123,15 @@ test(
     });
     assert.equal(await page.locator('#tags').inputValue(), 'latest settings from another link');
     assert.equal(await page.getByLabel('Minimum Score:').inputValue(), '17');
+    await filtersButton().click();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('.e621-filters').isVisible(), false);
+    await page.reload();
+    await filtersButton().waitFor();
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
+    await page.getByRole('button', { name: 'Search E621', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.equal(await filtersButton().getAttribute('aria-expanded'), 'false');
     assert.deepEqual(errors, []);
   },
 );
@@ -1206,6 +1245,7 @@ test(
     assert.ok((await tab.boundingBox()).height < firstHeight, 'A new search must start with its own height');
     await page.getByRole('link', { name: 'next', exact: true }).first().click();
     await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    await page.getByRole('button', { name: 'Advanced Filters', exact: true }).click();
     const beforeClear = (await tab.boundingBox()).height;
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     assert.equal(await tab.evaluate((element) => element.style.minHeight), '');
@@ -1313,6 +1353,120 @@ test(
         image.naturalWidth > 0
       );
     });
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'search kink highlights follow clicks, exact typed tags, deletion, restored drafts and Turbo frames',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    state.memberships = [
+      { id: 1, user_id: 7, kink_id: 21 },
+      { id: 2, user_id: 7, kink_id: 22 },
+      { id: 3, user_id: 7, kink_id: 23 },
+    ];
+    state.kinks = [
+      { id: 21, name: 'owner_kink', works_on_e621: true },
+      { id: 22, name: 'another_kink', works_on_e621: false },
+      { id: 23, name: 'owner', works_on_e621: true },
+    ];
+    state.searchCount = 31;
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) => {
+      if (route.request().resourceType() === 'image')
+        return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>' });
+      return new URL(route.request().url()).origin === base ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/links/12');
+    const input = page.locator('#tags');
+    const owner = page.locator('#pornsearch #kink_21 a');
+    const another = page.locator('#pornsearch #kink_22 a');
+    const short = page.locator('#pornsearch #kink_23 a');
+    const pressed = () => page.locator('#pornsearch [data-porn-search-target="kink"]').evaluateAll(
+      (links) => links.map((link) => link.getAttribute('aria-pressed')),
+    );
+    await owner.waitFor();
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    const appearance = await owner.evaluate((link) => {
+      const measure = () => {
+        const css = getComputedStyle(link), box = link.closest('.kink').getBoundingClientRect();
+        return { font: css.fontSize, padding: css.padding, margin: css.margin, width: box.width, height: box.height };
+      };
+      const button = measure();
+      link.setAttribute('role', 'link');
+      const regular = measure();
+      link.setAttribute('role', 'button');
+      return { button, regular };
+    });
+    assert.deepEqual(appearance.button, appearance.regular, 'Search shortcuts must retain their normal chip size');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'owner_kink');
+    assert.deepEqual(await pressed(), ['true', 'false', 'false']);
+    await owner.click();
+    assert.equal(await input.inputValue(), 'owner_kink', 'Clicking an included tag must not duplicate it');
+    await input.fill('unrelated another_kink');
+    assert.deepEqual(await pressed(), ['false', 'true', 'false']);
+    await input.fill('another_kink_extra -owner_kink');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    await input.fill('OWNER_KINK   another_kink');
+    assert.deepEqual(await pressed(), ['true', 'true', 'false']);
+    const [firstChip, nextChip] = await Promise.all([owner, another].map((tag) => tag.evaluate((link) => {
+      const rect = link.closest('.kink').getBoundingClientRect();
+      return { y: rect.y, left: rect.left, right: rect.right };
+    })));
+    if (firstChip.y === nextChip.y) assert.ok(nextChip.left - firstChip.right >= 14, 'Selected chip outlines must not overlap');
+    await owner.click();
+    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink');
+    await short.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    assert.equal(state.calls.filter((call) => call.op === 'search_page').length, 0, 'Editing tags must not submit a search');
+    await page.reload();
+    await owner.waitFor();
+    assert.equal(await input.inputValue(), 'OWNER_KINK   another_kink owner');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === '/porn_search/search/kinks_for/12');
+    await page.locator('#kink_tools').evaluate((frame) => { frame.src = '/porn_search/search/kinks_for/12'; });
+    assert.equal((await refreshed).status(), 200);
+    await page.waitForFunction(() => document.querySelector('#kink_tools')?.hasAttribute('complete'));
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await page.getByRole('button', { name: 'Search E621', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    await page.getByRole('link', { name: 'next', exact: true }).first().click();
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    assert.deepEqual(await pressed(), ['true', 'true', 'true']);
+    for (const [theme, color] of [['light', 'rgb(13, 71, 161)'], ['dark', 'rgb(255, 179, 0)']]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await input.fill('unrelated');
+      const normal = await owner.evaluate((link) => getComputedStyle(link.closest('.kink')).backgroundColor);
+      await input.fill('owner_kink');
+      assert.deepEqual(await owner.evaluate((link) => {
+        const style = getComputedStyle(link.closest('.kink'));
+        return [style.outlineWidth, style.outlineOffset, style.outlineColor, style.backgroundColor];
+      }), ['3px', '4px', color, normal]);
+      await input.fill('unrelated');
+      assert.equal(await owner.getAttribute('aria-pressed'), 'false');
+      assert.equal(await owner.evaluate((link) => getComputedStyle(link.closest('.kink')).outlineStyle), 'none');
+    }
+    await input.fill('owner_kink another_kink');
+    await page.getByRole('button', { name: 'Advanced Filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.deepEqual(await pressed(), ['false', 'false', 'false']);
+    assert.equal(await input.inputValue(), '');
     assert.deepEqual(errors, []);
   },
 );

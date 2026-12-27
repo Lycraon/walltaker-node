@@ -69,6 +69,28 @@ kink editing and other groups still use their existing delivery paths.
 Compatibility URLs: `/search/index`, `/search/results`, `/links.json`, and
 `/links/ID.json`. The external `/api/links*` endpoints are unchanged.
 
+## e621 search controls
+
+At mobile widths (600px and below), the tag field and square search button stay
+on one row. The button uses the existing search ionicon and retains its accessible
+“Search E621” label. Desktop keeps the text label.
+
+“Advanced Filters” uses the existing setup accordion style and starts collapsed.
+Its open/closed state is saved with the shared search preferences in local storage
+(`walltaker:e621-search:v1`), separately from the submitted query. Existing saved
+searches default to collapsed. Searches, pagination, reloads, link changes and
+browser sessions restore the chosen state; Clear resets the fields while retaining
+the accordion state. Check mouse and keyboard toggling, both themes, and mobile
+overflow. Toggling must not submit a search or leave reserved blank space below it.
+
+Suggested kink tags use the selected-image outline when their exact,
+case-insensitive tag is present in the search field. Clicking or typing a tag
+highlights it; deleting it or using Clear removes the highlight. Partial names
+and excluded tags do not match. Clicking an included tag does not duplicate it.
+Enter/Space work on the shortcuts. Highlights are derived from the field rather
+than stored separately, so saved drafts, pagination and refreshed suggestion
+frames stay synchronized. Verify valid and untested tags in both themes.
+
 ## Automated checks
 
 The shared e621 client requests the current unwrapped JSON format with

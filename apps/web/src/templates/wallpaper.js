@@ -67,7 +67,7 @@ export function kinkList(v, l, { editable = false, search = false } = {}) {
         <a
           href="${search ? queryURL('/porn_search/search', { tags: k.name, link: l.id, full_rerender: '1' }) : '/kinks/' + k.id}"
           target="${search ? '_self' : '_top'}"
-          ${search ? html`data-action="click->porn-search#add_kink" data-kink="${k.name}"` : empty}
+          ${search ? html`data-action="click->porn-search#add_kink keydown.space->porn-search#add_kink" data-kink="${k.name}" data-porn-search-target="kink" role="button" aria-pressed="false"` : empty}
           >${k.name}${!editable && starred ? html` ${icon('star', 'big star')}` : empty}${!editable && matchingKinks.has(String(k.id)) ? html` <span role="img" aria-label="In your kink list" title="In your kink list">${icon('heart', 'big heart')}</span>` : empty}</a
         >
         ${editable ? html`${button(icon(starred ? 'star' : 'star-outline'), '/kinks/' + k.id + '/star', v.csrf, { turbo: true })}${button(icon('trash'), '/kinks/' + k.id, v.csrf, { method: 'delete', turbo: true })}` : empty}
@@ -933,13 +933,22 @@ export function e621Input(v) {
         aria-label="E621 Tags"
         data-porn-search-target="tags"
       />${v.link ? hidden('link', v.link.id) : empty}${hidden('message_thread', v.thread_id || '')}${hidden('full_rerender', '1')}<button
-        type="submit"
+        type="submit" class="e621-search-submit" aria-label="Search E621" title="Search E621"
       >
-        ${icon('search-outline')} Search E621
+        ${icon('search-outline')} <span class="e621-search-submit__label">Search E621</span>
       </button>
       ${
         v.link
-          ? html`<div class="e621-filters">
+          ? html`<div class="accent-block accent-block__charm--accordion e621-advanced-filters"
+        data-controller="accordion" data-accordion-expand-value="false" aria-expanded="false"
+        data-porn-search-target="advancedFilters" data-action="accordion:toggle->porn-search#save_filter_visibility">
+        <button type="button" class="accent-block__charm accent-block__charm--accordion-header"
+          data-action="click->accordion#toggle" data-accordion-target="trigger" aria-expanded="false" aria-label="Advanced Filters"
+          aria-controls="e621_advanced_filters_${v.link.id}">
+          Advanced Filters ${icon('chevron-down', 'accent-block__charm--accordion-header__indicator')}
+        </button>
+        <div id="e621_advanced_filters_${v.link.id}" data-accordion-target="content" style="display: none" aria-hidden="true">
+        <div class="e621-filters">
         <label>Sort by:
           <select name="sort" aria-label="Sort by">
             ${[
@@ -983,7 +992,7 @@ export function e621Input(v) {
           </select>
         </label>
         <button type="button" class="e621-clear" data-action="click->porn-search#clear">Clear ${icon('close')}</button>
-      </div>`
+      </div></div></div>`
           : empty
       }
     </form></turbo-frame
