@@ -70,7 +70,7 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
           await pool.query(
             `UPDATE links l SET
           live_client_started_at=CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE live_client_started_at END,
-          last_ping_user_agent=$3, updated_at=CURRENT_TIMESTAMP
+          last_ping=CURRENT_TIMESTAMP,last_ping_user_agent=$3, updated_at=CURRENT_TIMESTAMP
           FROM users u WHERE l.id=$1 AND u.id=l.user_id AND u.deleted_at IS NULL RETURNING l.id,u.username`,
             [id, wasOffline === 1, identity],
           )
@@ -93,11 +93,15 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
     async heartbeat(links, userId, connectionId) {
       for (const { id, token } of links) {
         const online = await redis.eval(JOIN, { keys: [key(id)], arguments: [token, String(TTL), String(now())] });
-        if (online === 1) {
-          const row = await linkOwner(id);
-          if (row) await notify(row);
-          else await redis.zRem(key(id), token);
-        }
+        const row = (
+          await pool.query(
+            `UPDATE links l SET last_ping=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+        FROM users u WHERE l.id=$1 AND u.id=l.user_id AND u.deleted_at IS NULL RETURNING l.id,u.username`,
+            [id],
+          )
+        ).rows[0];
+        if (!row) await redis.zRem(key(id), token);
+        else if (online === 1) await notify(row);
       }
       if (userId) await service.view(userId, connectionId, 'heartbeat');
     },

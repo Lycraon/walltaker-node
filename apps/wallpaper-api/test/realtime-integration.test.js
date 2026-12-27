@@ -60,9 +60,12 @@ test(
       await t.test(
         'multiple clients keep a link online until the last disconnect and retain the original start time',
         async () => {
+          await admin.query("UPDATE links SET last_ping=now()-interval '1 day' WHERE id=1");
           await presence.join('1', 'one', 'Desktop');
-          const started = (await row()).live_client_started_at;
+          const joined = await row(),
+            started = joined.live_client_started_at;
           assert.ok(started);
+          assert.ok(Date.now() - joined.last_ping.getTime() < 5000);
           assert.equal(await redis.zCard('link:1:ws_client_leases'), 1);
           assert.ok(Math.abs(Number(await redis.zScore('link:1:ws_client_leases', 'one')) - Date.now() / 1000) < 5);
           await presence.join('1', 'two', 'Desktop 2');
@@ -91,6 +94,44 @@ test(
           assert.equal(await redis.zCard('link:3:ws_client_leases'), 0);
           await presence.poll('3', { 'user-agent': 'App' });
           assert.equal((await row(3)).last_ping, null);
+          await presence.heartbeat(
+            [
+              { id: '3', token: 'inactive' },
+              { id: '999', token: 'missing' },
+            ],
+            null,
+            'socket',
+          );
+          assert.equal((await row(3)).last_ping, null);
+          assert.equal(await redis.zCard('link:3:ws_client_leases'), 0);
+          assert.equal(await redis.zCard('link:999:ws_client_leases'), 0);
+        },
+      );
+      await t.test(
+        'idle connections refresh last online on every heartbeat without changing the wallpaper or session start',
+        async () => {
+          clock = Date.now();
+          await leasedPresence.join('1', 'idle-client', 'Idle desktop');
+          const initial = await row();
+          const notifications = await redis.zRangeWithScores(QUEUE_KEYS[0], 0, -1);
+          for (let tick = 0; tick < 12; tick++) {
+            await admin.query("UPDATE links SET last_ping=now()-interval '2 hours' WHERE id=1");
+            clock += 30000;
+            await leasedPresence.heartbeat([{ id: '1', token: 'idle-client' }], null, 'idle-socket');
+            const current = await row();
+            assert.ok(Date.now() - current.last_ping.getTime() < 5000);
+            assert.deepEqual(await leaseStore.connected(['1']), new Set(['1']));
+            assert.equal(current.last_ping_user_agent, 'Idle desktop');
+            assert.equal(current.live_client_started_at.getTime(), initial.live_client_started_at.getTime());
+            assert.equal(current.post_url, initial.post_url);
+            assert.equal(current.post_description, initial.post_description);
+          }
+          assert.deepEqual(await redis.zRangeWithScores(QUEUE_KEYS[0], 0, -1), notifications);
+          const lastPing = (await row()).last_ping.getTime();
+          await leasedPresence.leave('1', 'idle-client');
+          assert.equal((await row()).last_ping.getTime(), lastPing);
+          assert.deepEqual(await leaseStore.connected(['1']), new Set());
+          clock = Date.now();
         },
       );
       await t.test('browser tabs cannot remove another tab presence and transitions notify both links', async () => {
