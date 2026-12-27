@@ -9,10 +9,12 @@ services:
       - ./scripts:/source/scripts:ro
   node_web:
     command: ["node", "scripts/dev.js"]
-    mem_limit: 192m
-    memswap_limit: 224m
+    # Template compilation runs alongside the asset watcher in this preview.
+    mem_limit: 512m
+    memswap_limit: 544m
     environment:
       WALLTAKER_LIVE_RELOAD: "true"
+      NODE_OPTIONS: --max-old-space-size=192
     volumes:
       # scripts/compose refreshes this before recreation on every Git HEAD change.
       - ./.build-metadata.json:/app/web/build-metadata.json:ro

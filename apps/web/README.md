@@ -1,7 +1,8 @@
 # Node web service
 
-`node_web` is the browser HTTP service on port 3004. All implemented browser
-flows use native JavaScript templates and the native esbuild asset pipeline.
+`node_web` is the browser HTTP service on port 3004. Browser flows use native
+JavaScript templates and the native esbuild asset pipeline. Discovery content
+uses Angular; the shared layout and other page groups retain Hotwire.
 There is no fallback HTTP proxy, ERB evaluator or Rails asset/view manifest.
 The web service has no database credentials; `src/backend.js` provides an explicit
 allowlist of authenticated private operations on Node accounts/business services.
@@ -20,6 +21,19 @@ application bundle includes Turbo, Stimulus, Action Cable protocol support,
 Chartkick/Chart.js, editor components and the reused frontend controllers under
 `app/javascript`; that directory contains JavaScript, not a Rails application.
 Styles/images/media under `app/assets` are ordinary build inputs.
+
+Angular owns `/search`, `/search/query`, `/browse`, `/link_lists` and
+`/link_lists/:id`, including the existing search aliases. These routes return a
+projected browser model for `Accept: application/json`; private service graphs
+and session secrets remain server-side. Initial HTML includes escaped data and
+the existing template content. A separate, content-addressed `discovery.js`
+bundle replaces that content with Angular components. Angular's compiler checks
+templates ahead of time, and esbuild links/bundles the result without a runtime
+template compiler. Other pages do not load the Angular bundle.
+
+Set `WALLTAKER_ANGULAR_DISCOVERY=false` and restart/recreate the web service to
+restore the Hotwire discovery pages. See [migration boundaries, build details
+and verification](../../docs/angular-discovery.md).
 
 `/node-assets/*` serves content-addressed files with ETags and immutable caching.
 Audio/video support byte ranges. Old hashes remain readable during preview

@@ -3,7 +3,8 @@ FROM node:24-alpine AS frontend
 # enviroment
 ARG APP_DIR=.
 ARG WORKSPACE=
-ENV NODE_OPTIONS=--max-old-space-size=64
+# Angular's build-time linker needs more heap than the runtime web server.
+ENV NODE_OPTIONS=--max-old-space-size=256
 
 WORKDIR /source
 

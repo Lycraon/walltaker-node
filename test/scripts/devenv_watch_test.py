@@ -20,7 +20,7 @@ class PreviewWatcherTest(unittest.TestCase):
     @patch.object(watcher.subprocess,'run')
     def test_frontend_dependency_build_is_bounded_and_only_recreates_web(self,build,run):
         watcher.apply_changes(['apps/web/package-lock.json'])
-        self.assertIn('--memory=256m',build.call_args.args[0]);self.assertIn('--memory-swap=256m',build.call_args.args[0])
+        self.assertIn('--memory=512m',build.call_args.args[0]);self.assertIn('--memory-swap=512m',build.call_args.args[0])
         run.assert_called_once_with('up','-d','--no-deps','--force-recreate','node_web')
     @patch.object(watcher,'run')
     def test_asset_builder_edits_restart_without_a_dependency_build(self,run):

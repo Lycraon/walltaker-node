@@ -1,0 +1,69 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createRequire } from 'node:module';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { transformAsync } from '@babel/core';
+import linker from '@angular/compiler-cli/linker/babel';
+
+const require = createRequire(import.meta.url);
+const webRoot = fileURLToPath(new URL('..', import.meta.url));
+
+export async function buildDiscovery(outputRoot) {
+  // Compile in a child so template checking does not grow the preview server's
+  // heap. Use Angular's compatible TS compiler independently of other workspaces.
+  const temporary = await mkdtemp(join(outputRoot, '.angular-'));
+  try {
+    const compiler = join(
+      dirname(require.resolve('@angular/compiler-cli/package.json')),
+      'bundles/src/bin/ngc.js',
+    );
+    await promisify(execFile)(
+      process.execPath,
+      [
+        '--max-old-space-size=256',
+        compiler,
+        '-p',
+        join(webRoot, 'frontend/discovery/tsconfig.json'),
+        '--outDir',
+        temporary,
+      ],
+      { maxBuffer: 1024 * 1024 },
+    );
+    const result = await build({
+      entryPoints: [join(temporary, 'main.js')],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target: ['es2022'],
+      minify: true,
+      write: false,
+      legalComments: 'inline',
+      nodePaths: [join(webRoot, 'node_modules')],
+      define: { ngDevMode: 'false', ngJitMode: 'false' },
+      plugins: [
+        {
+          name: 'angular-linker',
+          setup(builder) {
+            builder.onLoad({ filter: /[/\\]@angular[/\\].*\.mjs$/ }, async ({ path }) => {
+              const contents = await readFile(path, 'utf8');
+              if (!contents.includes('ɵɵngDeclare')) return;
+              const result = await transformAsync(contents, {
+                filename: path,
+                configFile: false,
+                babelrc: false,
+                plugins: [[linker, { jitMode: false }]],
+              });
+              return { contents: result.code, loader: 'js' };
+            });
+          },
+        },
+      ],
+    });
+    return result.outputFiles[0].contents;
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}

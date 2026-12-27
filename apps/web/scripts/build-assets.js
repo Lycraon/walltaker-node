@@ -5,6 +5,7 @@ import { watch, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname, relative, extname } from 'node:path';
 import processCss from './processors/css.ts';
+import { buildDiscovery } from './build-discovery.js';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 export const sourceRoot = process.env.WALLTAKER_SOURCE_ROOT || fileURLToPath(new URL('../../..', import.meta.url));
@@ -59,6 +60,7 @@ export async function buildAssets() {
     ],
   });
   await publish('application.js', javascript.outputFiles[0].contents);
+  await publish('discovery.js', await buildDiscovery(outputRoot));
 
   //stylesheets
   const rootPublicStyles = [

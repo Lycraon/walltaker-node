@@ -1,4 +1,4 @@
-import { createHmac, pbkdf2Sync } from 'node:crypto';
+import { createStreamSigner, globalStream } from '../stream-names.js';
 import { html } from './html.js';
 import { layout, title, mascotPicker } from './layout.js';
 import { home } from './home.js';
@@ -14,10 +14,9 @@ import { helpPages } from './help.js';
 import { blazerPages, blazerLayout } from './blazer.js';
 
 export function createTemplates(secretKeyBase) {
-  const key = pbkdf2Sync(secretKeyBase, 'turbo/signed_stream_verifier_key', 1000, 64, 'sha256');
+  const signStream = createStreamSigner(secretKeyBase);
   function stream(name) {
-    const payload = Buffer.from(JSON.stringify(name)).toString('base64');
-    const signed = payload + '--' + createHmac('sha256', key).update(payload).digest('hex');
+    const signed = signStream(name);
     return html`<turbo-cable-stream-source
       channel="Turbo::StreamsChannel"
       signed-stream-name="${signed}"
@@ -27,8 +26,16 @@ export function createTemplates(secretKeyBase) {
     view = {
       ...view,
       stream,
-      globalStream: (type, id) => Buffer.from(`gid://walltaker/${type}/${id}`).toString('base64url'),
+      globalStream,
     };
+    if (view.discovery) {
+      const content = (wallpaperPages[page] || profilePages[page])(view);
+      const headContent = html`<meta name="turbo-visit-control" content="reload" />
+        <script type="module" src="${view.asset('discovery.js')}"></script>`;
+      return String(layout({ ...view, headContent }, html`
+        <walltaker-discovery data-turbo="false" data-state="${JSON.stringify(view.discovery)}">${content}</walltaker-discovery>
+      `, view.discovery.title));
+    }
     if (blazerPages[page]) {
       const content = blazerPages[page](view);
       return String(view.fragment ? content : blazerLayout(view, content));

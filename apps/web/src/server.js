@@ -13,6 +13,7 @@ const config = {
     .filter(Boolean),
   liveReload: process.env.WALLTAKER_LIVE_RELOAD === 'true',
   assetsDirectory: process.env.NODE_WEB_ASSET_DIR,
+  angularDiscovery: process.env.WALLTAKER_ANGULAR_DISCOVERY !== 'false',
   publicEnv: deploymentMetadata(),
 };
 

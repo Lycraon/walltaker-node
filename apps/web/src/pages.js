@@ -1,6 +1,7 @@
 import { nativeAssets, assetUrl } from './native-assets.js';
 import { safeUrl } from './templates/html.js';
 import { createTokenIssuer } from '../../e621-media/src/token.js';
+import { discoveryModel, isDiscoveryPage } from './discovery.js';
 
 export function mergeGraphs(...graphs) {
   const result = {};
@@ -72,6 +73,14 @@ export async function renderPage(
     error: assigns.error ?? values.error,
     email: parameters.email ?? values.email ?? '',
   });
+  if (ctx.config.angularDiscovery !== false && isDiscoveryPage(page)) {
+    const model = discoveryModel(page, view, ctx.config.secretKeyBase);
+    if (/application\/json/.test(ctx.req.headers.accept || '')) {
+      ctx.send(status, JSON.stringify(model), { 'content-type': 'application/json; charset=utf-8', 'vary': 'Accept, Turbo-Frame' });
+      return;
+    }
+    if (!view.frameRequest) view.discovery = model;
+  }
   const body = ctx.templates(page, view);
   if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
   ctx.send(status, body, {
@@ -81,6 +90,7 @@ export async function renderPage(
         : 'text/html; charset=utf-8',
     'x-walltaker-renderer': 'node-native',
     'x-walltaker-rails-reads': '0',
+    ...(isDiscoveryPage(page) ? { vary: 'Accept, Turbo-Frame' } : {}),
     ...(values.headers || {}),
   });
 }

@@ -889,10 +889,10 @@ export function search(v) {
     </form>
     <turbo-frame
       id="link_search_results"
-      ${v.query ? html`src="${queryURL('/search/query', { q: v.query, only_online: v.only_online ? '1' : '0' })}"` : empty}
+      ${v.query && !v.discovery ? html`src="${queryURL('/search/query', { q: v.query, only_online: v.only_online ? '1' : '0' })}"` : empty}
       >${
         v.query
-          ? empty
+          ? v.discovery ? html`<strong class="search-heading">Found ${plural(v.total, 'result')}</strong>${cards(v, v.links)}` : empty
           : html`<div class="accent-block spaced">
               <div class="accent-block__charm">${icon('sparkles-sharp')}Tip</div>
               <p>

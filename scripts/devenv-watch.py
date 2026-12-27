@@ -51,7 +51,7 @@ def apply_changes(paths):
     builds={'build_media':('apps/e621-media/Dockerfile','walltaker-e621_media','apps/e621-media',192),
             'build_api':('apps/wallpaper-api/Dockerfile','walltaker-wallpaper_api','apps',192),
             'build_accounts':('apps/accounts/Dockerfile','walltaker-accounts','apps/accounts',192),
-            'build_node_web':('apps/web/Dockerfile','walltaker-node_web','.',256),
+            'build_node_web':('apps/web/Dockerfile','walltaker-node_web','.',512),
             'build_database':('apps/database/Dockerfile','walltaker-migrate','.',192),
             'build_cable':('apps/cable/Dockerfile','walltaker-cable','apps/cable',192)}
     for action,(dockerfile,tag,context,memory) in builds.items():

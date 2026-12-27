@@ -10,6 +10,10 @@ Native groups now include homepage/authentication, wallpaper/search/wizard, prof
 
 Check the native pages first at desktop and mobile widths, in light and dark modes. For the Changes table, check that each header sits over the corresponding data column with one, several and many rows.
 
+Search, Browse and Browse by Interests now mount Angular for full-page requests.
+See [Angular discovery](angular-discovery.md) for the route aliases, live-update
+bridge, rollout switch and browser checks. Other page groups retain Hotwire.
+
 Mark a row checked only after its relevant controls, validation/empty states, images, navigation and live updates have been reviewed. Check your own account and another user where privacy or permissions matter.
 
 ## Native Node pages

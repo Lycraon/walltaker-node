@@ -376,9 +376,12 @@ export function addWallpaperRoutes(router) {
     return page(ctx, 'wallpaper-browse', data);
   });
   for (const url of ['/search', '/search/index'])
-    router.add('GET', url, (ctx) =>
-      page(ctx, 'wallpaper-search', { query: ctx.query.q || '', only_online: ctx.query.only_online === '1' }),
-    );
+    router.add('GET', url, async (ctx) => {
+      const data = ctx.query.q ? await ctx.call('discovery', 'search', {
+        query: ctx.query.q, page: ctx.query.page || 1, only_online: ctx.query.only_online || '0',
+      }) : { query: '', only_online: ctx.query.only_online === '1' };
+      return page(ctx, 'wallpaper-search', data);
+    });
   for (const url of ['/search/query', '/search/results'])
     router.add('GET', url, async (ctx) => {
       const data = await ctx.call('discovery', 'search', {

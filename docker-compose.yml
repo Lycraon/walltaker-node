@@ -69,6 +69,7 @@ services:
       NODE_WEB_ASSET_DIR: /app/web/dist
       # Outer TLS proxy and the internal Nginx router.
       NODE_WEB_TRUST_PROXY_HOPS: "2"
+      WALLTAKER_ANGULAR_DISCOVERY: ${WALLTAKER_ANGULAR_DISCOVERY:-true}
     depends_on:
       - wallpaper_api
     networks:

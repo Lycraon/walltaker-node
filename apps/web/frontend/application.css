@@ -41,3 +41,24 @@ h2.owned-links-heading {
   font: inherit;
   text-decoration: underline;
 }
+
+walltaker-discovery,
+walltaker-link-card,
+walltaker-pagination {
+  display: block;
+}
+/* Match the existing inline card frame's margin and line-box behavior while
+   Angular keeps ownership of the card's DOM. */
+walltaker-link-card .link-card__content {
+  display: inline;
+}
+walltaker-link-card .kink_tools {
+  margin-bottom: 1rem;
+}
+.discovery-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
