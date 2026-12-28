@@ -77,3 +77,32 @@ walltaker-link-card .kink_tools {
 #links.owned-links > div + div .accent-block--link {
   margin-top: 0;
 }
+
+walltaker-wallpaper,
+walltaker-e621-search { display: block; }
+walltaker-wallpaper-preview,
+walltaker-link-comments { display: contents; }
+
+walltaker-wallpaper .wallpaper-description { display: contents; }
+walltaker-wallpaper .accent-block__charm--accordion-header[role='button'],
+walltaker-wallpaper .as-link[role='button'] {
+  background: transparent; border: 0; border-radius: 0; font: inherit; filter: none;
+  padding: 0;
+  margin: 0;
+}
+
+walltaker-user-reference { display: contents; }
+:is(walltaker-e621-search, walltaker-links) .kinks > #kink_list { display: contents; }
+walltaker-link-comments #comments > #link_comments { display: contents; }
+
+/* Native dialogs use their open attribute while the older modal helper uses data-open. */
+walltaker-wallpaper dialog.modal:not([open]) { display: none; }
+walltaker-wallpaper dialog.modal[open] { opacity: 1; pointer-events: auto; }
+walltaker-wallpaper dialog.modal::backdrop { background: transparent; }
+walltaker-wallpaper dialog .modal__close-button { min-width: 1rem; min-height: 1rem; }
+@media screen and (max-width: 475px) {
+  walltaker-wallpaper dialog.modal[open] { transform: translate(0, 0); }
+}
+@media screen and (min-width: 476px) {
+  walltaker-wallpaper dialog.modal { right: auto; bottom: auto; }
+}

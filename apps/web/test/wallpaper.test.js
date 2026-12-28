@@ -213,7 +213,7 @@ async function fixture(
   const router = new Router();
   addWallpaperRoutes(router);
   const app = createApp(
-    { baseUrl: 'http://localhost', secretKeyBase: 'test-native-wallpapers', backendUrl: 'http://localhost' },
+    { baseUrl: 'http://localhost', secretKeyBase: 'test-native-wallpapers', backendUrl: 'http://localhost', angularWallpaper: false },
     {
       router,
       backend,

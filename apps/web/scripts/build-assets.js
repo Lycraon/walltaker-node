@@ -60,7 +60,7 @@ export async function buildAssets() {
     ],
   });
   await publish('application.js', javascript.outputFiles[0].contents);
-  for (const [name, contents] of Object.entries(await buildAngular(outputRoot))) await publish(name, contents);
+  for (const [name, contents] of Object.entries(await buildAngular(outputRoot, sourceRoot))) await publish(name, contents);
 
   //stylesheets
   const rootPublicStyles = [

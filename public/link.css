@@ -659,27 +659,27 @@ label {
   color: var(--border);
 }
 
-turbo-frame#pornsearch form {
+:is(turbo-frame, walltaker-e621-search)#pornsearch form {
   display: flex;
   gap: 1rem;
 }
 
-turbo-frame#pornsearch form input#tags {
+:is(turbo-frame, walltaker-e621-search)#pornsearch form input#tags {
   flex: 1 1 0;
   min-width: 0;
   margin: 0;
 }
 
-turbo-frame#pornsearch form > button {
+:is(turbo-frame, walltaker-e621-search)#pornsearch form > button {
   flex: 0 0 auto;
   margin: 0;
 }
 
-turbo-frame#pornsearch form > button ion-icon {
+:is(turbo-frame, walltaker-e621-search)#pornsearch form > button ion-icon {
   transform: translateY(0.1rem);
 }
 
-turbo-frame#pornsearch form.e621-search {
+:is(turbo-frame, walltaker-e621-search)#pornsearch form.e621-search {
   flex-wrap: wrap;
 }
 
@@ -711,12 +711,12 @@ turbo-frame#pornsearch form.e621-search {
 }
 
 @media (max-width: 600px) {
-  turbo-frame#pornsearch form input#tags {
+  :is(turbo-frame, walltaker-e621-search)#pornsearch form input#tags {
     height: 2.75rem;
     box-sizing: border-box;
   }
 
-  turbo-frame#pornsearch form > .e621-search-submit {
+  :is(turbo-frame, walltaker-e621-search)#pornsearch form > .e621-search-submit {
     flex: 0 0 2.75rem;
     width: 2.75rem;
     height: 2.75rem;
@@ -728,7 +728,7 @@ turbo-frame#pornsearch form.e621-search {
     display: none;
   }
 
-  turbo-frame#pornsearch form > .e621-search-submit ion-icon {
+  :is(turbo-frame, walltaker-e621-search)#pornsearch form > .e621-search-submit ion-icon {
     font-size: 1.5rem;
     width: 1.5rem;
     height: 1.5rem;
@@ -818,7 +818,7 @@ turbo-frame#pornsearch form.e621-search {
   margin: 0;
 }
 
-turbo-frame#pornsearch_results .results {
+:is(turbo-frame, div)#pornsearch_results .results {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 1rem;
@@ -827,7 +827,7 @@ turbo-frame#pornsearch_results .results {
   margin: 2rem 0;
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons,
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons,
 .linksearch_results__buttons {
   display: flex;
   gap: 0.5rem;
@@ -839,26 +839,26 @@ turbo-frame#pornsearch_results .pornsearch_results__buttons,
   overflow-x: hidden;
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons a,
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons a,
 .linksearch_results__buttons a {
   padding: 0.5rem 1rem 0.5rem;
   background: var(--accent);
   color: var(--bg);
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons a[disabled],
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons a[disabled],
 .linksearch_results__buttons a[disabled] {
   pointer-events: none;
   background: var(--border);
   color: var(--disabled);
 }
 
-turbo-frame#pornsearch_results .results form {
+:is(turbo-frame, div)#pornsearch_results .results form {
   display: block;
   position: relative;
 }
 
-turbo-frame#pornsearch_results .results form button {
+:is(turbo-frame, div)#pornsearch_results .results form button {
   position: relative;
   display: block;
   background: none;
@@ -866,7 +866,7 @@ turbo-frame#pornsearch_results .results form button {
   width: 100%;
 }
 
-turbo-frame#pornsearch_results .results form button img {
+:is(turbo-frame, div)#pornsearch_results .results form button img {
   display: block;
 }
 
@@ -884,7 +884,7 @@ turbo-frame#pornsearch_results .results form button img {
   pointer-events: none;
 }
 
-turbo-frame#pornsearch_results .e621-sent-badge ion-icon {
+:is(turbo-frame, div)#pornsearch_results .e621-sent-badge ion-icon {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -896,11 +896,11 @@ turbo-frame#pornsearch_results .e621-sent-badge ion-icon {
 }
 
 /* Search tags keep the existing chip appearance while exposing button state. */
-turbo-frame#pornsearch .kinks {
+:is(turbo-frame, walltaker-e621-search)#pornsearch .kinks {
   gap: 1rem;
 }
 
-turbo-frame#pornsearch .kink > a[data-porn-search-target~='kink'] {
+:is(turbo-frame, walltaker-e621-search)#pornsearch .kink > a:is([data-porn-search-target~='kink'], [data-search-kink]) {
   background: transparent;
   border-radius: 0;
   font: inherit;
@@ -909,22 +909,22 @@ turbo-frame#pornsearch .kink > a[data-porn-search-target~='kink'] {
   filter: none;
 }
 
-turbo-frame#pornsearch_results .results button[aria-pressed='true'],
-turbo-frame#pornsearch .kink:has(> a[data-porn-search-target~='kink'][aria-pressed='true']) {
+:is(turbo-frame, div)#pornsearch_results .results button[aria-pressed='true'],
+:is(turbo-frame, walltaker-e621-search)#pornsearch .kink:has(> a:is([data-porn-search-target~='kink'], [data-search-kink])[aria-pressed='true']) {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) {
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) {
   display: grid;
   grid-template-columns: 1fr minmax(0, auto) 1fr;
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:first-child {
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:first-child {
   justify-self: start;
 }
 
-turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:last-child {
+:is(turbo-frame, div)#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a:last-child {
   justify-self: end;
 }
 
@@ -948,7 +948,7 @@ turbo-frame#pornsearch_results .pornsearch_results__buttons:has(.e621-pages) > a
   text-decoration: underline;
 }
 
-turbo-frame#pornsearch_results .e621-pages a {
+:is(turbo-frame, div)#pornsearch_results .e621-pages a {
   background: none;
   color: var(--accent);
   padding: 0.5rem 0;
@@ -975,13 +975,13 @@ turbo-frame#pornsearch_results .e621-pages a {
   margin: 0;
 }
 
-dialog[data-porn-search-target='modal'] {
+:is(dialog[data-porn-search-target='modal'], dialog.wallpaper-confirmation) {
   box-sizing: border-box;
   min-width: 0;
   width: min(32rem, calc(100vw - 2rem));
 }
 
-dialog[data-porn-search-target='modal'] .modal__buttons {
+:is(dialog[data-porn-search-target='modal'], dialog.wallpaper-confirmation) .modal__buttons {
   flex-wrap: wrap;
 }
 

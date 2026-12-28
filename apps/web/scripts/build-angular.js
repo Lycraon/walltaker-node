@@ -11,7 +11,7 @@ import linker from '@angular/compiler-cli/linker/babel';
 const require = createRequire(import.meta.url);
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 
-export async function buildAngular(outputRoot) {
+export async function buildAngular(outputRoot, sourceRoot) {
   // Compile in a child so template checking does not grow the preview server's
   // heap. Use Angular's compatible TS compiler independently of other workspaces.
   const temporary = await mkdtemp(join(outputRoot, '.angular-'));
@@ -36,6 +36,7 @@ export async function buildAngular(outputRoot) {
       entryPoints: {
         discovery: join(temporary, 'discovery.main.js'),
         'link-management': join(temporary, 'links.main.js'),
+        wallpaper: join(temporary, 'wallpaper.main.js'),
       },
       outdir: temporary,
       bundle: true,
@@ -48,6 +49,14 @@ export async function buildAngular(outputRoot) {
       nodePaths: [join(webRoot, 'node_modules')],
       define: { ngDevMode: 'false', ngJitMode: 'false' },
       plugins: [
+        {
+          name: 'shared-search-state',
+          setup(builder) {
+            builder.onResolve({ filter: /^modules\/e621_search_state$/ }, () => ({
+              path: join(sourceRoot, 'app/javascript/modules/e621_search_state.js'),
+            }));
+          },
+        },
         {
           name: 'angular-linker',
           setup(builder) {

@@ -1,0 +1,375 @@
+@for (stream of state().streams; track stream.target) {
+  <turbo-cable-stream-source
+    channel="Turbo::StreamsChannel"
+    [attr.signed-stream-name]="stream.signedStream"
+  ></turbo-cable-stream-source>
+}
+@if (error()) {
+  <div class="error" role="alert"
+    >{{ error() }} <button type="button" (click)="refresh()">Refresh link</button></div
+  >
+}
+@for (notice of notices(); track $index) {
+  <div
+    class="flash"
+    [class.flash--success]="notice.type === 'success'"
+    [class.flash--danger]="notice.type === 'danger'"
+    role="status"
+    >{{ notice.message }}</div
+  >
+}
+<dialog #deleteDialog class="modal"
+  ><h4>Confirm Delete</h4><p>Are you sure you want to delete this link?</p
+  ><div class="modal__buttons"
+    ><button type="button" class="no-underline primary" (click)="cancelDelete()"
+      ><ion-icon role="presentation" name="close"></ion-icon> Cancel</button
+    ><form class="button_to" method="post" [action]="'/links/' + state().id" (submit)="submit($event)"
+      ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><input
+        type="hidden"
+        name="_method"
+        value="delete"
+      /><button type="submit" class="no-underline secondary" [disabled]="busy()"
+        >Delete this link</button
+      ></form
+    ></div
+  ><div class="modal__header"
+    ><button type="button" class="modal__close-button" aria-label="Close" (click)="cancelDelete()"
+      ><ion-icon role="presentation" name="close"></ion-icon></button></div
+></dialog>
+<div class="task-tools"
+  ><div class="left"><a [href]="state().own ? '/links' : '/browse'">Back</a></div
+  ><div class="right">
+    @if (state().own) {
+      <a href="#" class="no-underline" (click)="copy($event)"
+        ><ion-icon
+          role="presentation"
+          [attr.name]="copied() === 'Copied!' ? 'checkmark' : 'share-outline'"
+        ></ion-icon
+        ><span>{{ copied() }}</span></a
+      >
+      <a [href]="'/links/' + state().id + '/edit'" title="Edit this link" class="no-underline"
+        ><ion-icon role="presentation" name="build"></ion-icon> Edit</a
+      >
+      @if (state().wizardPage) {
+        <a
+          [href]="'/links/' + state().id + '/wizard/' + state().wizardPage"
+          title="Return to wizard"
+          class="no-underline"
+          ><ion-icon role="presentation" name="color-wand"></ion-icon> Finish Wizard</a
+        >
+      }
+      <button type="button" (click)="confirmDelete()">Delete</button>
+    } @else {
+      @if (state().signedIn) {
+        <a [href]="'/links/' + state().id + '/reports/new'" class="no-underline button-like danger-button"
+          >Report</a
+        >
+      }
+      @if (!state().hasFriendship) {
+        <a
+          [href]="friendshipURL()"
+          title="Become friends"
+          class="no-underline"
+          ><ion-icon role="presentation" name="person-add"></ion-icon> Send Friend Request</a
+        >
+      }
+    }
+  </div></div
+>
+<walltaker-link-card [card]="state().card" [clickable]="false" />
+@if (state().own && state().blacklistCount > 36) {
+  <div class="accent-block accent-block--warning spaced"
+    ><ion-icon role="presentation" name="warning" class="scare-charm"></ion-icon
+    ><div class="accent-block__charm"
+      ><ion-icon role="presentation" name="warning"></ion-icon> Configuration warning</div
+    ><p
+      >Your link has a really long blacklist! I know I ask that you fill out your blacklist as fully as you
+      can, but we can only make requests to e621 with a maximum number of tags. Your link still works, this is
+      just a warning.</p
+    ><br /><p
+      >{{ state().blacklistCount }} blacklist tags {{ state().theme ? '+ 1 theme tag' : '' }} = only
+      {{ 45 - state().blacklistCount - (state().theme ? 1 : 0) }} tags a user can search with.</p
+    ></div
+  >
+}
+@if (recent()) {
+  <div class="accent-block"
+    ><div class="accent-block__charm inline"
+      ><ion-icon role="presentation" name="hourglass"></ion-icon> Wallpaper was just changed
+      <a class="right-side" [href]="'/links/' + state().id + '/show_similar'" data-turbo-prefetch="false"
+        >Try another link</a
+      ></div
+    ></div
+  >
+}
+@if (state().own) {
+  <div class="accent-block"
+    ><div class="accent-block__charm"
+      ><ion-icon role="presentation" name="eye-off"></ion-icon> Only you see this</div
+    ><form method="post" [action]="'/links/' + state().id" class="set-post-response" (submit)="submit($event)"
+      ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><input
+        type="hidden"
+        name="_method"
+        value="patch" /><div
+        ><input
+          type="text"
+          id="link_response_text"
+          name="link[response_text]"
+          placeholder="How do you feel about this wallpaper?"
+          autocomplete="off" /><select id="link_response_type" name="link[response_type]"
+          ><option value="horny">Love it!</option
+          ><option value="disgust">Hate it!</option
+          ><option value="came">I came</option
+          ><option value="ok">Thanks</option></select
+        ><input type="submit" name="commit" value="Reply" [disabled]="busy()" /></div></form
+    ><p class="set-post-response__description"
+      >Reply publicly to the user who set your wallpaper so they know what you like! If you select "Hate it",
+      the wallpaper will be reset to the previous wallpaper. If you select "I came" an orgasm will be logged
+      on your user profile.</p
+    ></div
+  >
+  <div
+    class="accent-block client-configs__wrapper accent-block__charm--accordion"
+    [attr.data-accordion-expand-value]="setupExpanded()"
+    [attr.aria-expanded]="setupExpanded()"
+    ><div
+      class="accent-block__charm accent-block__charm--accordion-header"
+      role="button"
+      tabindex="0"
+      [attr.aria-expanded]="setupExpanded()"
+      (click)="setupExpanded.set(!setupExpanded())"
+      (keydown.enter)="setupExpanded.set(!setupExpanded())"
+      (keydown.space)="$event.preventDefault(); setupExpanded.set(!setupExpanded())"
+      ><ion-icon role="presentation" name="information-circle"></ion-icon> Need help getting set up?
+      <ion-icon
+        role="presentation"
+        name="chevron-down"
+        class="accent-block__charm--accordion-header__indicator"
+      ></ion-icon></div
+    ><div [style.display]="setupExpanded() ? 'block' : 'none'"
+      ><p
+        >You'll need a client that watches for changes to this link and sets your background for you. You can
+        see a list of available clients on the <a href="/#what-do-i-need">homepage.</a> Once you have a client
+        set up, you should be able to either enter your Feed ID: <strong>"{{ state().id }}"</strong> or import
+        one of the following files:</p
+      ><div class="client-configs"
+        ><a download [href]="'/links/' + state().id + '/walltaker.toml'"
+          ><ion-icon role="presentation" name="document-outline"></ion-icon> walltaker.toml</a
+        ><div
+          class="as-link no-underline"
+          role="button"
+          tabindex="0"
+          (click)="widgetDialog.showModal()"
+          (keydown.enter)="widgetDialog.showModal()"
+          ><ion-icon role="presentation" name="copy-outline"></ion-icon> Install iOS Widget
+          <span class="beta-tag">beta</span></div
+        ></div
+      >I also wrote up some tips about combating harassment on the
+      <a href="/help#bad-wallpaper">help page.</a> that I suggest you read if you're a new user. It's very
+      important you know how to avoid shock content! It's your responsibility.</div
+    ></div
+  >
+}
+<dialog #widgetDialog class="modal"
+  ><h4>iOS Widget Installation</h4
+  ><p
+    >We support iOS only thru a widget app. This is a workaround for Apple's draconian adult-content rules.
+    <strong
+      >You will need to install
+      <a href="https://apps.apple.com/us/app/widget-construction-set/id6444323235?platform=iphone"
+        >Widget Construction Set</a
+      >
+      first.</strong
+    >
+    When installed, click the "Add Widget" button below and select one of the widget sizes you'd like. Then
+    add the WCS widget to your homescreen!</p
+  ><div class="modal__buttons"
+    ><a
+      href="https://apps.apple.com/us/app/widget-construction-set/id6444323235?platform=iphone"
+      class="no-underline secondary"
+      ><ion-icon role="presentation" name="cloud-download"></ion-icon> Install WCS</a
+    ><a [href]="widgetURL()" class="no-underline secondary"
+      ><ion-icon role="presentation" name="duplicate"></ion-icon> Add Widget</a
+    ></div
+  ><div class="modal__header"
+    ><button type="button" class="modal__close-button" aria-label="Close" (click)="widgetDialog.close()"
+      ><ion-icon role="presentation" name="close"></ion-icon></button></div
+></dialog>
+@if (state().signedIn) {
+  <walltaker-link-comments [context]="state()" />
+}
+<walltaker-wallpaper-preview [id]="'link_details_' + state().id" [context]="state()" />
+@if (state().canSelect) {
+  <div class="tabs"
+    ><div class="tabs__charm"
+      ><ion-icon role="presentation" name="magnet"></ion-icon> Select wallpaper via...</div
+    >
+    <div class="tab" [attr.data-open]="tab() === 'Search'">
+      @if (state().blacklistCount > 36) {
+        <div class="accent-block accent-block--warning spaced"
+          ><div class="accent-block__charm"
+            ><ion-icon role="presentation" name="warning"></ion-icon> Link has long blacklist.</div
+          ><p>Some searches may fail! You'll have to search with a lower number of tags.</p></div
+        >
+      }
+      <p
+        >Enter some e621 tags, click search, then click any post to set {{ state().owner?.username }}'s
+        wallpaper.</p
+      >
+      @if (state().theme) {
+        <p class="subdued"
+          >The theme tag
+          <strong
+            ><ion-icon role="presentation" name="pricetag-outline"></ion-icon> {{ state().theme }}</strong
+          >
+          is being automatically applied.</p
+        >
+      }
+      @if (state().canShowVideos) {
+        <p class="subdued"
+          >You can select
+          <strong><ion-icon role="presentation" name="videocam" class="video-icon"></ion-icon> videos</strong>
+          on this link.</p
+        >
+      }
+      <walltaker-e621-search [context]="state()" (updated)="accept($event)" />
+    </div>
+    <div class="tab" [attr.data-open]="tab() === 'Post ID'"
+      ><div [id]="'submit_link_' + state().id"
+        ><form method="post" [action]="'/links/' + state().id" class="set-post-id" (submit)="submit($event)"
+          ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><input
+            type="hidden"
+            name="_method"
+            value="patch"
+          /><div
+            ><label for="link_post_id" style="display:block">E621 Post ID</label
+            ><input type="text" id="link_post_id" name="link[post_id]" autocomplete="off" /></div
+          ><div><input type="submit" name="commit" value="Update Link" [disabled]="busy()" /></div>
+          @if (state().theme) {
+            <p class="subdued center"
+              >The theme tag
+              <strong
+                ><ion-icon role="presentation" name="pricetag-outline"></ion-icon> {{ state().theme }}</strong
+              >
+              must be present.</p
+            >
+          }
+          @if (state().searchSuffix) {
+            <a
+              [href]="e621URL()"
+              target="_blank"
+              rel="noopener"
+              class="no-underline"
+              >Browse E621 with this blacklist <ion-icon role="presentation" name="arrow-forward"></ion-icon
+            ></a>
+          } @else {
+            <p class="subdued">Search is temporarily unavailable. Please try again shortly.</p>
+          }</form
+        ><figure class="half-page-break"
+          ><img [src]="state().e621Guide" alt="Finding the e621 post ID" /><figcaption
+            >The post ID is the main number shown in the post URL. You should only include this number, not
+            anything after the question mark in the post URL, or anything before the number.</figcaption
+          ></figure
+        ></div
+      ></div
+    >
+    <div class="tabs__labels"
+      ><button type="button" [attr.data-open]="tab() === 'Search'" (click)="tab.set('Search')">Search</button
+      ><button type="button" [attr.data-open]="tab() === 'Post ID'" (click)="tab.set('Post ID')"
+        >Post ID</button
+      ></div
+    >
+  </div>
+}
+@if (state().master; as master) {
+  <div class="accent-block"
+    ><div class="accent-block__charm"><iconify-icon icon="mdi:dog-service"></iconify-icon> Leash in use</div
+    >{{ state().owner?.username }} is leashed to Owner <a [href]="master.href">{{ master.username }}</a>, who
+    opted to make this link pack property.
+    @if (state().masterFlair) {
+      <blockquote>{{ state().masterFlair }}</blockquote>
+    }
+  </div>
+}
+@if (state().canManageOwnerOnly) {
+  <div class="abilities accent-block"
+    ><div class="accent-block__charm"
+      ><ion-icon role="presentation" name="eye-off"></ion-icon> Only you see this, as you are the Owner of
+      this user.</div
+    ><div class="abilities__ability"
+      ><div class="abilities__ability__title"
+        ><strong>
+          @if (state().ownerOnly) {
+            <iconify-icon icon="mdi:dog-service"></iconify-icon> Owner Only
+          } @else {
+            <ion-icon role="presentation" name="eye"></ion-icon> Public
+          }</strong
+        ><p>
+          @if (state().ownerOnly) {
+            Only bots and you, the owner of {{ state().owner?.username }}, will be able to set wallpapers.
+          } @else {
+            Anyone can set wallpapers for this link.
+          }
+        </p></div
+      ><div class="abilities__ability__controls"
+        ><form
+          class="button_to"
+          method="post"
+          [action]="'/links/' + state().id + '/abilities/is_master_only'"
+          (submit)="submit($event)"
+          ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><button
+            type="submit"
+            [class.enabled]="state().ownerOnly"
+            [class.disabled]="!state().ownerOnly"
+            [disabled]="busy()"
+            >{{ state().ownerOnly ? 'Make Public' : 'Make Owner Only' }}</button
+          ></form
+        ></div
+      ></div
+    ></div
+  >
+}
+<div [id]="'link_viewing_users_' + state().id">
+  @if (state().viewers.length > 1) {
+    <div class="accent-block"
+      ><div class="accent-block__charm"
+        ><ion-icon role="presentation" name="eye"></ion-icon> Who's here right now</div
+      ><div class="viewing-users__users">
+        @for (viewer of state().viewers; track viewer.username) {
+          <walltaker-user-reference [person]="viewer" />
+        }</div
+    ></div>
+  }
+</div>
+@if (state().forkCount > 0) {
+  <div
+    class="accent-block accent-block__charm--accordion"
+    [attr.data-accordion-expand-value]="forksExpanded()"
+    [attr.aria-expanded]="forksExpanded()"
+    ><div
+      class="accent-block__charm accent-block__charm--accordion-header"
+      role="button"
+      tabindex="0"
+      [attr.aria-expanded]="forksExpanded()"
+      (click)="forksExpanded.set(!forksExpanded())"
+      (keydown.enter)="forksExpanded.set(!forksExpanded())"
+      (keydown.space)="$event.preventDefault(); forksExpanded.set(!forksExpanded())"
+      ><ion-icon role="presentation" name="git-branch"></ion-icon> {{ state().forkCount }}
+      {{ state().forkCount === 1 ? 'fork' : 'forks' }} will also be changed
+      <ion-icon
+        role="presentation"
+        name="chevron-down"
+        class="accent-block__charm--accordion-header__indicator"
+      ></ion-icon></div
+    ><div [style.display]="forksExpanded() ? 'block' : 'none'"
+      ><p
+        >Links that are forks of this link will receive wallpaper changes that are set here; but only if their
+        separete blacklists allow it. You may receive responses from anyone of the following:</p
+      ><div class="forks-list">
+        @for (fork of state().forks; track fork.href) {
+          <a [href]="fork.href">{{ fork.label }}</a>
+        }
+      </div></div
+    ></div
+  >
+}

@@ -1,0 +1,55 @@
+<aside class="comments-sidebar" [attr.data-hidden]="!open()">
+  <button
+    type="button"
+    [attr.data-hidden]="!open()"
+    [attr.aria-expanded]="open()"
+    aria-label="Toggle comments"
+    aria-controls="comments"
+    (click)="toggle()"
+    ><ion-icon role="presentation" name="chatbox-ellipses" class="toggle-open-icon"></ion-icon
+    ><ion-icon role="presentation" name="caret-forward" class="toggle-close-icon"></ion-icon
+    ><div
+      class="toggle-badge"
+      [attr.data-hidden]="!unseen()"
+      >{{ unseen() > 9 ? '+' : unseen() || '' }}</div
+    ></button
+  >
+  <div id="comments"
+    ><div id="link_comments">
+      @for (comment of comments(); track comment.id) {
+        <div [id]="'comment_' + comment.id" class="comment"
+          ><strong>{{ comment.username }}:</strong
+          ><p
+            >{{ comment.text }}
+            @for (attachment of comment.attachments; track attachment.src) {
+              <a target="_blank" rel="noopener" [href]="attachment.href"
+                ><img [src]="attachment.src" alt="Attached post"
+              /></a>
+            }</p
+        ></div>
+      }</div
+  ></div>
+  <div id="link_comments_new">
+    @if (error()) {
+      <p role="alert">{{ error() }} <button type="button" (click)="refresh()">Retry</button></p>
+    }
+    <form
+      method="post"
+      [action]="'/links/' + context().id + '/comments'"
+      class="new_comment_form"
+      (submit)="send($event)"
+      ><input type="hidden" name="authenticity_token" [value]="context().csrf" /><input
+        #content
+        type="text"
+        id="comment_content"
+        name="comment[content]"
+        [value]="draft()"
+        aria-label="Comment"
+        autocomplete="off"
+        (input)="draft.set(content.value)" /><input
+        type="submit"
+        value="Send"
+        [disabled]="busy() || !draft().trim()"
+    /></form>
+  </div>
+</aside>

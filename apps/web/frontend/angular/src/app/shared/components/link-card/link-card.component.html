@@ -2,11 +2,11 @@
   channel="Turbo::StreamsChannel"
   [attr.signed-stream-name]="card().signedStream"
 ></turbo-cable-stream-source>
-<a
+@if (clickable()) { <a
   class="link--anchor-shade"
   [href]="card().href"
   [attr.aria-label]="'Open link ' + card().id + ' for ' + card().username"
-></a>
+></a> }
 <div
   class="link-card__content"
   [class.accent-block]="card().expired"

@@ -14,6 +14,8 @@ Search, Browse and Browse by Interests now mount Angular for full-page requests.
 Your Links, New Link and Edit Link also mount Angular. See
 [Angular link management](angular-link-management.md) for controls, rollback and
 the shared Angular source structure.
+Individual link pages, their e621 tools, comments and reactions also mount
+Angular; see [Angular wallpaper pages](angular-wallpaper.md).
 See [Angular discovery](angular-discovery.md) for the route aliases, live-update
 bridge, rollout switch and browser checks. Other page groups retain Hotwire.
 

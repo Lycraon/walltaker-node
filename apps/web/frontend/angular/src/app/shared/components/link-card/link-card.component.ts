@@ -9,11 +9,12 @@ import { TermsPipe } from '../../pipes/terms.pipe.js';
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
-  host: { class: 'link--anchor-shade-container clickable', '[attr.id]': 'linkId' },
+  host: { class: 'link--anchor-shade-container', '[class.clickable]': 'clickable()', '[attr.id]': 'linkId' },
   templateUrl: './link-card.component.html',
 })
 export class LinkCardComponent {
   readonly card = input.required<LinkCard>();
+  readonly clickable = input(true);
   get linkId() {
     return 'link_' + this.card().id;
   }

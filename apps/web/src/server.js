@@ -15,6 +15,7 @@ const config = {
   assetsDirectory: process.env.NODE_WEB_ASSET_DIR,
   angularDiscovery: process.env.WALLTAKER_ANGULAR_DISCOVERY !== 'false',
   angularLinks: process.env.WALLTAKER_ANGULAR_LINKS !== 'false',
+  angularWallpaper: process.env.WALLTAKER_ANGULAR_WALLPAPER !== 'false',
   publicEnv: deploymentMetadata(),
 };
 

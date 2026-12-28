@@ -28,6 +28,13 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream,
     };
+    if (view.wallpaper) {
+      const headContent = html`<meta name="turbo-visit-control" content="reload" />
+        <script type="module" src="${view.asset('wallpaper.js')}"></script>`;
+      return String(layout({ ...view, headContent }, html`
+        <walltaker-wallpaper data-turbo="false" data-state="${JSON.stringify(view.wallpaper)}">${wallpaperPages[page](view)}</walltaker-wallpaper>
+      `, view.wallpaper.title));
+    }
     if (view.linkManagement) {
       const content = wallpaperPages[page](view);
       const headContent = html`<meta name="turbo-visit-control" content="reload" />

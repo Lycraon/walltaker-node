@@ -41,6 +41,7 @@ frontend/angular/
 └── src/
     ├── discovery.main.ts
     ├── links.main.ts
+    ├── wallpaper.main.ts
     └── app/
         ├── core/services/page-client.service.ts
         ├── shared/
@@ -53,15 +54,16 @@ frontend/angular/
             │   ├── discovery.component.ts
             │   ├── discovery.component.html
             │   └── types/discovery.type.ts
-            └── links/
-                ├── link-management.component.ts
-                ├── link-management.component.html
-                └── types/link-management.type.ts
+            ├── links/
+            │   ├── link-management.component.ts
+            │   ├── link-management.component.html
+            │   └── types/link-management.type.ts
+            └── wallpaper/                  # individual link, search, preview and comments
 ```
 
 Separate entry points load only the applicable feature bundle. Shared transport
 handles same-origin credentials, JSON errors and server login/rollout redirects.
-The Angular compiler checks both features and their external templates in one
+The Angular compiler checks all features and their external templates in one
 pass. `scripts/build-angular.js` links and bundles the resulting entry points;
 the normal asset watcher also rebuilds when templates change.
 

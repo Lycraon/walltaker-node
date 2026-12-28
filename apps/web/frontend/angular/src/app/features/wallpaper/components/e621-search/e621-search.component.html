@@ -1,0 +1,251 @@
+<dialog #confirmDialog class="modal wallpaper-confirmation" aria-label="Confirm Wallpaper">
+  <h4>Confirm Wallpaper</h4>
+  <p
+    >This link's wallpaper was changed less than a minute ago, are you sure you want to overwrite it so
+    soon?</p
+  >
+  <div class="modal__buttons"
+    ><button type="button" class="no-underline primary" (click)="cancel()"
+      ><ion-icon role="presentation" name="close"></ion-icon> Cancel</button
+    ><button type="button" class="no-underline secondary" (click)="send()" [disabled]="sending()"
+      >Yes, Use This Wallpaper</button
+    ></div
+  >
+  <div class="modal__header"
+    ><button type="button" class="modal__close-button" aria-label="Close" (click)="cancel()"
+      ><ion-icon role="presentation" name="close"></ion-icon></button></div
+></dialog>
+@if (error()) {
+  <p role="alert"
+    >{{ error() }} <button type="button" (click)="retry()" [disabled]="busy()">Try again</button></p
+  >
+}
+@if (busy()) {
+  <div class="turbo-progress-bar" style="width:100%" role="status"
+    ><span class="discovery-status">Loading search results…</span></div
+  >
+}
+<div id="pornsearch_input"
+  ><form
+    method="get"
+    action="/porn_search/search"
+    class="e621-search"
+    (submit)="search($event)"
+    (input)="capture($event)"
+    (change)="capture($event)"
+  >
+    <input
+      type="text"
+      id="tags"
+      name="tags"
+      placeholder="E621 Tags"
+      aria-label="E621 Tags"
+      [value]="draft().tags"
+    /><input type="hidden" name="link" [value]="context().id" /><button
+      type="submit"
+      class="e621-search-submit"
+      aria-label="Search E621"
+      ><ion-icon role="presentation" name="search-outline"></ion-icon>
+      <span class="e621-search-submit__label">Search E621</span></button
+    >
+    <div
+      class="accent-block accent-block__charm--accordion e621-advanced-filters"
+      [attr.data-accordion-expand-value]="expanded()"
+      [attr.aria-expanded]="expanded()"
+    >
+      <button
+        type="button"
+        class="accent-block__charm accent-block__charm--accordion-header"
+        aria-label="Advanced Filters"
+        [attr.aria-expanded]="expanded()"
+        [attr.aria-controls]="'e621_advanced_filters_' + context().id"
+        (click)="toggleFilters()"
+        >Advanced Filters
+        <ion-icon
+          role="presentation"
+          name="chevron-down"
+          class="accent-block__charm--accordion-header__indicator"
+        ></ion-icon
+      ></button>
+      <div
+        [id]="'e621_advanced_filters_' + context().id"
+        [style.display]="expanded() ? 'block' : 'none'"
+        [attr.aria-hidden]="!expanded()"
+        ><div class="e621-filters">
+          <label
+            >Sort by:
+            <select name="sort" aria-label="Sort by" [value]="draft().sort"
+              ><option value="latest">Latest</option
+              ><option value="oldest">Oldest</option
+              ><option value="score">Score</option
+              ><option value="random">Random</option></select
+            ></label
+          >
+          <label
+            >Minimum Score:
+            <input type="number" name="min_score" placeholder="0" step="1" [value]="draft().min_score"
+          /></label>
+          <label
+            >Favorited by:
+            <input type="text" name="favorited_by" placeholder="e621 Username" [value]="draft().favorited_by"
+          /></label>
+          <fieldset class="e621-ratings"
+            ><legend>Rating:</legend
+            ><label class="e621-rating e621-rating--e"
+              ><input
+                type="checkbox"
+                name="rating_e"
+                value="1"
+                aria-label="Explicit"
+                [checked]="draft().rating_e === '1'"
+              /><span>E</span></label
+            ><label class="e621-rating e621-rating--q"
+              ><input
+                type="checkbox"
+                name="rating_q"
+                value="1"
+                aria-label="Questionable"
+                [checked]="draft().rating_q === '1'"
+              /><span>Q</span></label
+            ><label class="e621-rating e621-rating--s"
+              ><input
+                type="checkbox"
+                name="rating_s"
+                value="1"
+                aria-label="Safe"
+                [checked]="draft().rating_s === '1'"
+              /><span>S</span></label
+            ></fieldset
+          >
+          <label
+            >Filetype:
+            <select name="filetype" aria-label="Filetype" [value]="draft().filetype"
+              ><option value="any">Any</option
+              ><option value="image">Image</option
+              ><option value="gif">GIF</option
+              ><option value="video">Video</option></select
+            ></label
+          >
+          <button type="button" class="e621-clear" aria-label="Clear" (click)="clear()"
+            >Clear <ion-icon role="presentation" name="close"></ion-icon
+          ></button> </div
+      ></div>
+    </div> </form
+></div>
+@if (context().kinks.length) {
+  <br /><strong>Some of {{ context().owner?.username }}'s kinks:</strong
+  ><span id="kink_tools" class="kinks"
+    ><span id="kink_list">
+      @for (kink of context().kinks; track kink.id) {
+        <span [id]="'kink_' + kink.id" class="kink" [class.valid]="kink.valid" [class.untested]="!kink.valid"
+          ><a
+            href="#tags"
+            data-search-kink
+            [attr.data-kink]="kink.name"
+            role="button"
+            [attr.aria-pressed]="highlighted(kink.name)"
+            (click)="toggleKink($event, kink.name)"
+            (keydown.space)="toggleKink($event, kink.name)"
+            >{{ kink.name }}
+            @if (kink.starred) {
+              <ion-icon role="presentation" name="star" class="big star"></ion-icon>
+            }</a
+        ></span>
+      }</span
+  ></span>
+}
+<div id="pornsearch_results">
+  @if (results(); as result) {
+    @if (result.posts.length) {
+      <ng-template #pages
+        ><div class="pornsearch_results__buttons">
+          @if (result.page > 1) {
+            <a [href]="pageURL(result.page - 1)" (click)="go($event, result.page - 1)">back</a>
+          } @else {
+            <a disabled aria-disabled="true" tabindex="-1">back</a>
+          }
+          <div class="e621-pages" role="navigation" aria-label="Search result pages"
+            ><span class="e621-pages__side e621-pages__side--left">
+              @if (result.page > 3) {
+                <span>…</span>
+              }
+              @for (page of beforePages(); track page) {
+                <a [href]="pageURL(page)" (click)="go($event, page)">{{ page }}</a>
+              }</span
+            ><span class="e621-pages__current" aria-current="page">{{ result.page }}</span
+            ><span class="e621-pages__side">
+              @for (page of afterPages(); track page) {
+                <a [href]="pageURL(page)" (click)="go($event, page)">{{ page }}</a>
+              }
+              @if (result.page + 2 < result.totalPages) {
+                <span>…</span>
+              }
+            </span></div
+          >
+          @if (result.page < result.totalPages) {
+            <a [href]="pageURL(result.page + 1)" (click)="go($event, result.page + 1)">next</a>
+          } @else {
+            <a disabled aria-disabled="true" tabindex="-1">next</a>
+          }
+        </div></ng-template
+      >
+      <ng-container [ngTemplateOutlet]="pages" />
+      <div class="results">
+        @for (post of result.posts; track post.id) {
+          @if (post.thumbnail) {
+            <form
+              class="button_to"
+              method="post"
+              [action]="'/links/' + context().id"
+              (submit)="$event.preventDefault()"
+              ><button
+                type="button"
+                [attr.data-post-id]="post.id"
+                [attr.aria-pressed]="selected() === post.id"
+                [disabled]="sending()"
+                (click)="choose(post.id)"
+                ><img
+                  [src]="post.thumbnail"
+                  [attr.width]="post.width"
+                  [attr.height]="post.height"
+                  [alt]="'Select post ' + post.id"
+                />
+                @if (post.sent || (context().signedIn && context().sentPostId === post.id)) {
+                  <span
+                    class="e621-sent-badge"
+                    role="img"
+                    [attr.aria-label]="'Previously sent to ' + context().owner?.username"
+                    [title]="'Previously sent to ' + context().owner?.username"
+                    ><ion-icon role="presentation" name="checkmark-circle"></ion-icon
+                  ></span>
+                }</button
+            ></form>
+          } @else {
+            <strong>Blacklisted</strong>
+          }
+        }
+      </div>
+      <ng-container [ngTemplateOutlet]="pages" />
+      <div class="e621-selection-actions" [hidden]="!selected()"
+        ><button type="button" (click)="setWallpaper()" [disabled]="sending()">Set Wallpaper</button
+        ><a
+          [href]="'https://e621.net/posts/' + selected()"
+          target="_blank"
+          rel="noopener"
+          class="no-underline"
+          >Show on E621 <ion-icon role="presentation" name="arrow-forward"></ion-icon></a
+      ></div>
+    } @else {
+      <p
+        ><strong>Sorry</strong>
+        @if (result.theme) {
+          that search may not have returned any results that match the theme tag ({{ result.theme }}) that the
+          link owner chose. Search with an empty tag list to see all theme-matching posts.
+        } @else {
+          that search returned nothing. This search obeys the e621 global blacklist, and also has some light
+          filtering to prevent easy abuse.
+        }
+      </p>
+    }
+  }
+</div>

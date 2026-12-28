@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 @Injectable({ providedIn: 'root' })
 export class PageClientService {
-  async request<T>(url: string | URL, options: RequestInit = {}) {
+  async request<T>(url: string | URL, options: RequestInit = {}, acceptedStatuses: number[] = []) {
     const response = await fetch(url, {
       ...options,
       credentials: 'same-origin',
@@ -17,7 +17,7 @@ export class PageClientService {
     if (!response.headers.get('content-type')?.includes('application/json'))
       throw new Error('The request could not be completed. Please try again.');
     const data = await response.json();
-    if (!response.ok && !(response.status === 422 && data.kind === 'form'))
+    if (!response.ok && !acceptedStatuses.includes(response.status) && !(response.status === 422 && data.kind === 'form'))
       throw new Error(data.message || 'The request could not be completed. Please try again.');
     return { response, data: data as T };
   }

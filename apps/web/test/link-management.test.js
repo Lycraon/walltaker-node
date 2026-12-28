@@ -270,6 +270,8 @@ test('Angular management matches the existing layouts on desktop and mobile in b
       for (let index = 0; index < 2; index++) {
         const { state, base } = fixtures[index], page = pages[index];
         state.empty = name === 'empty';
+        state.kinks = [{ id: 21, name: 'test_kink', works_on_e621: true }, { id: 22, name: 'another_kink', works_on_e621: false }, { id: 23, name: 'longer_interest_name', works_on_e621: true }];
+        state.memberships = state.kinks.map((k, index) => ({ id: index + 1, user_id: 7, kink_id: k.id, is_starred: false }));
         state.extraLinks = [{ ...state.link, id: 13, never_expires: false, expires: '2020-01-01', response_type: 'horny', response_text: 'Thanks!' }];
         state.abilities = name === 'edit-enabled' ? ['can_show_videos', 'can_be_set_by_porn_bot', 'can_be_set_by_lizard', 'is_kink_aligned', 'requires_api_key'].map((ability, id) => ({ id, link_id: 12, ability })) : [];
         state.link.theme = name === 'edit-enabled' ? 'cat' : '';
@@ -280,6 +282,7 @@ test('Angular management matches the existing layouts on desktop and mobile in b
         await page.goto(base + path, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.documentElement.dataset.nodeFrontend === 'ready');
         if (index) await page.locator('walltaker-links[data-angular-links=ready]').waitFor();
+        if (name === 'edit-enabled') assert.equal(await page.locator('#kink_list .kink').count(), 3);
         await page.evaluate(async (theme) => {
           document.documentElement.classList.remove('force-dark', 'force-light');
           document.documentElement.classList.add('force-' + theme);

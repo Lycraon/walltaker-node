@@ -35,6 +35,12 @@ load either Angular bundle. All Angular components and their external HTML
 templates live in `frontend/angular/src/app`, grouped into `core`, `shared`
 and `features`.
 
+Individual `/links/:id` pages load `wallpaper.js`, including Angular wallpaper
+preview, search, selection, comments and reactions. The existing API, embeds and
+message-attachment search retain their response formats. See the
+[wallpaper migration](../../docs/angular-wallpaper.md) for boundaries and checks.
+`WALLTAKER_ANGULAR_WALLPAPER=false` restores the original individual-link page.
+
 Set `WALLTAKER_ANGULAR_DISCOVERY=false` and restart/recreate the web service to
 restore the Hotwire discovery pages. See [migration boundaries, build details
 and verification](../../docs/angular-discovery.md).

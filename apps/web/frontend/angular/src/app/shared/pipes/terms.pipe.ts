@@ -5,7 +5,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 export class TermsPipe implements PipeTransform {
   private readonly sanitizer = inject(DomSanitizer);
   transform(html: string) {
-    // Only the server's linkTerms sanitizer supplies this field. Preserve its
+    // Only the server's text sanitizers supply this field. Preserve their
     // allowed formatting; raw terms and arbitrary backend HTML are never sent.
     return this.sanitizer.bypassSecurityTrustHtml(html);
   }

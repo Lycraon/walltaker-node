@@ -1,0 +1,60 @@
+<h2 class="one-line"
+  ><span
+    ><a [href]="context().owner?.href">{{ context().owner?.username }}</a
+    >'s wallpaper</span
+  ><small
+    >Last changed
+    @if (context().lastChangedAt) {
+      <relative-time [attr.datetime]="context().lastChangedAt">recently</relative-time> by
+      @if (context().setter; as setter) {
+        <walltaker-user-reference [person]="setter" />
+      } @else {
+        anon
+      }
+    } @else {
+      never
+    }
+  </small></h2
+>
+@if (context().thumbnail) {
+  <figure [class.embiggened]="expanded()"
+    ><a [href]="context().originalLink" target="_blank" rel="noopener" class="background-sample"
+      ><ion-icon
+        role="presentation"
+        [attr.name]="context().device === 'mobile' ? 'phone-portrait-outline' : 'laptop-outline'"
+        [class]="'background-sample__icon--' + context().device + ' hide-when-embiggened'"
+      ></ion-icon
+      ><img
+        [src]="source()"
+        (error)="imageError()"
+        alt="Current wallpaper"
+        [class]="'embiggen-me-daddy background-sample__image--' + context().device"
+    /></a>
+    <figcaption class="link--description"
+      ><div class="embiggen-button-container"
+        ><button type="button" (click)="toggle()"
+          ><ion-icon role="presentation" name="expand" class="text-embiggen"></ion-icon
+          ><ion-icon role="presentation" name="contract" class="text-ensmallen"></ion-icon
+          ><span class="show-for-warren show-for-perverts text-embiggen">MAKE IT HUGE!</span
+          ><span class="show-for-warren show-for-nonperverts text-embiggen">Bigger</span
+          ><span class="show-for-warren show-for-perverts text-ensmallen">MAKE IT TINY!</span
+          ><span class="show-for-warren show-for-nonperverts text-ensmallen">Smaller</span
+          ><span class="show-for-taylor show-for-perverts text-embiggen">Show it all~!</span
+          ><span class="show-for-taylor show-for-nonperverts text-embiggen">Show more</span
+          ><span class="show-for-taylor show-for-perverts text-ensmallen">Cover up a little~</span
+          ><span class="show-for-taylor show-for-nonperverts text-ensmallen">Show less</span
+          ><span class="show-for-ki show-for-perverts text-embiggen">Let's get up close~</span
+          ><span class="show-for-ki show-for-nonperverts text-embiggen">Expand</span
+          ><span class="show-for-ki show-for-perverts text-ensmallen">That's plenty~</span
+          ><span class="show-for-ki show-for-nonperverts text-ensmallen">Collapse</span></button
+        >
+        @if (context().e621Link) {
+          <a [href]="context().e621Link" class="small" target="_blank" rel="noopener"
+            >Show on E621 <ion-icon role="presentation" name="arrow-forward"></ion-icon
+          ></a>
+        }
+      </div>
+      <div class="wallpaper-description" [innerHTML]="context().descriptionHtml | terms"></div>
+    </figcaption>
+  </figure>
+}

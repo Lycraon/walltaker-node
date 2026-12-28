@@ -3,6 +3,7 @@ import { safeUrl } from './templates/html.js';
 import { createTokenIssuer } from '../../e621-media/src/token.js';
 import { discoveryModel, isDiscoveryPage } from './discovery.js';
 import { isLinkManagementPage, linkManagementModel, linkManagementRequest } from './link-management.js';
+import { wallpaperPages, wallpaperModel, wallpaperRequest } from './wallpaper-view.js';
 
 export function mergeGraphs(...graphs) {
   const result = {};
@@ -74,6 +75,15 @@ export async function renderPage(
     error: assigns.error ?? values.error,
     email: parameters.email ?? values.email ?? '',
   });
+  if (ctx.config.angularWallpaper !== false && wallpaperPages.has(page) && view.link) {
+    if (wallpaperRequest(ctx)) {
+      const model = wallpaperModel(page, view, ctx.config.secretKeyBase);
+      if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
+      ctx.send(status, JSON.stringify(model), { 'content-type': 'application/json; charset=utf-8', vary: 'Accept, Turbo-Frame, X-Walltaker-View' });
+      return;
+    }
+    if (page === 'wallpaper-show' && !view.frameRequest) view.wallpaper = wallpaperModel(page, view, ctx.config.secretKeyBase);
+  }
   if (ctx.config.angularLinks !== false && isLinkManagementPage(page)) {
     const model = linkManagementModel(page, view, ctx.config.secretKeyBase);
     if (linkManagementRequest(ctx)) {
@@ -104,6 +114,7 @@ export async function renderPage(
     'x-walltaker-rails-reads': '0',
     ...(isDiscoveryPage(page) ? { vary: 'Accept, Turbo-Frame' } : {}),
     ...(isLinkManagementPage(page) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
+    ...(wallpaperPages.has(page) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
     ...(values.headers || {}),
   });
 }

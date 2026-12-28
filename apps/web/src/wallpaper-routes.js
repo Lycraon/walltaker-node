@@ -4,6 +4,7 @@ import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
 import { filteredTags, searchFilters } from './e621-search.js';
 import { linkManagementRequest } from './link-management.js';
+import { wallpaperRequest } from './wallpaper-view.js';
 
 export const wizardSteps = [
   'intro',
@@ -131,6 +132,15 @@ async function updateTest(ctx, link, graph) {
   }
   ctx.redirect(path(link) + '/edit');
 }
+async function showWallpaper(ctx, data) {
+  let suffix = '';
+  try {
+    suffix = (await ctx.call('e621', 'query', { tags: '', policy: linkPolicy(data) })).suffix;
+  } catch (error) {
+    if (error.status !== 503) throw error;
+  }
+  return page(ctx, 'wallpaper-show', { ...data, searchSuffix: suffix });
+}
 async function save(ctx, creating = false) {
   const input = attributes(ctx);
   if (!creating && Object.hasOwn(input, 'post_id')) {
@@ -144,10 +154,12 @@ async function save(ctx, creating = false) {
       post = await ctx.call('e621', 'select', { post_id: input.post_id, policy: linkPolicy(data) });
     } catch (error) {
       if (error.status !== 422) throw error;
+      if (wallpaperRequest(ctx)) throw new HttpError(422, 'Enter a valid e621 post ID (only the number).');
       ctx.flash.set('alert', 'Enter a valid e621 post ID (only the number).');
       return ctx.redirect(path(data.link));
     }
     if (!post?.file?.url) {
+      if (wallpaperRequest(ctx)) throw new HttpError(422, 'Post could not be found or was blacklisted.');
       ctx.flash.set('alert', 'Post could not be found or was blacklisted.');
       return ctx.redirect(path(data.link));
     }
@@ -180,6 +192,7 @@ async function save(ctx, creating = false) {
       ...(ctx.auth.user ? { activity: { ...actor(ctx), visit: ctx.visit } } : {}),
     });
     ctx.flash.set('notice', 'Link was successfully updated.');
+    if (wallpaperRequest(ctx)) return showWallpaper(ctx, await snapshot(ctx));
     return ctx.redirect(path(link));
   }
   if (!(await allowed(ctx, true))) return;
@@ -197,6 +210,7 @@ async function save(ctx, creating = false) {
       expected_post_url: data.link.post_url,
     });
     ctx.flash.set('notice', 'Link was successfully updated.');
+    if (wallpaperRequest(ctx)) return showWallpaper(ctx, await snapshot(ctx));
     return ctx.redirect(path(data.link));
   }
   try {
@@ -461,6 +475,7 @@ export function addWallpaperRoutes(router) {
     });
     if (linkManagementRequest(ctx))
       return page(ctx, 'wallpaper-form', { ...(await snapshot(ctx, 'edit')), creating: false });
+    if (wallpaperRequest(ctx)) return showWallpaper(ctx, await snapshot(ctx));
     return ctx.redirect(path(data.link) + (String(ctx.auth.user.id) === String(data.link.user_id) ? '/edit' : ''));
   });
   for (const method of ['PATCH', 'PUT']) router.add(method, '/links/:id', (ctx) => save(ctx));
@@ -469,26 +484,21 @@ export function addWallpaperRoutes(router) {
     const data = await snapshot(ctx, 'destroy');
     await ctx.call('links', 'destroy', { ...command(ctx, 'destroy'), link_id: data.link.id });
     ctx.flash.set('notice', 'Link was successfully destroyed.');
+    if (wallpaperRequest(ctx)) return ctx.send(200, JSON.stringify({ redirect: '/links' }), { 'content-type': 'application/json; charset=utf-8' });
     return ctx.redirect('/links');
   });
   router.add('GET', '/links/:id', async (ctx) => {
     const data = await snapshot(ctx);
-    if (jsonRequest(ctx)) return json(ctx, data.link);
+    if (jsonRequest(ctx) && (!wallpaperRequest(ctx) || ctx.path.endsWith('.json'))) return json(ctx, data.link);
     await visit(ctx);
-    if (ctx.auth.user && ctx.req.method !== 'HEAD' && !ctx.prefetch)
+    if (ctx.auth.user && ctx.req.method !== 'HEAD' && !ctx.prefetch && !wallpaperRequest(ctx))
       await ctx.call('activity', 'record', {
         ...command(ctx, 'view'),
         link_id: data.link.id,
         kind: 'looked_at',
         visit: ctx.visit,
       });
-    let suffix = '';
-    try {
-      suffix = (await ctx.call('e621', 'query', { tags: '', policy: linkPolicy(data) })).suffix;
-    } catch (error) {
-      if (error.status !== 503) throw error;
-    }
-    return page(ctx, 'wallpaper-show', { ...data, searchSuffix: suffix });
+    return showWallpaper(ctx, data);
   });
   for (const [url, isNew] of [
     ['/links/:link_id/comments', false],
@@ -506,6 +516,7 @@ export function addWallpaperRoutes(router) {
         content: ctx.body.comment?.content,
         activity_visit: ctx.visit,
       });
+      if (wallpaperRequest(ctx)) return comments(ctx);
       return ctx.redirect(path(data.link) + '/comments/new');
     } catch (error) {
       if (error.status !== 422) throw error;
