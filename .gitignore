@@ -64,3 +64,6 @@ build/
 # Generated public Git identity for wrappers and pruned Docker contexts.
 .build-metadata.json
 build-metadata.json
+
+# IDE
+.vscode/
