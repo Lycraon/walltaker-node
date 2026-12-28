@@ -1,4 +1,5 @@
 import { HttpError } from './errors.js';
+import { profileRequest, profileResult } from './profile-view.js';
 import { renderPage } from './pages.js';
 import { startVisit, track } from './activity.js';
 
@@ -181,6 +182,7 @@ export function addAccountRoutes(router) {
     if (!target) throw new HttpError(404, 'User not found.');
     if (!same(target.id, ctx.auth.user.id)) throw new HttpError(403, 'Not Authorized.');
     await ctx.call('accounts', 'api-key', command(ctx, 'api-key'));
+    if (profileRequest(ctx)) return profileResult(ctx);
     ctx.redirect(userPath(target));
   });
 }

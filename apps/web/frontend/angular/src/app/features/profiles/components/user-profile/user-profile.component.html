@@ -1,0 +1,190 @@
+@if (model(); as data) { @if (data.origin; as origin) {<div class="profile_attribution"
+  ><a [href]="origin.href">{{origin.name}}</a> by <a [href]="origin.author.href">{{origin.author.username}}</a></div
+>}
+<div id="user">
+  <div class="task-tools" data-turbo-prefetch="false"
+    ><div class="left"
+      >@if (data.assumePath) {<form class="button_to" method="post" [action]="data.assumePath" target="_top"
+        ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button class="no-underline" type="submit"
+          ><ion-icon role="presentation" name="key"></ion-icon> Log in as {{data.subject.username}}</button
+        ></form
+      >}</div
+    >
+    @if (data.own) {<div class="right"
+      ><a href="/history">History</a><a [href]="'/users/' + data.subject.id + '/profiles'">Public Styles</a
+      ><a href="/settings">Settings</a></div
+    ><form class="button_to" method="get" action="/links/new"><button type="submit">New link</button></form
+    >} @else {<div class="right"
+      ><a [href]="'/users/' + data.subject.id + '/profiles'" class="no-underline"
+        ><ion-icon role="presentation" name="color-palette"></ion-icon> Browse Styles</a
+      ><a [href]="data.friendPath" title="Become friends" class="no-underline"
+        ><ion-icon role="presentation" [attr.name]="data.friendIcon"></ion-icon> {{data.friendLabel}}</a
+      ></div
+    >}</div
+  >
+  <h2 class="one-line" [class.with-chart]="data.stats.days.length"
+    ><ion-icon role="presentation" [attr.name]="data.icon" class="big"></ion-icon>
+    <walltaker-user-reference [person]="data.subject" [textOnly]="true" [hideOnline]="true" /> @if (data.online)
+    {<strong class="online" title="User is online"></strong>}@if (data.master; as master) {<div class="user-leash"
+      ><iconify-icon icon="mdi:dog-service"></iconify-icon> Leashed to
+      <a [href]="master.href">{{master.username}}</a>@if (master.flair) {<blockquote>{{master.flair}}</blockquote>}</div
+    >}
+    <div class="gios-user-grid"
+      ><small
+        ><a [href]="data.subject.href + '/sets'">Set {{data.setCount}} wallpapers</a
+        ><span>Caused {{data.stats.caused}} {{data.stats.caused === 1 ? 'orgasm' : 'orgasms'}}</span></small
+      ><small
+        ><div
+          >Last online @if (data.lastOnline; as last) {<time [attr.datetime]="last.iso">{{last.ago}} ago</time>} @else
+          {never}</div
+        ><div>Had {{data.stats.total}} orgasms in the last 7 days</div></small
+      ></div
+    >
+    @if (data.viewing; as viewing) {<small>Currently viewing <a [href]="viewing.href">{{viewing.label}}</a></small
+    >}
+    <walltaker-interests [username]="data.subject.username" />
+    <walltaker-dashboard-chart [points]="data.stats.days" chartId="chart-1" />
+  </h2>
+  @if (data.pledge; as pledge) {<div id="pledge"
+    ><div class="accent-block spaced flat-bottom"
+      >@if (pledge.failed) {<div class="nut_pledge_failed"
+        ><ion-icon role="presentation" name="water"></ion-icon> Failed NNN{{pledge.failedYear}} on day
+        {{pledge.failedDay}}@if (pledge.special) { with first anal orgasm}@if (pledge.image) {<div class="preview"
+          >@if (pledge.imageHref) {<a [href]="pledge.imageHref" target="_blank" rel="noopener noreferrer"
+            ><img [src]="pledge.image" alt="" /></a
+          >} @else {<img [src]="pledge.image" alt="" />}</div
+        >}</div
+      >} @else {<div class="accent-block__charm">No Nut November {{pledge.year}}</div
+      ><p
+        >I hereby pledge, as {{pledge.mascot}} as my witness, that I will not cum, squirt, ejaculate, orgasm, or
+        otherwise experience any derivative thereof a pelvic sneeze, during the entire month of November, so help me
+        {{pledge.mascot}}.</p
+      ><p><strong>Signed {{pledge.signedDate}}.</strong></p
+      ><p><a [href]="pledge.path + '/history'">Tracker History</a></p
+      >@if (data.own) {<div class="center"
+        ><form
+          class="button_to"
+          method="post"
+          [action]="pledge.path"
+          (submit)="action.emit($event)"
+          data-confirm="Are you sure you want to mark your NNN pledge as failed?"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><input
+            type="hidden"
+            name="_method"
+            value="put"
+          /><button type="submit" class="danger-button" [disabled]="busy()">I Failed</button></form
+        ></div
+      >}}</div
+    ></div
+  >}
+  <div class="details__container" [profileContent]="data.detailsHtml"
+    >@if (data.own) {<div class="task-tools small"
+      ><div class="right"
+        ><a [href]="data.subject.href + '/edit'" title="Edit my details" class="no-underline"
+          ><ion-icon role="presentation" name="build"></ion-icon> Edit</a
+        ></div
+      ></div
+    >}
+    <!-- The server supplies sanitized profile HTML after domain filtering, including permitted custom CSS. -->
+  </div>
+  <div class="past-link-posts" [class.past-link-posts--grid]="data.recent.total > 5"
+    >@for (image of data.recent.thumbnails; track image.id) {<a [href]="image.href" target="_blank" rel="noopener"
+      ><img [src]="image.thumbnail" alt="" /></a
+    >}</div
+  >
+  @if (data.recent.total) {<a [href]="data.subject.href + '/history'" class="small see-all-past-wallpapers"
+    >See past 50 wallpapers <ion-icon role="presentation" name="arrow-forward"></ion-icon></a
+  >} @if (data.kennel.length) {<div class="user-kennel"
+    ><h2><iconify-icon icon="mdi:dog-service"></iconify-icon> Kennel</h2>@for (leash of data.kennel; track leash.id)
+    {<div [id]="'leash_' + leash.id" class="accent-block"
+      ><div class="accent-block__charm"
+        ><ion-icon role="presentation" name="heart"></ion-icon> Leashed for {{leash.ago}}</div
+      ><walltaker-user-segment [user]="leash.pet" />@if (data.own) {<form
+        class="button_to"
+        method="post"
+        [action]="'/leashes/' + leash.id"
+        (submit)="action.emit($event)"
+        ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><input
+          type="hidden"
+          name="_method"
+          value="delete"
+        /><button
+          type="submit"
+          [disabled]="busy()"
+          class="accent-block__button danger-button accent-block__button--left"
+          >Unleash!</button
+        ></form
+      ><form class="button_to" method="get" [action]="'/leashes/' + leash.id + '/edit'"
+        ><button type="submit" class="accent-block__button accent-block__button--right">Add flair</button></form
+      >}</div
+    >}</div
+  >} @if (data.owner; as owner) {<div class="two-col"
+    ><div id="orgasm_form"
+      >@if (owner.tracker; as groups) {<div class="accent-block"
+        ><div class="accent-block__charm"
+          ><ion-icon role="presentation" name="eye-off"></ion-icon> Only you see this</div
+        ><form method="post" action="/nut/orgasms" class="orgasms orgasms-log" (submit)="action.emit($event)"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><h2
+            ><ion-icon role="presentation" name="ice-cream" class="big"></ion-icon> Orgasm</h2
+          ><p>An orgasm will be recorded on your public profile for everyone to see! It's fun!</p
+          ><div class="flashes"></div><h3>Credit a user for causing this orgasm</h3
+          ><label for="orgasm_caused_by" class="form__row"
+            ><select name="orgasm[caused_by]" id="orgasm_caused_by"
+              ><option value="">No Credit</option
+              >@for (group of groups; track group.label) {<optgroup [label]="group.label"
+                >@for (name of group.users; track $index) {<option [value]="name">{{name}}</option>}</optgroup
+              >}</select
+            ></label
+          ><h3>Satisfaction rating for this orgasm</h3
+          ><div class="orgasms__rating"
+            >@for (rating of [1,2,3,4,5]; track rating) {<div class="orgasms__rating__option"
+              ><label [for]="'orgasm_rating_' + rating"
+                >{{rating === 1 ? '😿 1' : rating === 5 ? '5 😻' : rating}}</label
+              ><input type="radio" name="orgasm[rating]" [id]="'orgasm_rating_' + rating" [value]="rating" /></div
+            >}</div
+          ><label for="orgasm_is_ruined" class="form__row"
+            ><ion-icon role="presentation" name="water"></ion-icon> Was Ruined
+            <input type="hidden" name="orgasm[is_ruined]" value="0" /><input
+              type="checkbox"
+              name="orgasm[is_ruined]"
+              id="orgasm_is_ruined"
+              value="1" /></label
+          ><input
+            type="submit"
+            name="commit"
+            value="Log Orgasm"
+            class="accent-block__button"
+            [disabled]="busy()" /></form></div
+      >}</div
+    ><div id="api_key_form" class="accent-block"
+      ><div class="accent-block__charm"><ion-icon role="presentation" name="eye-off"></ion-icon> Only you see this</div
+      ><div
+        ><h2><ion-icon role="presentation" name="key" class="big"></ion-icon> Your API key</h2
+        ><p
+          >Use this key to grant special powers to a client you're using. It does not grant full access to your account,
+          but does allow clients to set a response on links on your behalf.
+          <strong>You can only have 1 API key at once.</strong> When you randomize a new one, the old one will stop
+          working.</p
+        ></div
+      ><div class="api-key"
+        >@if (owner.apiKey) {<div class="api-key__key"
+          ><ion-icon role="presentation" name="key" class="big"></ion-icon>{{owner.apiKey}}</div
+        >}<form class="button_to" method="post" [action]="data.subject.href + '/key'" (submit)="action.emit($event)"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button
+            type="submit"
+            [disabled]="busy()"
+            class="accent-block__button"
+            [class.danger-button]="owner.apiKey"
+            >{{owner.apiKey ? 'Give me a new one' : 'Generate my API key'}}</button
+          ></form
+        ></div
+      ></div
+    ></div
+  >} @for (card of data.cards; track card.id) {<div class="profile-link"><walltaker-link-card [card]="card" /></div>}
+  @empty {<h4>This user has no links</h4
+  ><p
+    >You should pester them into making some! Click the
+    <strong><ion-icon role="presentation" name="person-add"></ion-icon> Send Friends Request</strong> button in the tool
+    bar to send them a friend request. Maybe that's the motivation they need!</p
+  >} </div
+>}

@@ -1,0 +1,61 @@
+@if (error()) {<p class="error" role="alert"
+  >{{error()}} <button type="button" (click)="retry()">Reload interests</button></p
+>} @if (state(); as data) {<div class="kink_tools"
+  ><div class="kinks"
+    ><div id="kink_list"
+      >@for (k of data.interests; track k.id) {<div
+        [id]="'kink_' + k.id"
+        class="kink"
+        [class.valid]="k.valid"
+        [class.untested]="!k.valid"
+        ><a [href]="'/kinks/' + k.id" target="_top"
+          >{{k.name}}@if (!data.own && k.starred) {
+          <ion-icon role="presentation" name="star" class="big star"></ion-icon>}@if (!data.own && k.matching) {
+          <span role="img" aria-label="In your kink list" title="In your kink list"
+            ><ion-icon role="presentation" name="heart" class="big heart"></ion-icon></span
+          >}</a
+        >
+        @if (data.own) {<form
+          class="button_to"
+          method="post"
+          [action]="'/kinks/' + k.id + '/star'"
+          (submit)="mutate($event, '/kinks/' + k.id + '/star')"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button
+            type="submit"
+            [disabled]="busy()"
+            [attr.aria-label]="(k.starred ? 'Unstar ' : 'Star ') + k.name"
+            ><ion-icon role="presentation" [attr.name]="k.starred ? 'star' : 'star-outline'"></ion-icon></button></form
+        ><form
+          class="button_to"
+          method="post"
+          [action]="'/kinks/' + k.id"
+          (submit)="mutate($event, '/kinks/' + k.id, 'delete')"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><input
+            type="hidden"
+            name="_method"
+            value="delete" /><button type="submit" [disabled]="busy()" [attr.aria-label]="'Remove ' + k.name"
+            ><ion-icon role="presentation" name="trash"></ion-icon></button></form
+        >} </div
+      >}</div
+    >@if (data.own) {<form
+      method="post"
+      action="/kinks"
+      class="kink_form"
+      id="kink_form"
+      (submit)="mutate($event, '/kinks', 'post', true)"
+      ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><input
+        type="text"
+        name="kink[name]"
+        id="kink_name"
+        aria-label="Add interest"
+        placeholder="Enter a kink"
+        [value]="draft()"
+        (input)="draft.set($any($event.target).value)" /><input
+        type="submit"
+        name="commit"
+        value="+"
+        [disabled]="busy()"
+        aria-label="Add interest" /></form
+    >}</div
+  ></div
+>}

@@ -1,4 +1,5 @@
 import { HttpError } from './errors.js';
+import { profileRequest, profileResult } from './profile-view.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { dumpMarkdown, markdownSource, filterProfileDomains } from './profile-content.js';
 import { startVisit } from './activity.js';
@@ -8,6 +9,7 @@ const actor = (ctx) => ({ actor_id: ctx.auth.user?.id, surrender_id: ctx.auth.su
 const command = (ctx, op) => ({ ...actor(ctx), request_key: `web:${ctx.requestId}:${op}` });
 const mod = (ctx, op, input = {}) => ctx.call('moderation', op, { ...command(ctx, op), ...input });
 const page = (ctx, template, data = {}) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Discard backend identity; the layout uses the verified session.
   const { user, users, ...values } = data;
   return renderPage(ctx, {
     template,
@@ -30,7 +32,9 @@ function safeReturn(ctx, fallback) {
     const url = new URL(value, ctx.config.baseUrl);
     if (url.origin === new URL(ctx.config.baseUrl).origin && !/[\\\r\n]/.test(value) && !/%(?:0[ad]|5c)/i.test(value))
       return url.pathname + url.search + url.hash;
-  } catch {}
+  } catch {
+    // Malformed return URLs use the local fallback.
+  }
   return fallback;
 }
 async function write(ctx, op, input, to, notice) {
@@ -85,6 +89,10 @@ export function addModerationRoutes(router) {
       if (!(await ctx.authorize())) return;
       const input = target(ctx),
         url = (input.reportable_type === 'Link' ? '/links/' : '/users/') + input.reportable_id + '/reports/new';
+      if (profileRequest(ctx) && input.reportable_type === 'User') {
+        await mod(ctx, 'report-create', { ...input, reason: field(ctx.body.report?.reason, 10000) });
+        return profileResult(ctx, { ok: true, message: 'Report was successfully created.' });
+      }
       await write(
         ctx,
         'report-create',

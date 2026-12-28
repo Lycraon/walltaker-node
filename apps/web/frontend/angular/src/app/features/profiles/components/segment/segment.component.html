@@ -1,0 +1,14 @@
+<div class="user-segement-tools"
+  ><h3><walltaker-user-reference [person]="user()" [textOnly]="true" /></h3
+  ><a [href]="user().href" target="_blank" rel="noopener" class="button-like no-underline">See full profile</a></div
+>
+<walltaker-interests [username]="user().username" />
+<p>{{user().description}}</p>
+<div class="wallpapers"
+  >@for (image of user().thumbnails; track image.id) {<img
+    [src]="image.thumbnail"
+    style="transform: scale(1)"
+    alt=""
+  />}</div
+>
+<ion-icon role="presentation" name="person" class="big-charm"></ion-icon>

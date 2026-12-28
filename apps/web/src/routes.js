@@ -9,6 +9,7 @@ import { addBlazerRoutes } from './blazer-routes.js';
 import { HttpError } from './errors.js';
 import { dashboard, renderPage } from './pages.js';
 import { startVisit, track } from './activity.js';
+import { dashboardRequest } from './dashboard-view.js';
 
 const string = (value, limit) => (typeof value === 'string' && value.length <= limit ? value : '');
 async function withVisit(ctx) {
@@ -111,6 +112,7 @@ export function createRoutes() {
     { public: true },
   );
   router.add('GET', '/', async (ctx) => {
+    if (dashboardRequest(ctx)) return dashboard(ctx);
     await withVisit(ctx);
     await dashboard(ctx);
     await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });

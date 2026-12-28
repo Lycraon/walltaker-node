@@ -42,10 +42,10 @@ interface Decoration {
 })
 export class UserReferenceComponent {
   readonly person = input.required<{ username: string; href: string }>();
+  readonly textOnly = input(false);
+  readonly hideOnline = input(false);
   readonly decoration = signal<Decoration>({});
-  readonly medal = computed(() =>
-    medals.filter(([over]) => (this.decoration().set_count || 0) >= over).at(-1),
-  );
+  readonly medal = computed(() => medals.filter(([over]) => (this.decoration().set_count || 0) >= over).at(-1));
   private readonly client = inject(PageClientService);
   constructor() {
     effect((cleanup) => {

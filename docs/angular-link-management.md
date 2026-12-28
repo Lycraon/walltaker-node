@@ -42,6 +42,8 @@ frontend/angular/
     ├── discovery.main.ts
     ├── links.main.ts
     ├── wallpaper.main.ts
+    ├── dashboard.main.ts
+    ├── profiles.main.ts
     └── app/
         ├── core/services/page-client.service.ts
         ├── shared/
@@ -58,7 +60,9 @@ frontend/angular/
             │   ├── link-management.component.ts
             │   ├── link-management.component.html
             │   └── types/link-management.type.ts
-            └── wallpaper/                  # individual link, search, preview and comments
+            ├── wallpaper/                  # individual link, search, preview and comments
+            ├── dashboard/                  # homepage, pledge and client lists
+            └── profiles/                   # viewing, interests, wallpaper histories
 ```
 
 Separate entry points load only the applicable feature bundle. Shared transport

@@ -1,5 +1,7 @@
 import { HttpError } from './errors.js';
-import { renderPage, mergeGraphs } from './pages.js';
+import { renderPage, mergeGraphs, dashboard } from './pages.js';
+import { dashboardRequest } from './dashboard-view.js';
+import { profileRequest, profileResult } from './profile-view.js';
 
 const actor = (ctx) => ({ actor_id: ctx.auth.user?.id, surrender_id: ctx.auth.surrender?.id || null });
 const command = (ctx, op) => ({ ...actor(ctx), request_key: `web:${ctx.requestId}:${op}` });
@@ -63,9 +65,11 @@ async function entryMutation(ctx, op) {
     });
   } catch (error) {
     if (error.status !== 422) throw error;
+    if (profileRequest(ctx)) return profileResult(ctx, { message: error.message }, 422);
     ctx.flash.set('alert', error.message.slice(0, 1200));
     return ctx.redirect(op === 'entry-create' ? '/nut/orgasms/new' : '/nut/orgasms/' + ctx.params.id + '/edit');
   }
+  if (profileRequest(ctx)) return profileResult(ctx, { ok: true, message: `Orgasm was successfully ${op === 'entry-create' ? 'created' : 'updated'}.` });
   ctx.flash.set('notice', `Orgasm was successfully ${op === 'entry-create' ? 'created' : 'updated'}.`);
   ctx.redirect(op === 'entry-create' ? '/nut/orgasms/new' : '/nut/orgasms/' + result.entry.id);
 }
@@ -128,6 +132,7 @@ export function addTrackerRoutes(router) {
           ...(op === 'pledge-create' ? { signature: ctx.body.nut_pledge?.username } : {}),
         });
       } catch (error) {
+        if (profileRequest(ctx) && [403, 422].includes(error.status)) return profileResult(ctx, { message: error.message }, error.status);
         if (error.status === 403 && error.message === 'NNN is not currently enabled.') {
           ctx.flash.set('alert', error.message);
           return ctx.redirect('/');
@@ -137,6 +142,8 @@ export function addTrackerRoutes(router) {
         return ctx.redirect(pledgePath(ctx.params.user_id) + '/new');
       }
       if (op === 'pledge-create') return ctx.redirect('/users/' + encodeURIComponent(ctx.params.user_id));
+      if (profileRequest(ctx)) return profileResult(ctx);
+      if (dashboardRequest(ctx)) return dashboard(ctx);
       await pledgePage(ctx, 'show');
     });
   router.add('GET', '/history', async (ctx) => {

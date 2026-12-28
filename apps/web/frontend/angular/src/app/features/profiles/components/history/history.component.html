@@ -1,0 +1,22 @@
+<div class="task-tools" data-turbo-prefetch="false"
+  ><div class="left"><a [href]="model().subject.href">Back</a></div
+  ><div class="right"></div
+></div>
+<p
+  >@if (model().direction === 'sent') {Below is a list of the last 50 wallpapers by {{model().subject.username}} for
+  others. Click any wallpaper to go to see the full size image.} @else {Below is a list of the last 50 wallpapers set by
+  others for {{model().subject.username}}. Click any wallpaper to go to see the full size image, or click the username
+  on each row to go to the setter's profile.}</p
+>
+@for (group of model().groups; track group.name) { @if (model().direction === 'received') {<h2
+  ><ion-icon role="presentation" [attr.name]="group.name ? 'person' : 'glasses'" class="big"></ion-icon> @if (group.href) {<a
+    [href]="group.href"
+    >{{group.name}}</a
+  >} @else {Anon Users}<small>Set {{group.total}} {{group.total === 1 ? 'wallpaper' : 'wallpapers'}}</small></h2
+>}
+<div class="past-link-posts" [class.past-link-posts--grid]="group.total > 5"
+  >@for (image of group.thumbnails; track image.id) {<a [href]="image.href" target="_blank" rel="noopener"
+    ><img [src]="image.thumbnail" [alt]="'Wallpaper ' + image.id" /></a
+  >}</div
+>
+}

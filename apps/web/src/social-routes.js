@@ -1,5 +1,7 @@
 import { HttpError } from './errors.js';
-import { renderPage, mergeGraphs } from './pages.js';
+import { profileRequest, profileResult } from './profile-view.js';
+import { renderPage, mergeGraphs, dashboard } from './pages.js';
+import { dashboardRequest } from './dashboard-view.js';
 import { startVisit, track } from './activity.js';
 
 const actor = (ctx) => ({ actor_id: ctx.auth.user?.id, surrender_id: ctx.auth.surrender?.id || null });
@@ -19,7 +21,9 @@ function back(ctx, fallback) {
   try {
     const u = new URL(ctx.req.headers.referer);
     if (u.origin === new URL(ctx.config.baseUrl).origin) return u.pathname + u.search;
-  } catch {}
+  } catch {
+    // Missing or invalid referrers use the local fallback.
+  }
   return fallback;
 }
 function navigation(ctx, fallback) {
@@ -326,6 +330,10 @@ export function addSocialRoutes(router) {
     });
   router.add('DELETE', '/leashes/:id', async (ctx) => {
     if (!(await ctx.authorize())) return;
+    if (profileRequest(ctx)) {
+      await social(ctx, 'leash-delete', { leash_id: ctx.params.id });
+      return profileResult(ctx, { ok: true, message: 'Leash released.' });
+    }
     await mutation(
       ctx,
       'leash-delete',
@@ -429,6 +437,11 @@ export function addSocialRoutes(router) {
     });
   router.add('DELETE', '/scoops/:id', async (ctx) => {
     if (!(await ctx.authorize())) return;
+    if (dashboardRequest(ctx)) {
+      await social(ctx, 'scoop-delete', { scoop_id: ctx.params.id });
+      ctx.flash.set('notice', 'Scoop removed.');
+      return dashboard(ctx);
+    }
     await mutation(ctx, 'scoop-delete', { scoop_id: ctx.params.id }, '/scoops', 'Scoop removed.');
   });
   router.add('GET', '/leaderboard', async (ctx) => {

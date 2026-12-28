@@ -1,0 +1,31 @@
+<div class="task-tools" data-turbo-prefetch="false"
+  ><div class="left"><a href="/link_lists">Back</a></div
+  ><div class="right"
+    ><div class="kink__status"
+      >@if (valid()) {<a [href]="e621Url()" target="_blank" rel="noopener" class="no-underline"
+        ><ion-icon role="presentation" name="arrow-redo"></ion-icon> e621</a
+      >} @else if (failed()) {Invalid tag, are you sure it's spelt right?} @else {<form
+        class="button_to"
+        method="post"
+        [action]="'/kinks/' + model().kink.id + '/test/e621'"
+        (submit)="check($event)"
+        ><input type="hidden" name="authenticity_token" [value]="model().csrf" /><button
+          type="submit"
+          [disabled]="busy()"
+          ><ion-icon role="presentation" name="arrow-redo"></ion-icon> Test on e621</button
+        ></form
+      >}</div
+    ><form class="button_to" method="get" [action]="'/link_lists/' + model().kink.id"
+      ><button type="submit"><ion-icon role="presentation" name="search-sharp"></ion-icon> Find Links</button></form
+    ></div
+  ></div
+>
+@if (error()) {<p role="alert" class="error">{{error()}}</p>}
+<h2><ion-icon role="presentation" name="bookmark" class="big"></ion-icon> {{model().kink.title}}</h2>
+@if (model().users.length) {<div class="user_segments"
+  >@for (user of model().users; track user.id) {<walltaker-user-segment [user]="user" />}</div
+>} @else {<h4>No one @if (model().signedIn) {else }has this kink.</h4
+><p
+  >Kinks can be set on your profile, try and get others to use this one if you want to see more of it! When set, you'll
+  see <span class="mock-button">{{model().kink.name}}</span> appear in their profile, and they will be listed here.</p
+>}

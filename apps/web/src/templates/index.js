@@ -28,6 +28,22 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream,
     };
+    if (view.profileApp) {
+      if (view.profileApp.kind === 'shell') return String(profilePages[page](view));
+      const content = (profilePages[page] || wallpaperPages[page])(view);
+      const headContent = html`<meta name="turbo-visit-control" content="reload" />
+        <script type="module" src="${view.asset('profiles.js')}"></script>`;
+      return String(layout({ ...view, headContent }, html`
+        <walltaker-profiles data-turbo="false" data-state="${JSON.stringify(view.profileApp)}">${content}</walltaker-profiles>
+      `, view.profileApp.title));
+    }
+    if (view.dashboardApp) {
+      const headContent = html`<meta name="turbo-visit-control" content="reload" />
+        <script type="module" src="${view.asset('dashboard.js')}"></script>`;
+      return String(layout({ ...view, headContent }, html`
+        <walltaker-dashboard data-turbo="false" data-state="${JSON.stringify(view.dashboardApp)}">${home(view)}</walltaker-dashboard>
+      `, view.dashboardApp.title));
+    }
     if (view.wallpaper) {
       const headContent = html`<meta name="turbo-visit-control" content="reload" />
         <script type="module" src="${view.asset('wallpaper.js')}"></script>`;

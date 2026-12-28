@@ -246,12 +246,12 @@ h2 > span > .text-charm__medal:hover {
   }
 }
 
-turbo-frame#orgasm_form {
+:is(turbo-frame, div)#orgasm_form {
   display: flex;
   flex-direction: column;
 }
 
-turbo-frame#orgasm_form .accent-block {
+:is(turbo-frame, div)#orgasm_form .accent-block {
   flex: 1 1 100%;
   margin-top: 0;
 }

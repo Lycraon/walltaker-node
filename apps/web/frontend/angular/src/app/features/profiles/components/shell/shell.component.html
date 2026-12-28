@@ -1,0 +1,41 @@
+<iframe
+  #frame
+  class="profile-shell__document"
+  [src]="documentUrl"
+  [title]="model.subject.username + '\'s Walltaker profile'"
+  (load)="sync()"
+></iframe>
+@if (!model.own) {<aside #report class="profile-shell__report" aria-label="Profile safety controls"
+  >@if (model.signedIn) {<div id="report_button"
+    ><dialog #dialog class="modal" (click)="backdrop($event)"
+      ><h4>Confirm Report</h4
+      ><p
+        >We get a lot of reports everyday. It really helps us to keep the site a fun place to be, but it can be
+        overwhelming to get a lot of confusing or accidental reports.
+        <strong>Can you please provide a reason for this report?</strong></p
+      >@if (error()) {<p class="error" role="alert">{{error()}}</p>}<form
+        method="post"
+        [action]="model.reportPath"
+        (submit)="submit($event)"
+        ><input type="hidden" name="authenticity_token" [value]="model.csrf" /><div class="inset"
+          ><label for="report_reason">I'm reporting because:</label
+          ><textarea name="report[reason]" id="report_reason" class="full-span"></textarea></div
+        ><div class="modal__buttons"
+          ><button type="button" class="no-underline primary" (click)="close()" autofocus
+            ><ion-icon role="presentation" name="close"></ion-icon> Cancel</button
+          ><input
+            type="submit"
+            name="commit"
+            value="Send Report"
+            class="no-underline danger-button"
+            [disabled]="busy()" /></div></form
+      ><div class="modal__header"
+        ><button type="button" class="modal__close-button" aria-label="Close report dialog" (click)="close()"
+          ><ion-icon role="presentation" name="close"></ion-icon></button></div></dialog
+    ><button class="danger-button" type="button" (click)="open()">Report</button>@if (notice()) {<p role="status"
+      >{{notice()}}</p
+    >}</div
+  >} @else {<a href="/login" class="danger-button button-like" target="_top" title="Log in to report this profile"
+    >Report</a
+  >}</aside
+>}

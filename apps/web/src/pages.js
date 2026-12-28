@@ -4,6 +4,8 @@ import { createTokenIssuer } from '../../e621-media/src/token.js';
 import { discoveryModel, isDiscoveryPage } from './discovery.js';
 import { isLinkManagementPage, linkManagementModel, linkManagementRequest } from './link-management.js';
 import { wallpaperPages, wallpaperModel, wallpaperRequest } from './wallpaper-view.js';
+import { dashboardModel, dashboardRequest } from './dashboard-view.js';
+import { isProfilePage, profileModel, profileRequest } from './profile-view.js';
 
 export function mergeGraphs(...graphs) {
   const result = {};
@@ -75,6 +77,25 @@ export async function renderPage(
     error: assigns.error ?? values.error,
     email: parameters.email ?? values.email ?? '',
   });
+  if (ctx.config.angularProfiles !== false && isProfilePage(page, view)) {
+    const model = profileModel(page, view, ctx.config.secretKeyBase);
+    if (profileRequest(ctx)) {
+      if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
+      ctx.send(status, JSON.stringify(model), { 'content-type': 'application/json; charset=utf-8',
+        vary: 'Accept, Turbo-Frame, X-Walltaker-View' });
+      return;
+    }
+    if (!view.frameRequest) view.profileApp = model;
+  }
+  if (ctx.config.angularDashboard !== false && page === 'home') {
+    const model = dashboardModel(view, ctx.config.secretKeyBase);
+    if (dashboardRequest(ctx)) {
+      if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
+      ctx.send(status, JSON.stringify(model), { 'content-type': 'application/json; charset=utf-8', vary: 'Accept, Turbo-Frame, X-Walltaker-View' });
+      return;
+    }
+    if (!view.frameRequest) view.dashboardApp = model;
+  }
   if (ctx.config.angularWallpaper !== false && wallpaperPages.has(page) && view.link) {
     if (wallpaperRequest(ctx)) {
       const model = wallpaperModel(page, view, ctx.config.secretKeyBase);
@@ -115,6 +136,8 @@ export async function renderPage(
     ...(isDiscoveryPage(page) ? { vary: 'Accept, Turbo-Frame' } : {}),
     ...(isLinkManagementPage(page) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
     ...(wallpaperPages.has(page) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
+    ...(page === 'home' ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
+    ...(isProfilePage(page, view) ? { vary: 'Accept, Turbo-Frame, X-Walltaker-View' } : {}),
     ...(values.headers || {}),
   });
 }

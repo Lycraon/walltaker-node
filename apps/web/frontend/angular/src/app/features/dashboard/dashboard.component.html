@@ -1,0 +1,170 @@
+@for (stream of state().streams; track stream.target) {
+  <turbo-cable-stream-source
+    channel="Turbo::StreamsChannel"
+    [attr.signed-stream-name]="stream.signedStream"
+  ></turbo-cable-stream-source>
+}
+@if (error()) {
+  <div class="error" role="alert"
+    >{{ error() }} <button type="button" (click)="refresh()">Refresh dashboard</button></div
+  >
+}
+@for (notice of notices(); track $index) {
+  <div
+    class="flash"
+    [class.flash--success]="notice.type === 'success'"
+    [class.flash--danger]="notice.type === 'danger'"
+    role="status"
+    >{{ notice.message }}</div
+  >
+}
+@if (state().widgets; as data) {
+  @if (data.yourTotal === 0) {
+    <div class="accent-block spaced"
+      ><div class="accent-block__charm"
+        ><ion-icon role="presentation" name="information-circle"></ion-icon> Need help?</div
+      >I made a getting started guide on the <a href="/help">help page!</a></div
+    >
+  }
+  @if (state().pledge; as pledge) {
+    <walltaker-dashboard-pledge
+      [pledge]="pledge"
+      [csrf]="state().csrf"
+      [busy]="busy()"
+      (failed)="failPledge()"
+    />
+  }
+  <div class="dashboard">
+    <div class="dashboard__recent"
+      ><div class="dashboard__recent__content"
+        ><div id="recent_posts">
+          @for (post of data.recent; track post.id) {
+            <a [href]="post.href"><img [src]="post.thumbnail" [alt]="post.alt" /></a>
+          }</div></div
+    ></div>
+    <div class="dashboard__online"
+      ><h2>Online Now</h2
+      ><a href="/browse"
+        ><div class="dashboard__online__content">{{ data.online }}</div></a
+      ><div class="dashboard__users-viewing-links"
+        ><div id="users_viewing_links"
+          ><strong>Who's Browsing</strong
+          ><div class="dashboard__users-viewing-links">
+            @for (viewer of data.viewers; track viewer.username) {
+              <a [href]="viewer.href">{{ viewer.username }}</a>
+            }
+          </div></div
+        ></div
+      ></div
+    >
+    <div class="dashboard__updates"
+      ><h2>Changes</h2><div class="chart"><walltaker-dashboard-chart [points]="data.days" /></div
+      ><div class="dashboard__updates__content"
+        ><table
+          ><tbody
+            ><tr><th scope="col">User</th><th scope="col">Wallpapers Changes Today</th></tr>
+            @for (row of data.today; track row.href) {
+              <tr
+                ><td><walltaker-user-reference [person]="row" /></td
+                ><td>{{ row.total }} {{ row.total === 1 ? 'wallpaper' : 'wallpapers' }}</td></tr
+              >
+            }
+          </tbody></table
+        ></div
+      ></div
+    >
+    <div class="news-room__panel"
+      ><h2
+        ><span><span class="WTN-logo">WTN</span> News Room</span
+        ><form class="button_to" method="get" action="/scoops"
+          ><button type="submit">My Scoops</button></form
+        ></h2
+      >
+      @if (data.scoop; as scoop) {
+        <div class="accent-block tight-top"
+          ><div class="accent-block__charm"
+            ><ion-icon role="presentation" name="newspaper"></ion-icon
+            ><walltaker-user-reference [person]="scoop.author" /> {{ scoop.createdAgo }} ago</div
+          ><p>{{ scoop.details }}</p
+          ><hr /><p>
+            @if (scoop.shown) {
+              <strong>Aired {{ scoop.updatedAgo }} ago.</strong>
+            } @else {
+              Awaiting a newsroom slot...
+            }
+          </p>
+          @if (scoop.own) {
+            <form
+              class="button_to"
+              method="post"
+              [action]="'/scoops/' + scoop.id"
+              (submit)="stopScoop($event, scoop.id)"
+              ><input type="hidden" name="authenticity_token" [value]="state().csrf" /><input
+                type="hidden"
+                name="_method"
+                value="delete"
+              /><button
+                type="submit"
+                [disabled]="busy() || scoop.shown"
+                class="accent-block__button danger-button accent-block__button--left"
+                >Stop the presses!</button
+              ></form
+            ><form class="button_to" method="get" [action]="'/scoops/' + scoop.id + '/edit'"
+              ><button
+                type="submit"
+                [disabled]="scoop.shown"
+                class="accent-block__button accent-block__button--right"
+                >Edit</button
+              ></form
+            >
+          }
+        </div>
+      }
+      <a href="/news_room/index" class="button-like centred">Tune in</a>
+    </div>
+    <div class="dashboard__total-updates"
+      ><h2>All-time</h2
+      ><div class="dashboard__total-updates__content"
+        ><em>{{ data.total }}</em
+        >wallpapers</div
+      ></div
+    >
+    <div class="dashboard__your-total-changes"
+      ><h2>Your Total</h2
+      ><div class="accent-block tight-top"
+        ><div class="accent-block__charm"
+          ><ion-icon role="presentation" name="eye-off"></ion-icon> Only you see this</div
+        ><div class="dashboard__total-updates__content"
+          ><em>{{ data.yourTotal }}</em
+          >wallpapers</div
+        ></div
+      ></div
+    >
+    <div class="dashboard__newest-user"
+      ><h2>Newest User</h2
+      ><div class="dashboard__newest-user__content">
+        @if (data.newestUser; as newest) {
+          <a [href]="newest.href">{{ newest.username }}</a>
+        }
+      </div></div
+    >
+    <div class="dashboard__leaderboard"
+      ><div id="leaderboard"
+        ><h2 class="one-line"
+          ><ion-icon role="presentation" name="flame" class="big"></ion-icon> Leaderboard<small
+            >The top 10 users who have set the most number of wallpapers for others.</small
+          ></h2
+        ><ol>
+          @for (user of data.leaderboard; track user.href) {
+            <li
+              ><walltaker-user-reference [person]="user" /><span
+                >{{ user.total }} {{ user.total === 1 ? 'change' : 'changes' }}</span
+              ></li
+            >
+          }
+        </ol></div
+      ></div
+    >
+  </div>
+}
+<walltaker-home-intro [clients]="state().clients" [assets]="state().assets" />

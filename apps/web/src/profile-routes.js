@@ -2,6 +2,7 @@ import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
 import { linkManagementRequest } from './link-management.js';
+import { profileRequest, profileResult } from './profile-view.js';
 import {
   isMarkdown,
   dumpMarkdown,
@@ -67,18 +68,18 @@ async function profileValues(ctx, data) {
 }
 async function renderUser(ctx, { editing = false, document = false } = {}) {
   if (editing && !(await signed(ctx))) return;
-  if (document && ctx.req.headers['sec-fetch-dest'] !== 'iframe')
+  if (document && ctx.req.headers['sec-fetch-dest'] !== 'iframe' && !profileRequest(ctx))
     return ctx.redirect('/users/' + encodeURIComponent(ctx.params.username));
   const data = await userData(ctx, ctx.params.username, true);
   if (editing && !data.isCurrent) return ctx.redirect(userPath(data.targetUser));
-  ctx.visit = await startVisit(ctx);
+  if (!profileRequest(ctx)) ctx.visit = await startVisit(ctx);
   await page(ctx, 'profile-user', {
     ...(await profileValues(ctx, data)),
     editing,
     profileDocument: document,
     ...(document ? { headers: { 'x-robots-tag': 'noindex, nofollow' } } : {}),
   });
-  if (!document) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
+  if (!document && !profileRequest(ctx)) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
 }
 async function mutation(ctx, op, input = {}) {
   return ctx.call('accounts', op, { ...command(ctx, op), ...input });
@@ -99,6 +100,7 @@ async function interests(ctx, username) {
   const graph = mergeGraphs(hydrated.graph, { users: [data.user], kinks: data.kinks });
   return {
     targetUser: data.user,
+    interestRows: data.kinks,
     link: { user_id: data.user.id },
     graph,
     isCurrent: same(data.user.id, ctx.auth.user?.id),
@@ -118,7 +120,7 @@ async function kinkMutation(ctx, operation) {
     });
   } catch (error) {
     if (error.status !== 422) throw error;
-    if (linkManagementRequest(ctx))
+    if (linkManagementRequest(ctx) || profileRequest(ctx))
       return ctx.send(422, JSON.stringify({ message: error.message }), { 'content-type': 'application/json; charset=utf-8' });
     if (!stream) {
       ctx.flash.set('alert', error.message);
@@ -133,6 +135,7 @@ async function kinkMutation(ctx, operation) {
   }
   if (linkManagementRequest(ctx))
     return ctx.send(200, JSON.stringify({ ok: true }), { 'content-type': 'application/json; charset=utf-8' });
+  if (profileRequest(ctx)) return page(ctx, 'profile-interests', await interests(ctx, ctx.auth.user.username));
   if (!stream) return ctx.redirect(userPath(ctx.auth.user));
   const data = await interests(ctx, ctx.auth.user.username);
   return page(ctx, 'profile-interest-update', {
@@ -220,10 +223,10 @@ export function addProfileRoutes(router) {
     }
   });
   router.add('GET', '/users/:username', async (ctx) => {
-    ctx.visit = await startVisit(ctx);
+    if (!profileRequest(ctx)) ctx.visit = await startVisit(ctx);
     const data = await userData(ctx, ctx.params.username);
     await page(ctx, 'profile-shell', data);
-    await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
+    if (!profileRequest(ctx)) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
   });
   for (const url of ['/profiles', '/users/:user_id/profiles'])
     router.add('GET', url, async (ctx) => {
@@ -335,6 +338,7 @@ export function addProfileRoutes(router) {
   router.add('DELETE', '/kinks/:id', (ctx) => kinkMutation(ctx, 'kink-remove'));
   router.add('POST', '/kinks/:id/test/e621', async (ctx) => {
     const result = await ctx.call('social', 'kink-check', { kink_id: ctx.params.id });
+    if (profileRequest(ctx)) return profileResult(ctx, { valid: !!result.works });
     return page(ctx, 'profile-interest-status', {
       kink: result.kink,
       failed: !result.works,

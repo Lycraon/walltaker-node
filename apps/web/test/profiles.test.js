@@ -736,7 +736,7 @@ test(
     await profile.locator('#kink_21').waitFor();
     const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/kinks/21' && r.method() === 'POST');
     await profile.locator('#kink_21 form[action="/kinks/21"] button').click();
-    assert.equal((await request).resourceType(), 'fetch', 'Removal must use Turbo inside the profile document');
+    assert.equal((await request).resourceType(), 'fetch', 'Removal must use fetch inside the profile document');
     await profile.locator('#kink_21').waitFor({ state: 'detached' });
     assert.ok(!state.memberships.some((h) => h.kink_id === 21));
     await profile.locator('#kink_name').fill('new_kink');

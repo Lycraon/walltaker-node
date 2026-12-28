@@ -16,6 +16,11 @@ Your Links, New Link and Edit Link also mount Angular. See
 the shared Angular source structure.
 Individual link pages, their e621 tools, comments and reactions also mount
 Angular; see [Angular wallpaper pages](angular-wallpaper.md).
+The homepage and signed-in dashboard also mount Angular; see
+[Angular dashboard](angular-dashboard.md) for widget, chart and seasonal checks.
+Profile viewing, interest lists/details and wallpaper histories also mount Angular;
+see [Angular profiles](angular-profiles.md). Profile editing and style management
+retain their existing implementation.
 See [Angular discovery](angular-discovery.md) for the route aliases, live-update
 bridge, rollout switch and browser checks. Other page groups retain Hotwire.
 

@@ -1,32 +1,31 @@
-<ng-template #reference>
-  <a [href]="person().href"
-    >{{ person().username }}<span class="flair" [innerHTML]="decoration().flair || ''"></span>
-    @if (decoration().online) {
-      <div class="text-charm text-charm__online"></div>
-    }
-    @if (decoration().is_reporter) {
-      <div class="text-charm text-charm__reporter" title="WTN Official Reporter"
-        ><ion-icon aria-label="WTN Reporter Icon" title="User is a Reporter" name="earth"></ion-icon
-      ></div>
-    }
-    @if (medal(); as medal) {
-      <div
-        [class]="'text-charm text-charm__medal text-charm__medal-' + medal[1]"
-        [title]="'The ' + medal[1] + ' medal'"
-        ><ion-icon
-          [attr.aria-label]="'The ' + medal[1] + ' medal'"
-          [title]="'The ' + medal[1] + ' medal'"
-          name="trophy-sharp"
-        ></ion-icon
-        ><small>{{ medal[0] }}</small></div
-      >
-    }
-  </a>
+<ng-template #body
+  >{{ person().username }}<span class="flair" [innerHTML]="hideOnline() ? '' : decoration().flair || ''"></span>
+  @if (!hideOnline() && decoration().online) {
+  <div class="text-charm text-charm__online"></div>
+  } @if (decoration().is_reporter) {
+  <div class="text-charm text-charm__reporter" title="WTN Official Reporter"
+    ><ion-icon aria-label="WTN Reporter Icon" title="User is a Reporter" name="earth"></ion-icon
+  ></div>
+  } @if (medal(); as medal) {
+  <div [class]="'text-charm text-charm__medal text-charm__medal-' + medal[1]" [title]="'The ' + medal[1] + ' medal'"
+    ><ion-icon
+      [attr.aria-label]="'The ' + medal[1] + ' medal'"
+      [title]="'The ' + medal[1] + ' medal'"
+      name="trophy-sharp"
+    ></ion-icon
+    ><small>{{ medal[0] }}</small></div
+  >
+  }
 </ng-template>
+<ng-template #reference
+  >@if (textOnly()) {<span><ng-container [ngTemplateOutlet]="body" /></span>} @else {<a [href]="person().href"
+    ><ng-container [ngTemplateOutlet]="body" /></a
+  >}</ng-template
+>
 @if (decoration().is_cutie) {
-  <sparkly-text number-of-sparkles="5" style="--sparkly-text-color:var(--code)"
-    ><ng-container [ngTemplateOutlet]="reference"
-  /></sparkly-text>
+<sparkly-text number-of-sparkles="5" style="--sparkly-text-color:var(--code)"
+  ><ng-container [ngTemplateOutlet]="reference"
+/></sparkly-text>
 } @else {
-  <ng-container [ngTemplateOutlet]="reference" />
+<ng-container [ngTemplateOutlet]="reference" />
 }

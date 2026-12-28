@@ -106,3 +106,28 @@ walltaker-wallpaper dialog .modal__close-button { min-width: 1rem; min-height: 1
 @media screen and (min-width: 476px) {
   walltaker-wallpaper dialog.modal { right: auto; bottom: auto; }
 }
+
+walltaker-dashboard { display: block; }
+walltaker-home-intro, walltaker-dashboard-pledge { display: contents; }
+/* The reference host is transparent to the leaderboard's flex layout. */
+walltaker-dashboard .dashboard__leaderboard li > walltaker-user-reference > :is(a, sparkly-text) {
+  flex: 1 1 100%;
+}
+
+walltaker-profiles { display: block; }
+walltaker-profile-shell, walltaker-user-profile, walltaker-wallpaper-history,
+walltaker-interest, walltaker-interests { display: contents; }
+walltaker-profiles .kinks > #kink_list { display: contents; }
+walltaker-profiles #api_key_form.accent-block { margin-top: 0; }
+walltaker-profiles .profile-link { display: flow-root; }
+.profile-shell__report > div > button { border: 2px solid #000; min-height: 44px; white-space: nowrap; }
+walltaker-profile-shell dialog.modal:not([open]) { display: none; }
+walltaker-profile-shell dialog.modal[open] { opacity: 1; pointer-events: auto; }
+walltaker-profile-shell dialog.modal::backdrop { background: transparent; }
+walltaker-profile-shell dialog.modal { max-width: none; }
+@media screen and (max-width: 475px) {
+  walltaker-profile-shell dialog.modal[open] { transform: translate(0, 0); }
+}
+@media screen and (min-width: 476px) {
+  walltaker-profile-shell dialog.modal { right: auto; bottom: auto; }
+}

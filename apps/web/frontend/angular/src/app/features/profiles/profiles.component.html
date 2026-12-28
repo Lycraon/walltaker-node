@@ -1,0 +1,6 @@
+@if (error()) {<div class="error" role="alert"
+  >{{error()}} <button type="button" (click)="refresh()">Refresh page</button></div
+>} @if (notice()) {<div class="flash flash--success" role="status">{{notice()}}</div>} @if (state(); as data) { @switch
+(data.kind) { @case ('profile') {<walltaker-user-profile [model]="data" [busy]="busy()" (action)="submit($event)" />}
+@case ('interests') {<walltaker-interests [username]="data.subject.username" [initial]="data" />} @case ('interest')
+{<walltaker-interest [model]="data" />} @case ('history') {<walltaker-wallpaper-history [model]="data" />} } }

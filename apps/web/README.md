@@ -1,8 +1,10 @@
 # Node web service
 
 `node_web` is the browser HTTP service on port 3004. Browser flows use native
-JavaScript templates and the native esbuild asset pipeline. Discovery content
-uses Angular; the shared layout and other page groups retain Hotwire.
+JavaScript templates and the native esbuild asset pipeline. Discovery, link
+management, individual links, the homepage, profile viewing and interests use
+Angular; the shared layout
+and other page groups retain Hotwire.
 There is no fallback HTTP proxy, ERB evaluator or Rails asset/view manifest.
 The web service has no database credentials; `src/backend.js` provides an explicit
 allowlist of authenticated private operations on Node accounts/business services.
@@ -30,8 +32,8 @@ the existing template content. A separate, content-addressed `discovery.js`
 bundle replaces that content with Angular components. Angular's compiler checks
 templates ahead of time, and esbuild links/bundles the result without a runtime
 template compiler. Your Links, New Link and Edit Link load a separate
-`link-management.js` bundle, reusing the shared link cards. Other pages do not
-load either Angular bundle. All Angular components and their external HTML
+`link-management.js` bundle, reusing the shared link cards. Each migrated page
+loads its own feature bundle. All Angular components and their external HTML
 templates live in `frontend/angular/src/app`, grouped into `core`, `shared`
 and `features`.
 
@@ -40,6 +42,20 @@ preview, search, selection, comments and reactions. The existing API, embeds and
 message-attachment search retain their response formats. See the
 [wallpaper migration](../../docs/angular-wallpaper.md) for boundaries and checks.
 `WALLTAKER_ANGULAR_WALLPAPER=false` restores the original individual-link page.
+
+The homepage (`/`) loads `dashboard.js` for the signed-in dashboard and signed-out
+introduction/client lists. Activity charts, recent wallpapers, browsing users,
+newsroom controls, totals, leaderboard and seasonal pledge controls retain the
+existing styles and permissions. `WALLTAKER_ANGULAR_DASHBOARD=false` restores the
+original homepage. See the [dashboard migration](../../docs/angular-dashboard.md)
+for transport, source layout and checks.
+
+Profile viewing, user interests, interest details and wallpaper histories load
+`profiles.js`. The profile shell keeps custom CSS inside its iframe, and owner
+controls use the existing authorization/CSRF checks. Profile editing and style
+management retain their current implementation. See
+[Angular profiles](../../docs/angular-profiles.md) for routes and verification.
+`WALLTAKER_ANGULAR_PROFILES=false` restores this page group.
 
 Set `WALLTAKER_ANGULAR_DISCOVERY=false` and restart/recreate the web service to
 restore the Hotwire discovery pages. See [migration boundaries, build details

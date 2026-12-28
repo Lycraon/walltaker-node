@@ -1,0 +1,40 @@
+@if (!pledge().signed) {
+  <div class="dashboard-header"
+    ><a [href]="pledge().path + '/new'">Sign the NNN Pledge!</a
+    ><small>&nbsp;or don't, I'm not your incest-positive mom.</small></div
+  >
+} @else {
+  <div id="pledge"
+    ><div class="accent-block spaced flat-bottom">
+      @if (pledge().failed) {
+        <div class="nut_pledge_failed"
+          ><ion-icon role="presentation" name="water"></ion-icon> Failed NNN{{ pledge().failedYear }} on day
+          {{ pledge().failedDay }}
+          @if (pledge().thumbnail) {
+            <div class="preview"><img [src]="pledge().thumbnail" alt="Pledge failure wallpaper" /></div>
+          }
+        </div>
+      } @else {
+        <div class="accent-block__charm">No Nut November {{ pledge().year }}</div>
+        <p
+          >I hereby pledge, as {{ pledge().mascot }} as my witness, that I will not cum, squirt, ejaculate,
+          orgasm, or otherwise experience any derivative thereof a pelvic sneeze, during the entire month of
+          November, so help me {{ pledge().mascot }}.</p
+        >
+        <p
+          ><strong>Signed {{ pledge().signedDate }}.</strong></p
+        >
+        <div class="center"
+          ><form class="button_to" method="post" [action]="pledge().path" (submit)="fail($event)"
+            ><input type="hidden" name="authenticity_token" [value]="csrf()" /><input
+              type="hidden"
+              name="_method"
+              value="put"
+            /><button type="submit" class="danger-button" [disabled]="busy()">I Failed</button></form
+          ></div
+        >
+      }
+      <p><a [href]="pledge().path + '/history'">Tracker History</a></p>
+    </div></div
+  >
+}

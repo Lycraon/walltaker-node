@@ -37,6 +37,8 @@ export async function buildAngular(outputRoot, sourceRoot) {
         discovery: join(temporary, 'discovery.main.js'),
         'link-management': join(temporary, 'links.main.js'),
         wallpaper: join(temporary, 'wallpaper.main.js'),
+        dashboard: join(temporary, 'dashboard.main.js'),
+        profiles: join(temporary, 'profiles.main.js'),
       },
       outdir: temporary,
       bundle: true,

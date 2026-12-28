@@ -5,6 +5,11 @@ IDs. These browser routes now render native JavaScript templates and use the
 existing signed Node browser, accounts, social, tracker and moderation services.
 Profile Markdown preparation and domain filtering also run in Node.
 
+Profile viewing, interest lists/details and wallpaper histories now use Angular
+on full-page requests. See [Angular profiles](angular-profiles.md) for the current
+rollout, privacy boundaries and browser checks. Editors and style management
+continue to use the native templates described below.
+
 Interest names remain freely addable. Their e621 status is now assigned from a
 persistent local catalog; the test button is needed only for names missing from
 that catalog. See [e621 tag catalog](e621-tag-catalog.md) for startup updates,

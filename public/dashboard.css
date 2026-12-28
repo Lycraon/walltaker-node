@@ -71,7 +71,7 @@
   text-align: center;
 }
 
-.dashboard__recent__content turbo-frame {
+.dashboard__recent__content :is(turbo-frame, #recent_posts) {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -79,7 +79,7 @@
   gap: 1rem;
 }
 
-.dashboard__recent__content turbo-frame > * {
+.dashboard__recent__content :is(turbo-frame, #recent_posts) > * {
   flex: 1 1 100px;
 }
 
@@ -260,11 +260,11 @@
   font-size: 0.8rem;
 }
 
-turbo-frame#users_viewing_links {
+:is(turbo-frame, div)#users_viewing_links {
   width: 100%;
 }
 
-turbo-frame#users_viewing_links strong {
+:is(turbo-frame, div)#users_viewing_links strong {
   color: var(--border);
 }
 

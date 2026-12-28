@@ -489,6 +489,7 @@ export function style(v) {
 
 export function shell(v) {
   const u = v.targetUser;
+  const app = v.profileApp;
   return html`<!doctype html>
     <html>
       <head>
@@ -500,6 +501,7 @@ export function shell(v) {
         <meta name="csrf-token" content="${v.csrf}" />
         <link rel="stylesheet" href="${v.asset('application.css')}" />
         <script type="module" src="${v.asset('application.js')}"></script>
+        ${app ? html`<script type="module" src="${v.asset('profiles.js')}"></script>` : empty}
         <style>
           html:has(> body.profile-shell),
           body.profile-shell {
@@ -548,9 +550,9 @@ export function shell(v) {
       </head>
       <body
         class="profile-shell"
-        data-controller="profile-shell"
-        data-action="resize@window->profile-shell#syncReportPosition"
+        ${!app ? html`data-controller="profile-shell" data-action="resize@window->profile-shell#syncReportPosition"` : empty}
       >
+        ${app ? html`<walltaker-profile-shell data-turbo="false" data-state="${JSON.stringify(app)}">` : empty}
         <iframe
           class="profile-shell__document"
           src="${userPath(u)}/profile-document"
@@ -613,6 +615,7 @@ export function shell(v) {
               </aside>`
             : empty
         }
+        ${app ? html`</walltaker-profile-shell>` : empty}
       </body>
     </html>`;
 }

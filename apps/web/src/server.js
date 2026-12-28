@@ -16,6 +16,8 @@ const config = {
   angularDiscovery: process.env.WALLTAKER_ANGULAR_DISCOVERY !== 'false',
   angularLinks: process.env.WALLTAKER_ANGULAR_LINKS !== 'false',
   angularWallpaper: process.env.WALLTAKER_ANGULAR_WALLPAPER !== 'false',
+  angularDashboard: process.env.WALLTAKER_ANGULAR_DASHBOARD !== 'false',
+  angularProfiles: process.env.WALLTAKER_ANGULAR_PROFILES !== 'false',
   publicEnv: deploymentMetadata(),
 };
 
