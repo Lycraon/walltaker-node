@@ -1,9 +1,9 @@
-@for (stream of state().streams; track stream.target) {
+@if (!standalone) { @for (stream of state().streams; track stream.target) {
   <turbo-cable-stream-source
     channel="Turbo::StreamsChannel"
     [attr.signed-stream-name]="stream.signedStream"
   ></turbo-cable-stream-source>
-}
+} }
 @if (error()) {
   <div class="error" role="alert"
     >{{ error() }} <button type="button" (click)="refresh()">Refresh dashboard</button></div

@@ -18,6 +18,7 @@ const config = {
   angularWallpaper: process.env.WALLTAKER_ANGULAR_WALLPAPER !== 'false',
   angularDashboard: process.env.WALLTAKER_ANGULAR_DASHBOARD !== 'false',
   angularProfiles: process.env.WALLTAKER_ANGULAR_PROFILES !== 'false',
+  angularShell: process.env.WALLTAKER_ANGULAR_SHELL !== 'false',
   publicEnv: deploymentMetadata(),
 };
 

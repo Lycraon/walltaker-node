@@ -125,6 +125,20 @@ walltaker-profile-shell dialog.modal:not([open]) { display: none; }
 walltaker-profile-shell dialog.modal[open] { opacity: 1; pointer-events: auto; }
 walltaker-profile-shell dialog.modal::backdrop { background: transparent; }
 walltaker-profile-shell dialog.modal { max-width: none; }
+
+walltaker-app, walltaker-app #title { display: contents; }
+walltaker-app dialog.modal:not([open]) { display: none; }
+walltaker-app dialog.modal[open] { opacity: 1; pointer-events: auto; }
+walltaker-app dialog.modal::backdrop { background: transparent; }
+walltaker-app dialog.modal { max-width: none; }
+walltaker-app .modal__close-button { min-width: 1rem; min-height: 1rem; }
+walltaker-app .hang > [role='button'] { margin: 0; background: transparent; font: inherit; filter: none; border-radius: 0 0 4px 4px; }
+@media screen and (max-width: 475px) {
+  walltaker-app dialog.modal[open] { transform: translate(0, 0); }
+}
+@media screen and (min-width: 476px) {
+  walltaker-app dialog.modal { right: auto; bottom: auto; }
+}
 @media screen and (max-width: 475px) {
   walltaker-profile-shell dialog.modal[open] { transform: translate(0, 0); }
 }

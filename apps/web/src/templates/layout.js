@@ -146,7 +146,7 @@ export function layout(view, content, pageTitle) {
         ${(view.stylesheets || []).map((name) => html`<link rel="stylesheet" href="${asset(name)}" data-turbo-track="dynamic" />`)}
         <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
-        <script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
+        ${view.angularStandalone ? empty : html`<script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>`}
       </head>
       <body ${view.profileDocument ? html`data-turbo="false"` : empty}>
         <div data-controller="age">

@@ -77,6 +77,7 @@ export async function renderPage(
     error: assigns.error ?? values.error,
     email: parameters.email ?? values.email ?? '',
   });
+  view.standaloneShell = ctx.config.angularShell !== false;
   if (ctx.config.angularProfiles !== false && isProfilePage(page, view)) {
     const model = profileModel(page, view, ctx.config.secretKeyBase);
     if (profileRequest(ctx)) {

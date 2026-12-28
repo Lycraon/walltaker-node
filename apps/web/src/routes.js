@@ -7,7 +7,8 @@ import { addTrackerRoutes } from './tracker-routes.js';
 import { addModerationRoutes } from './moderation-routes.js';
 import { addBlazerRoutes } from './blazer-routes.js';
 import { HttpError } from './errors.js';
-import { dashboard, renderPage } from './pages.js';
+import { dashboard, renderPage, viewModel } from './pages.js';
+import { shellRequest, shellModel } from './shell-view.js';
 import { startVisit, track } from './activity.js';
 import { dashboardRequest } from './dashboard-view.js';
 
@@ -117,6 +118,12 @@ export function createRoutes() {
     await dashboard(ctx);
     await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
   });
+  router.add('GET', '/frontend/shell', async (ctx) => {
+    if (!shellRequest(ctx)) throw new HttpError(404, 'This page could not be found.');
+    const model=shellModel(await viewModel(ctx),ctx.config.secretKeyBase);
+    if (ctx.req.method !== 'HEAD' && !ctx.prefetch) ctx.flash.consume();
+    ctx.send(200,JSON.stringify(model),{'content-type':'application/json; charset=utf-8',vary:'Accept, X-Walltaker-View'});
+  });
   for (const path of ['/login', '/session/new']) router.add('GET', path, loginPage);
   router.add('POST', '/session', login);
   for (const method of ['GET', 'POST']) router.add(method, '/login/evilly', evilLogin);
@@ -135,6 +142,7 @@ export function createRoutes() {
       });
       ctx.auth = await ctx.call('browser', 'context', { path: ctx.path, ip: ctx.ip });
       ctx.applyCookies(ctx.auth);
+      if (shellRequest(ctx)) return ctx.send(200,JSON.stringify(shellModel(await viewModel(ctx),ctx.config.secretKeyBase)),{'content-type':'application/json; charset=utf-8'});
       return renderPage(ctx, { template: 'mascot' });
     });
   for (const status of [404, 422, 500])

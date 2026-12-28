@@ -1,5 +1,7 @@
 import { HttpError } from './errors.js';
 import { profileRequest, profileResult } from './profile-view.js';
+import { shellRequest, shellModel } from './shell-view.js';
+import { viewModel } from './pages.js';
 import { renderPage, mergeGraphs, dashboard } from './pages.js';
 import { dashboardRequest } from './dashboard-view.js';
 import { startVisit, track } from './activity.js';
@@ -280,6 +282,10 @@ export function addSocialRoutes(router) {
   });
   router.add('DELETE', '/notifications', async (ctx) => {
     if (!(await ctx.authorize('surrendered'))) return;
+    if (shellRequest(ctx)) {
+      await social(ctx,'notifications-clear');
+      return ctx.send(200,JSON.stringify(shellModel(await viewModel(ctx),ctx.config.secretKeyBase)),{'content-type':'application/json; charset=utf-8'});
+    }
     await mutation(ctx, 'notifications-clear', {}, back(ctx, '/'));
   });
   router.add('GET', '/users/:user_id/leashes', async (ctx) => {

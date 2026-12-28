@@ -1,0 +1,206 @@
+<div
+  ><dialog #ageDialog class="modal" aria-labelledby="age-title"
+    ><h4 id="age-title">This is an adult website</h4><p>Minors cannot use this website. Are you over the age of 18?</p
+    ><div class="modal__buttons"
+      ><button type="button" class="no-underline primary" (click)="declineAge()" autofocus>No</button
+      ><button type="button" class="no-underline secondary" (click)="acceptAge()">I am over the age of 18.</button></div
+    ><div class="modal__header"
+      ><button type="button" class="modal__close-button" aria-label="Close age dialog" (click)="ageDialog.close()"
+        ><ion-icon name="close" role="presentation"></ion-icon></button></div></dialog
+></div>
+@if (state(); as data) {
+<header
+  ><div class="header__age-warning"
+    ><span id="age-warning__icon">🔞</span> This is an app for adults over the age of 18 only.</div
+  >
+  @if (data.banner; as banner) {<div id="surrender_status"
+    ><div class="surrender-status accent-block"
+      ><div class="surrender-status__status"
+        ><div
+          class="surrender-status__circle"
+          [class.surrender-status__circle--invalid]="!banner.valid"
+          [class.surrender-status__circle--pending]="banner.valid && banner.pending"
+          [class.surrender-status__circle--active]="banner.valid && !banner.pending"
+          ><ion-icon
+            role="presentation"
+            [attr.name]="!banner.valid ? 'checkmark' : banner.pending ? 'timer' : 'ban'"
+          ></ion-icon></div
+        >@if (!banner.valid) {<span
+          >@if (banner.controller; as controller) {<a [href]="controller.href">{{controller.username}}</a>} @else {The
+          other user} no longer has access to your account.</span
+        >} @else {<span
+          >{{banner.pending ? 'Account will be surrendered when' : 'Account is surrendered to'}}
+          <a [href]="banner.controller?.href || '/users/'">{{banner.controller?.username || 'the other user'}}</a
+          >{{banner.pending ? ' logs in.' : '.'}}@if (banner.loggedIn) { Logged in@if (banner.currentPage) { and viewing
+          {{banner.currentPage}}}}</span
+        >}</div
+      ><form class="button_to" method="get" [action]="banner.valid ? '/surrenders/' + banner.id : '/surrenders'"
+        ><button type="submit" class="accent-block__button">{{banner.valid ? 'Help me!' : 'Next steps'}}</button></form
+      ></div
+    ></div
+  >}
+  <div class="header__inner"
+    ><h1
+      ><a href="/"
+        ><div id="title"
+          ><span class="show-desktop"
+            >{{data.mascot.label}}<div class="mascot" [class.perverted]="data.mascot.perverted"
+              >@if (data.mascot.cover) {<img
+                [src]="data.mascot.cover"
+                [class]="'mascot__under-cover ' + data.mascot.key + ' ' + (data.mascot.perverted ? 'nsfw' : 'sfw')"
+                alt="" />}<img
+                [src]="data.mascot.image"
+                alt="A suave little lizard welcoming you to the website."
+                class="mascot"
+                height="190" /></div></span
+          ><span class="show-mobile"
+            >WT
+            <img
+              [src]="data.mascot.image"
+              alt="A suave little lizard welcoming you to the website."
+              class="mascot"
+              height="100" /></span></div></a></h1
+    ><div class="user-tools">
+      @if (data.viewer; as viewer) {<a class="username" [href]="viewer.href">{{viewer.username}}</a>}
+      <span class="user-tools__browse"
+        ><a href="/browse"><ion-icon name="sparkles" role="presentation"></ion-icon> Browse</a>@if (data.controller; as
+        controller) {<form class="button_to" method="post" action="/surrenders/return_to_controller"
+          ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button
+            type="submit"
+            class="return-from-surrender"
+            >Return to {{controller.username}}</button
+          ></form
+        >}</span
+      >
+      @if (data.viewer) {<a href="/links">Links</a
+      ><a href="/friendships" [class.pinged]="data.friendRequests">Friends</a><a href="/logout">Logout</a
+      ><div class="user-tools__nested"
+        ><a href="/messages"><ion-icon name="chatbubbles" class="dont-hide chat" role="presentation"></ion-icon></a
+        ><div id="header_notifications"
+          ><div class="notifications"
+            ><button
+              #bell
+              class="notification-bell"
+              type="button"
+              (click)="notificationsOpen.set(!notificationsOpen())"
+              [attr.data-has-notifs]="!!data.notifications.length"
+              [attr.aria-expanded]="notificationsOpen()"
+              aria-label="Notifications"
+              ><ion-icon name="notifications" role="presentation"></ion-icon></button
+            ><div #popover class="notifications__popover" [attr.data-open]="notificationsOpen()"
+              >@for (note of data.notifications; track note.id) {<a [href]="note.href" class="notification"
+                >@if (note.icon === 'leash') {<iconify-icon icon="mdi:dog-service"></iconify-icon>} @else {<ion-icon
+                  [attr.name]="note.icon"
+                  role="presentation"
+                ></ion-icon
+                >}<div><p>{{note.text}}</p><time [attr.datetime]="note.createdAt">{{note.ago}} ago</time></div></a
+              >} @empty {<div class="notifications__empty">No notifications yet.</div>}@if (data.notifications.length)
+              {<div class="accent-block tight-top tight notification-actions"
+                ><form
+                  class="button_to"
+                  method="post"
+                  action="/notifications"
+                  (submit)="mutate($event, '/notifications', 'delete')"
+                  ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><input
+                    type="hidden"
+                    name="_method"
+                    value="delete"
+                  /><button
+                    type="submit"
+                    [disabled]="busy()"
+                    class="accent-block__button danger-button accent-block__button--left"
+                    >Delete All</button
+                  ></form
+                ><form class="button_to" method="get" action="/notifications"
+                  ><button type="submit" class="accent-block__button accent-block__button--right">See All</button></form
+                ></div
+              >}</div
+            ></div
+          ></div
+        ></div
+      >} @else {<a href="/signup">Sign Up</a><a href="/login">Login</a>}
+    </div></div
+  ></header
+>
+<div id="chyron"
+  >@if (chyron()) {<a href="/news_room/index"
+    ><div class="chyron"><div class="WTN-logo">WTN</div><div>{{chyron()}}</div></div></a
+  >}</div
+>
+<div id="flashes" class="flashes"
+  >@for (flash of flashes(); track flash.id) {<div [id]="flash.id"
+    ><div
+      class="flash"
+      [class.flash--success]="flash.type === 'success'"
+      [class.flash--danger]="flash.type === 'danger'"
+      >{{flash.message}}</div
+    ></div
+  >}</div
+>
+@if (error()) {<div class="error" role="alert"
+  >{{error()}} <button type="button" (click)="refresh()">Refresh site controls</button></div
+>} @if (data.viewer) {<div class="hang"
+  ><div
+    role="button"
+    tabindex="0"
+    aria-label="Join our Discord"
+    (click)="openDiscord()"
+    (keydown.enter)="openDiscord()"
+    (keydown.space)="$event.preventDefault(); openDiscord()"
+    ><dialog #discordDialog class="modal" aria-labelledby="discord-title"
+      ><h4 id="discord-title">Just a note!</h4
+      ><p
+        >To keep things organized and peaceful, we ask that you verify your walltaker account in the discord when you
+        join. It's really quick, doesn't require anything other than your username and a link ID from your account!
+        <strong>We also kick discord accounts newer than a week old or those without profile pictures!</strong> Try
+        again after that period if you can't join.</p
+      ><div class="modal__buttons"
+        ><a href="https://discord.gg/s4z9GfwuKw" class="no-underline secondary" target="_blank" rel="noopener"
+          >Let me join!</a
+        ></div
+      ><div class="modal__header"
+        ><button
+          type="button"
+          class="modal__close-button"
+          aria-label="Close Discord dialog"
+          (click)="$event.stopPropagation(); closeDiscord()"
+          ><ion-icon name="close" role="presentation"></ion-icon></button></div></dialog
+    ><ion-icon name="logo-discord" class="big" role="presentation"></ion-icon> Join our Discord</div
+  ><span id="mascot_picker" class="mascot-picker"
+    ><form class="button_to" method="post" action="/api/mascot/next" (submit)="mutate($event, '/api/mascot/next')"
+      ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button
+        type="submit"
+        title="next mascot"
+        aria-label="Next mascot"
+        [disabled]="busy()"
+        ><ion-icon name="caret-forward" role="presentation"></ion-icon></button></form
+    ><form class="button_to" method="post" action="/api/pervert/toggle" (submit)="mutate($event, '/api/pervert/toggle')"
+      ><input type="hidden" name="authenticity_token" [value]="data.csrf" /><button
+        type="submit"
+        title="naughty toggle"
+        aria-label="Naughty toggle"
+        [disabled]="busy()"
+        >{{data.mascot.perverted ? '>_<' : 'OwO'}}</button
+      ></form
+    ><em>{{data.mascot.name}}</em></span
+  ></div
+>}
+<main><ng-container [ngComponentOutlet]="component" /></main>
+<footer
+  >Horny lizards Warren, Taylor, and Ki conceived of and drawn by
+  <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br />
+  <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp;
+  <a href="/help/client_guide" target="_top">Client Building Guide</a><p></p
+  ><small
+    >© walltaker.com {{data.footer.year}} / Commit @if (data.footer.hash) {<a [href]="data.footer.href"
+      >#{{data.footer.hash}}@if (data.footer.ago) { {{data.footer.ago}} ago}</a
+    >} @else {unavailable} @if (data.footer.admin) {<a href="/blazer"
+      ><ion-icon name="stats-chart" role="presentation"></ion-icon> Stats</a
+    >
+    <a href="/mod_tools"><ion-icon name="nuclear" role="presentation"></ion-icon> Mod Tools</a>} @if
+    (data.footer.lizard) {<a href="/lizard_tools"
+      ><ion-icon name="sparkles" role="presentation"></ion-icon> Lizard Tools</a
+    >}</small
+  ></footer
+>
+}

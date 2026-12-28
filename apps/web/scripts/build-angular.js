@@ -39,6 +39,7 @@ export async function buildAngular(outputRoot, sourceRoot) {
         wallpaper: join(temporary, 'wallpaper.main.js'),
         dashboard: join(temporary, 'dashboard.main.js'),
         profiles: join(temporary, 'profiles.main.js'),
+        'angular-app': join(temporary, 'standalone.main.js'),
       },
       outdir: temporary,
       bundle: true,
@@ -47,6 +48,7 @@ export async function buildAngular(outputRoot, sourceRoot) {
       target: ['es2022'],
       minify: true,
       write: false,
+      metafile: true,
       legalComments: 'inline',
       nodePaths: [join(webRoot, 'node_modules')],
       define: { ngDevMode: 'false', ngJitMode: 'false' },
@@ -77,6 +79,9 @@ export async function buildAngular(outputRoot, sourceRoot) {
         },
       ],
     });
+    const standalone = Object.values(result.metafile.outputs).find((output) => output.entryPoint?.endsWith('standalone.main.js'));
+    if (standalone && Object.keys(standalone.inputs).some((path) => /[/\\]@hotwired[/\\]/.test(path)))
+      throw new Error('The standalone Angular bundle must not include Hotwire.');
     return Object.fromEntries(result.outputFiles.map((file) => [file.path.split('/').pop(), file.contents]));
   } finally {
     await rm(temporary, { recursive: true, force: true });

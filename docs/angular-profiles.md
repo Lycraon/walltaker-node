@@ -2,6 +2,10 @@
 
 Full-page requests now mount Angular on these routes:
 
+Wallpaper histories additionally use the [Angular shared layout](angular-shell.md)
+and load no Turbo/Stimulus. Profile viewing and interest pages keep the existing
+shared layout until their next rollout.
+
 | Page | Routes |
 | --- | --- |
 | Profile shell and isolated document | `/users/:username`, `/users/:username/profile-document` |

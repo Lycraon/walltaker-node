@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { INITIAL_PROFILE } from './profile.token.js';
+import { STANDALONE_ANGULAR } from '../../core/services/realtime.service.js';
 export { INITIAL_PROFILE } from './profile.token.js';
 import { ProfileService } from './services/profile.service.js';
 import { InterestsComponent } from './components/interests/interests.component.js';
@@ -12,10 +13,11 @@ import { UserProfileComponent } from './components/user-profile/user-profile.com
   imports: [InterestsComponent, InterestComponent, HistoryComponent, UserProfileComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
-  host: { 'data-turbo': 'false', '[attr.aria-busy]': 'busy() || loading()' },
+  host: { '[attr.data-turbo]': 'standalone ? null : "false"', '[attr.aria-busy]': 'busy() || loading()' },
   templateUrl: './profiles.component.html',
 })
 export class ProfilesComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly state = signal(inject(INITIAL_PROFILE));
   readonly busy = signal(false);
   readonly loading = signal(false);
@@ -43,8 +45,10 @@ export class ProfilesComponent {
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) void this.refresh();
     };
-    document.addEventListener('turbo:before-visit', leave);
-    document.addEventListener('turbo:before-stream-render', stream);
+    if (!this.standalone) {
+      document.addEventListener('turbo:before-visit', leave);
+      document.addEventListener('turbo:before-stream-render', stream);
+    }
     window.addEventListener('pageshow', restored);
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;

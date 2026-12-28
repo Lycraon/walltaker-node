@@ -1,11 +1,13 @@
 # Angular homepage and dashboard
 
-The homepage (`/`) mounts `walltaker-dashboard` and loads the hashed `dashboard.js`
-bundle. Signed-in users see recent wallpapers, online/browsing users, daily
+The homepage (`/`) mounts `walltaker-dashboard` inside the standalone Angular
+shared layout and loads `angular-app.js` without Turbo/Stimulus. Disabling
+`WALLTAKER_ANGULAR_SHELL` restores the prior `dashboard.js` island and legacy
+shared layout. Signed-in users see recent wallpapers, online/browsing users, daily
 changes and the activity chart, newsroom controls, totals, newest user,
 leaderboard and seasonal pledge controls. The introduction and client tables
 also render through Angular for signed-out visitors. The shared header, footer
-and notifications retain their existing implementation.
+and notifications now use the [Angular shared layout](angular-shell.md).
 
 ## Boundaries
 

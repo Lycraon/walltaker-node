@@ -21,6 +21,8 @@ The homepage and signed-in dashboard also mount Angular; see
 Profile viewing, interest lists/details and wallpaper histories also mount Angular;
 see [Angular profiles](angular-profiles.md). Profile editing and style management
 retain their existing implementation.
+The dashboard and wallpaper histories now also use the Angular shared layout
+without loading Turbo or Stimulus; see [Angular shared layout](angular-shell.md).
 See [Angular discovery](angular-discovery.md) for the route aliases, live-update
 bridge, rollout switch and browser checks. Other page groups retain Hotwire.
 

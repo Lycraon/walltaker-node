@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  computed,
+  effect,
   DestroyRef,
   ElementRef,
   inject,
@@ -14,6 +16,7 @@ import { PledgeComponent } from './components/pledge/pledge.component.js';
 import { HomeIntroComponent } from './components/home-intro/home-intro.component.js';
 import { DashboardService } from './services/dashboard.service.js';
 import type { DashboardModel } from './types/dashboard.type.js';
+import { RealtimeService, STANDALONE_ANGULAR } from '../../core/services/realtime.service.js';
 export const INITIAL_DASHBOARD = new InjectionToken<DashboardModel>('Initial dashboard');
 @Component({
   selector: 'walltaker-dashboard',
@@ -22,10 +25,11 @@ export const INITIAL_DASHBOARD = new InjectionToken<DashboardModel>('Initial das
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
-  host: { 'data-turbo': 'false', '[attr.aria-busy]': 'busy() || loading()' },
+  host: { '[attr.data-turbo]': 'standalone ? null : "false"', '[attr.aria-busy]': 'busy() || loading()' },
   templateUrl: './dashboard.component.html',
 })
 export class DashboardComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly state = signal(inject(INITIAL_DASHBOARD));
   readonly busy = signal(false);
   readonly loading = signal(false);
@@ -39,6 +43,27 @@ export class DashboardComponent {
   private destroyed = false;
   private epoch = 0;
   constructor() {
+    if (this.standalone) {
+      const realtime = inject(RealtimeService);
+      const keys = computed(() =>
+        this.state()
+          .streams.map((s) => s.signedStream)
+          .join('|'),
+      );
+      effect((cleanup) => {
+        const stops = keys()
+          .split('|')
+          .filter(Boolean)
+          .map((key) =>
+            realtime.subscribe(
+              key,
+              () => this.queueRefresh(),
+              () => this.queueRefresh(),
+            ),
+          );
+        cleanup(() => stops.forEach((stop) => stop()));
+      });
+    }
     const leave = (event: Event) => {
       event.preventDefault();
       location.assign((event as CustomEvent<{ url: string }>).detail.url);
@@ -61,8 +86,10 @@ export class DashboardComponent {
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) this.queueRefresh();
     };
-    document.addEventListener('turbo:before-visit', leave);
-    document.addEventListener('turbo:before-stream-render', stream);
+    if (!this.standalone) {
+      document.addEventListener('turbo:before-visit', leave);
+      document.addEventListener('turbo:before-stream-render', stream);
+    }
     document.addEventListener('visibilitychange', visible);
     window.addEventListener('pageshow', restored);
     const poll = setInterval(visible, 60000);

@@ -12,6 +12,7 @@ import { trackerPages, trackerLayout } from './tracker.js';
 import { moderationPages } from './moderation.js';
 import { helpPages } from './help.js';
 import { blazerPages, blazerLayout } from './blazer.js';
+import { angularLayout } from './angular-layout.js';
 
 export function createTemplates(secretKeyBase) {
   const signStream = createStreamSigner(secretKeyBase);
@@ -28,6 +29,13 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream,
     };
+    if (view.standaloneShell && (view.dashboardApp || view.profileApp?.kind === 'history')) {
+      const model=view.dashboardApp || view.profileApp;
+      const content=view.dashboardApp ? home(view) : wallpaperPages[page](view);
+      // A visit from a legacy page must unload its already-running runtime.
+      const headContent=html`<meta name="turbo-visit-control" content="reload" /><script type="module" src="${view.asset('angular-app.js')}"></script>`;
+      return angularLayout({...view,headContent},content,model.title,model,secretKeyBase);
+    }
     if (view.profileApp) {
       if (view.profileApp.kind === 'shell') return String(profilePages[page](view));
       const content = (profilePages[page] || wallpaperPages[page])(view);

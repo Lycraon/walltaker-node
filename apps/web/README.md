@@ -57,6 +57,12 @@ management retain their current implementation. See
 [Angular profiles](../../docs/angular-profiles.md) for routes and verification.
 `WALLTAKER_ANGULAR_PROFILES=false` restores this page group.
 
+The dashboard and wallpaper histories use an Angular shared layout and direct
+Action Cable subscriptions, loading `angular-app.js` without Turbo/Stimulus or
+the legacy application bundle. Other pages retain their current bundles.
+`WALLTAKER_ANGULAR_SHELL=false` restores the prior shared layout on these pilots.
+See [Angular shared layout](../../docs/angular-shell.md) for boundaries and checks.
+
 Set `WALLTAKER_ANGULAR_DISCOVERY=false` and restart/recreate the web service to
 restore the Hotwire discovery pages. See [migration boundaries, build details
 and verification](../../docs/angular-discovery.md).

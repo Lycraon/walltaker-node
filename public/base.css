@@ -102,7 +102,7 @@ main {
   padding-top: 1rem;
 }
 
-body > header {
+:is(body, walltaker-app) > header {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
   position: relative;
@@ -132,7 +132,7 @@ html:not(.current-mascot-taylor) .show-for-taylor {
   display: none;
 }
 
-body > header h1 span {
+:is(body, walltaker-app) > header h1 span {
   position: relative;
 
   .mascot__under-cover {
@@ -191,7 +191,7 @@ body > header h1 span {
   }
 }
 
-body > header h1 span > .mascot {
+:is(body, walltaker-app) > header h1 span > .mascot {
   position: absolute;
   left: 50%;
   bottom: -50px;
@@ -272,7 +272,7 @@ header .surrender-status {
 }
 
 @media screen and (max-width: 900px) {
-  body > header h1 span > .mascot {
+  :is(body, walltaker-app) > header h1 span > .mascot {
     left: 50%;
     bottom: -50px;
     height: 140px;
@@ -281,16 +281,16 @@ header .surrender-status {
 }
 
 @media screen and (max-width: 720px) and (min-width: 475px) {
-  body > header h1 a {
+  :is(body, walltaker-app) > header h1 a {
     overflow: hidden;
   }
 
-  body > header h1 span {
+  :is(body, walltaker-app) > header h1 span {
     position: relative;
     z-index: 1;
   }
 
-  body > header h1 span > .mascot {
+  :is(body, walltaker-app) > header h1 span > .mascot {
     height: 165px;
     transform: none;
     bottom: -80px;
@@ -301,11 +301,11 @@ header .surrender-status {
 }
 
 @media screen and (max-width: 475px) {
-  body > header h1 {
+  :is(body, walltaker-app) > header h1 {
     padding-left: 2rem !important;
   }
 
-  body > header h1 span > .mascot {
+  :is(body, walltaker-app) > header h1 span > .mascot {
     position: absolute;
     left: -70px;
     bottom: -50px;
@@ -583,7 +583,7 @@ blockquote > .byline {
   content: '🚫';
 }
 
-.flashes > turbo-frame {
+.flashes > :is(turbo-frame, div) {
   display: contents;
 }
 
@@ -1483,7 +1483,7 @@ a.subdued:visited {
   display: block !important;
 }
 
-header .user-tools turbo-frame {
+header .user-tools :is(turbo-frame, #header_notifications) {
   display: block;
   position: relative;
   font-size: 1.1rem;
