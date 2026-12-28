@@ -9,7 +9,10 @@ const config: Config = {
   // The JS templates in apps/web emit HTML. Formatting template contents changes
   // generated markup and makes formatter output part of the rendered payload.
   embeddedLanguageFormatting: "off",
-
+  plugins: [
+    "prettier-plugin-multiline-arrays",
+  ],
+  multilineArraysWrapThreshold: 1,
   overrides: [
     {
       // web templates
@@ -23,7 +26,7 @@ const config: Config = {
     },
     {
       // web script
-      files: ["*.{js,jsx,ts,tsx}"],
+      files: ["*.{js,cjs,mjs,jsx,ts,mts,cts,tsx}"],
       options: {
         tabWidth: 2,
         singleQuote: true,

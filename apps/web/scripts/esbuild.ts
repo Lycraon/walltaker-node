@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import type { BuildOptions } from 'esbuild';
-import CssProcessor from './processors/css.ts';
 import SharedFrontendSourcePlugin from './esbuild-plugins/shared-frontend-source.ts';
 import RegularCssPlugin from './esbuild-plugins/regularCss.ts';
 
@@ -8,37 +7,43 @@ export default function getEsBuildConfig(webRoot:string, sourceRoot: string, out
 {
   const env = process.env.NODE_ENV ?? 'development';
   const isDev = env == 'development';
-  const cssProcessor = new CssProcessor(webRoot, {
-    env: env
-  });
   return {
     entryPoints: {
       application: join(webRoot, 'frontend/application.js')
     },
+    // Bundling
     bundle: true,
     format: 'esm',
     platform: 'browser',
     target: ['es2022'],
 
+    // Directoryies
     outdir: outputRoot,
     absWorkingDir: webRoot,
 
+    // Naming
     entryNames: '[name]-[hash]',
     chunkNames: 'chunks/[name]-[hash]',
     assetNames: 'assets/[name]-[hash]',
 
+    //Optimization
     splitting: true,
     minify: !isDev,
+
+    // Output
     sourcemap: isDev,
     metafile: true,
     write: true,
     legalComments: 'linked',
+    charset: 'utf8',
+
     nodePaths: [join(webRoot, 'node_modules')],
     plugins: [
       SharedFrontendSourcePlugin(sourceRoot),
       RegularCssPlugin(webRoot)
     ],
     loader: {
+      '.css': 'css',
       '.svg': 'file',
       '.png': 'file',
       '.jpg': 'file',
