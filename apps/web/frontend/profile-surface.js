@@ -16,6 +16,12 @@ const safeURL = (value, base, local = false) => {
   }
 };
 
+const iconCache = new Map();
+const query = (root, selector) => [
+  ...(root.matches?.(selector) ? [root] : []),
+  ...root.querySelectorAll(selector),
+];
+
 export default class ProfileSurface {
   constructor(frame, destinations, refreshURL) {
     this.frame = frame;
@@ -30,6 +36,13 @@ export default class ProfileSurface {
     this.links = [];
     this.overlay.replaceChildren();
     this.bind(this.doc);
+    this.iconObserver = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes) if (node.nodeType === 1) this.upgradeIcons(node);
+    });
+    this.iconObserver.observe(this.doc.body, { childList: true, subtree: true });
+    this.streamHandler = (event) => this.stream(event);
+    this.host.addEventListener('turbo:before-stream-render', this.streamHandler);
     this.application = Application.start(this.doc.documentElement);
     // Only these audited controllers run, from the trusted parent bundle. The
     // child has no script permission and authored data-* attributes are removed.
@@ -61,7 +74,7 @@ export default class ProfileSurface {
     this.position();
   }
   bind(root) {
-    for (const anchor of root.querySelectorAll('a[data-profile-navigation]')) {
+    for (const anchor of query(root, 'a[data-profile-navigation]')) {
       const handler = (event) => {
         event.preventDefault();
         if (!this.hit(event, anchor)) return;
@@ -75,7 +88,7 @@ export default class ProfileSurface {
       anchor.addEventListener('click', handler);
       this.cleanups.push(() => anchor.removeEventListener('click', handler));
     }
-    for (const form of root.querySelectorAll('form[data-profile-form]')) {
+    for (const form of query(root, 'form[data-profile-form]')) {
       const submit = (event) => {
         event.preventDefault();
         const button = event.submitter || event.target.closest('button,input[type=submit]');
@@ -97,7 +110,7 @@ export default class ProfileSurface {
         form.removeEventListener('keydown', key);
       });
     }
-    for (const card of root.querySelectorAll('[data-profile-card]')) {
+    for (const card of query(root, '[data-profile-card]')) {
       const click = (event) => {
         if (!event.target.closest('a,button,input,select,textarea,form') && this.hit(event, card)) {
           const url = safeURL(card.dataset.profileCard, this.host.location.href, true);
@@ -107,13 +120,14 @@ export default class ProfileSurface {
       card.addEventListener('click', click);
       this.cleanups.push(() => card.removeEventListener('click', click));
     }
-    for (const frame of root.querySelectorAll('turbo-frame[data-profile-lazy]')) this.load(frame);
+    for (const frame of query(root, 'turbo-frame[data-profile-lazy]')) this.load(frame);
     // Upgrade trusted template icons using the parent's registered components.
     // Authored custom elements are removed by the profile sanitizer.
     this.upgradeIcons(root);
   }
   upgradeIcons(root) {
-    for (const icon of root.querySelectorAll('ion-icon,iconify-icon')) {
+    for (const icon of query(root, 'ion-icon,iconify-icon')) {
+      if (icon.dataset.profileStaticIcon) continue;
       const type = this.host.defaultView.customElements.get(icon.localName);
       if (!type) {
         this.host.defaultView.customElements.whenDefined(icon.localName).then(() => {
@@ -121,11 +135,166 @@ export default class ProfileSurface {
         });
         continue;
       }
-      if (icon instanceof type) continue;
-      const replacement = this.host.createElement(icon.localName);
-      for (const attr of icon.attributes) replacement.setAttribute(attr.name, attr.value);
-      icon.replaceWith(replacement);
+      icon.dataset.profileStaticIcon = 'true';
+      const key = icon.localName + ':' + (icon.getAttribute('name') || icon.getAttribute('icon'));
+      const copy = (svg) => {
+        if (this.disposed || !icon.isConnected) return;
+        icon.replaceChildren(this.doc.importNode(svg, true));
+      };
+      if (iconCache.has(key)) {
+        copy(iconCache.get(key));
+        continue;
+      }
+      const proxy = this.host.createElement(icon.localName);
+      for (const name of ['name', 'icon', 'aria-label'])
+        if (icon.hasAttribute(name)) proxy.setAttribute(name, icon.getAttribute(name));
+      proxy.setAttribute('loading', 'eager');
+      proxy.setAttribute('lazy', 'false');
+      proxy.style.cssText =
+        'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;width:1px;height:1px';
+      this.host.body.append(proxy);
+      let timer,
+        attempts = 0;
+      const cleanup = () => {
+        clearTimeout(timer);
+        proxy.remove();
+      };
+      this.cleanups.push(cleanup);
+      const poll = () => {
+        if (this.disposed || ++attempts > 160) {
+          cleanup();
+          return;
+        }
+        const svg = proxy.shadowRoot?.querySelector('svg') || proxy.querySelector('svg');
+        if (!svg) {
+          timer = setTimeout(poll, 50);
+          return;
+        }
+        const clean = svg.cloneNode(true);
+        const tags = new Set([
+          'svg',
+          'g',
+          'path',
+          'circle',
+          'rect',
+          'ellipse',
+          'polyline',
+          'polygon',
+          'line',
+          'defs',
+          'clippath',
+          'lineargradient',
+          'radialgradient',
+          'stop',
+          'mask',
+          'title',
+          'desc',
+        ]);
+        const attrs = new Set([
+          'viewbox',
+          'width',
+          'height',
+          'd',
+          'fill',
+          'fill-rule',
+          'stroke',
+          'stroke-width',
+          'stroke-linecap',
+          'stroke-linejoin',
+          'stroke-miterlimit',
+          'stroke-dasharray',
+          'stroke-dashoffset',
+          'opacity',
+          'fill-opacity',
+          'stroke-opacity',
+          'transform',
+          'x',
+          'y',
+          'x1',
+          'x2',
+          'y1',
+          'y2',
+          'cx',
+          'cy',
+          'r',
+          'rx',
+          'ry',
+          'points',
+          'id',
+          'clip-path',
+          'offset',
+          'stop-color',
+          'stop-opacity',
+          'gradientunits',
+          'gradienttransform',
+          'xmlns',
+        ]);
+        for (const node of [clean, ...clean.querySelectorAll('*')]) {
+          if (!tags.has(node.localName.toLowerCase())) {
+            node.remove();
+            continue;
+          }
+          for (const attribute of [...node.attributes])
+            if (
+              !attrs.has(attribute.name.toLowerCase()) ||
+              (/url\(/i.test(attribute.value) && !/^url\(#[\w-]+\)$/.test(attribute.value))
+            )
+              node.removeAttribute(attribute.name);
+        }
+        if (!clean.hasAttribute('fill')) clean.setAttribute('fill', 'currentColor');
+        clean.setAttribute('width', '100%');
+        clean.setAttribute('height', '100%');
+        iconCache.set(key, clean);
+        copy(clean);
+        cleanup();
+      };
+      poll();
     }
+  }
+  stream(event) {
+    const stream = event.detail?.newStream;
+    const id = stream?.getAttribute('target');
+    if (!id) return;
+    const target = [...this.doc.querySelectorAll('[data-profile-stream-target]')].find(
+      (node) => node.id === id,
+    );
+    if (!target) return;
+    const action = stream.getAttribute('action');
+    if (!['replace', 'update', 'append', 'prepend', 'before', 'after', 'remove'].includes(action)) return;
+    event.detail.render = async () => {
+      if (this.disposed) return;
+      if (action === 'remove') {
+        target.remove();
+        return;
+      }
+      const fragment = stream.querySelector('template')?.content.cloneNode(true);
+      if (!fragment) return;
+      for (const node of fragment.querySelectorAll('script,input[name=authenticity_token]')) node.remove();
+      for (const source of fragment.querySelectorAll('turbo-cable-stream-source')) {
+        const holder = this.container.querySelector('[data-profile-streams]');
+        if (
+          holder &&
+          ![...holder.children].some(
+            (node) => node.getAttribute('signed-stream-name') === source.getAttribute('signed-stream-name'),
+          )
+        )
+          holder.append(source.cloneNode(true));
+        source.remove();
+      }
+      for (const node of fragment.querySelectorAll('a[href],form,[id],[data-controller=go]')) {
+        if (node.id) node.dataset.profileStreamTarget = '';
+        if (node.localName === 'a') node.dataset.profileNavigation = '';
+        if (node.localName === 'form') node.dataset.profileForm = '';
+        if (node.getAttribute('data-controller') === 'go')
+          node.dataset.profileCard = node.getAttribute('data-go-to-value');
+      }
+      const nodes = [...fragment.children];
+      if (action === 'replace') target.replaceWith(fragment);
+      else if (action === 'update') target.replaceChildren(fragment);
+      else target[action](fragment);
+      for (const node of nodes) this.bind(node);
+      this.position();
+    };
   }
   hit(event, node) {
     if (!node?.getBoundingClientRect) return false;
@@ -166,6 +335,7 @@ export default class ProfileSurface {
     return false;
   }
   async load(frame) {
+    frame.removeAttribute('data-profile-lazy');
     const url = safeURL(frame.getAttribute('src'), this.host.location.href, true);
     if (!url || !/^\/users\/[^/]+\/kinks$/.test(url.pathname)) return;
     try {
@@ -292,6 +462,8 @@ export default class ProfileSurface {
   }
   disconnect() {
     this.disposed = true;
+    this.host.removeEventListener('turbo:before-stream-render', this.streamHandler);
+    this.iconObserver?.disconnect();
     this.application?.unload('user-reference', 'dashboard-chart');
     this.application?.stop();
     this.observer?.disconnect();

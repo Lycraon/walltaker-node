@@ -1247,3 +1247,36 @@ test('the complete visual profile fills the surface below navigation and retains
     assert.equal(page.url(),before);assert.equal(state.requests.filter(path=>path==='/logout').length,0);
     if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){const{mkdir}=await import('node:fs/promises');await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/full-width-profile.png',fullPage:true});}
   });
+
+test('trusted icons and live card streams work across the profile boundary without exposing subscription tokens',
+  {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t=>{
+    const {chromium}=await import('playwright-core');
+    const {state,get}=await fixture(t);
+    state.users[0].advanced=true;
+    state.leashes=[{id:91,master_id:8,pet_id:7,created_at:now}];
+    state.profiles[0].content='<div id="link_12">authored duplicate</div><p>Profile</p>';
+    const base=new URL((await get('/users/Alice')).url).origin;
+    const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
+    t.after(()=>browser.close());
+    const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===base)return route.continue();
+      if(['api.iconify.design','api.simplesvg.com','api.unisvg.com'].includes(url.hostname))return route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({prefix:'mdi',icons:{'dog-service':{body:'<path d="M0 0h16v16H0z"/>',width:16,height:16}}})});
+      return route.abort();
+    });
+    await page.goto(base+'/users/Alice');
+    const host=page.frameLocator('iframe.profile-shell__document');
+    const visual=host.frameLocator('iframe.profile-surface__frame');
+    await visual.locator('.user-leash iconify-icon svg').waitFor();
+    assert.equal(await visual.locator('turbo-cable-stream-source').count(),0);
+    assert.ok(await host.locator('[data-profile-streams] turbo-cable-stream-source').count()>0);
+    const parent=page.frames().find(frame=>frame.url().endsWith('/profile-document'));
+    await parent.evaluate(()=>window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><p>Live card refreshed</p><script>top.profileStreamExecuted=true</script><input name="authenticity_token" value="secret"></turbo-frame></template></turbo-stream>'));
+    await visual.locator('turbo-frame#link_12').getByText('Live card refreshed').waitFor();
+    assert.equal(await visual.locator('.user-content #link_12').textContent(),'authored duplicate');
+    assert.equal(await visual.locator('script,input[name=authenticity_token]').count(),0);
+    assert.equal(await page.evaluate(()=>window.profileStreamExecuted),undefined);
+    assert.deepEqual(errors,[]);
+  });

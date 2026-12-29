@@ -12,6 +12,12 @@ export default class extends Controller {
     this.observer?.disconnect();
     const body = this.element.contentDocument?.body;
     if (!body) return;
+    if (this.loadedDocument === body.ownerDocument) {
+      this.refreshAppearance();
+      this.surface?.position();
+      return;
+    }
+    this.loadedDocument = body.ownerDocument;
     // A script-disabled sandbox suppresses native autoplay. The trusted parent
     // can start explicitly requested, muted media without enabling child scripts.
     for (const video of body.querySelectorAll('video[autoplay]')) {

@@ -126,7 +126,13 @@ visual surface without navigating the outer page. Hidden/full-viewport hit
 areas are rejected. Lazy interests are fetched only from fixed application
 routes; secrets and scripts are stripped before insertion. Only the audited
 user-reference/chart controllers are registered from the parent bundle. No
-profile-authored JavaScript runs or receives permission to run.
+profile-authored JavaScript runs or receives permission to run. Signed live
+stream subscriptions stay in the parent. Card updates are routed only to
+application-marked targets, with scripts, CSRF fields and subscription elements
+removed before insertion. Authored duplicate IDs cannot capture updates.
+Trusted icon components render in the parent and supply sanitized static SVG
+shapes to the visual frame; no component scripts or constructed style sheets
+are adopted into the child document.
 
 Canonical `static1.e621.net/data/` media URLs in profile image/video attributes,
 posters, inline styles, style blocks and the separate CSS field are rewritten

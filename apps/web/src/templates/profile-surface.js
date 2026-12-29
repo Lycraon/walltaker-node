@@ -23,6 +23,9 @@ export function prepareProfileSurface(v, content) {
     protectedHTML = DomUtils.getOuterHTML(panel);
     replace(panel, '<div data-profile-protected-slot="owner-tools" style="min-height:440px"></div>');
   }
+  const streams = DomUtils.findAll((node) => node.name === 'turbo-cable-stream-source', tree.children);
+  const subscriptions = streams.map((node) => DomUtils.getOuterHTML(node)).join('');
+  for (const stream of streams) replace(stream, '');
   markTrustedSurface(tree);
   const source = renderedProfile(v.details, v.targetUser?.advanced, { isolated: true });
   const links = profileLinks(source, v.baseUrl, { slots: true });
@@ -43,7 +46,7 @@ export function prepareProfileSurface(v, content) {
   });
   const parsed = parseDocument(String(frame));
   const node = DomUtils.findOne((node) => node.name === 'iframe', parsed.children);
-  return { document: node.attribs.srcdoc, links: links.links, protectedHTML };
+  return { document: node.attribs.srcdoc, links: links.links, protectedHTML, subscriptions };
 }
 
 export function markTrustedSurface(tree) {
@@ -52,6 +55,7 @@ export function markTrustedSurface(tree) {
       replace(node, '');
       continue;
     }
+    if (node.attribs.id) node.attribs['data-profile-stream-target'] = '';
     if (node.name === 'script') {
       replace(node, '');
       continue;
@@ -80,6 +84,7 @@ export function profileSurface(v, content) {
       data-profile-content-refresh-url-value="${v.surfaceRefreshUrl}"
       data-action="load->profile-content#loaded resize@window->profile-content#refreshAppearance resize@window->profile-content#positionOverlays"
     ></iframe>
+    <div hidden data-profile-streams>${html([prepared.subscriptions])}</div>
     <div class="profile-surface-overlays" data-profile-surface-overlays></div>
     ${prepared.protectedHTML ? html`<section class="profile-protected-tools" data-profile-protected-tools>${html([prepared.protectedHTML])}</section>` : empty}
     <p class="profile-surface-status" data-profile-surface-status role="status"></p>
