@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { createClientIpResolver } from './client-ip.mjs';
-const clientIp = createClientIpResolver(['192.0.2.4/32']);
+const clientIp = createClientIpResolver(['192.0.2.2/32']);
 process.on('SIGTERM', () => process.exit(0));
 for (const port of [3001, 3002, 3004, 8080]) {
   const server = http.createServer((req, res) => {

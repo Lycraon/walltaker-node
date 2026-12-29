@@ -9,7 +9,6 @@ services:
       - ../../../apps/shared/client-ip.mjs:/tests/client-ip.mjs:ro
     networks:
       origin:
-        ipv4_address: 192.0.2.5
         ipv6_address: fd00:192:2::5
         aliases: [node_web, wallpaper_api, cable, e621_media]
   router:
@@ -23,7 +22,7 @@ services:
     depends_on: [backend]
     networks:
       origin:
-        ipv4_address: 192.0.2.4
+        ipv4_address: 192.0.2.2
         ipv6_address: fd00:192:2::4
       edge:
         ipv4_address: 173.245.48.4
@@ -60,6 +59,7 @@ networks:
     ipam:
       config:
         - subnet: 192.0.2.0/28
+          ip_range: 192.0.2.8/29
         - subnet: fd00:192:2::/64
   edge:
     internal: true

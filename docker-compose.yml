@@ -253,3 +253,5 @@ networks:
     ipam:
       config:
         - subnet: ${WALLTAKER_INGRESS_SUBNET:-172.30.240.0/28}
+          # Automatic service addresses must never consume the router's static IP.
+          ip_range: ${WALLTAKER_INGRESS_DYNAMIC_RANGE:-172.30.240.8/29}

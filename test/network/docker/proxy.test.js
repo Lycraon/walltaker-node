@@ -3,7 +3,7 @@ import http from 'node:http';
 import test, { before } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-function request({ host = '192.0.2.4', port = 8080, localAddress = '192.0.2.6', path = '/', headers = {} } = {}) {
+function request({ host = '192.0.2.2', port = 8080, localAddress = '192.0.2.6', path = '/', headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get({ host, port, localAddress, path, headers, timeout: 3000 }, (res) => {
       let body = '';

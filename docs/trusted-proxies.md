@@ -74,8 +74,11 @@ with real Nginx and Traefik in the isolated integration tests below.
    forwarded IP headers and uses its socket peer.
 6. Reserve an unused subnet for each Compose deployment. Defaults are
    `WALLTAKER_INGRESS_SUBNET=172.30.240.0/28` and
-   `WALLTAKER_ROUTER_IP=172.30.240.2`. A second preview could use
-   `172.30.241.0/28` and `172.30.241.2`. Set both values together and recreate
+   `WALLTAKER_ROUTER_IP=172.30.240.2`, with automatic service addresses restricted
+   to `WALLTAKER_INGRESS_DYNAMIC_RANGE=172.30.240.8/29`. The router address must
+   remain outside that dynamic range, so API startup cannot consume it before
+   the router starts. A second preview could use `172.30.241.0/28`,
+   `172.30.241.8/29` and `172.30.241.2`. Set all three values together and recreate
    the affected containers. Existing networks do not change in place. Direct
    service deployments outside Compose may configure explicit IPv4/IPv6 router
    CIDRs via `WALLTAKER_TRUSTED_PROXY_CIDRS`.
@@ -168,7 +171,8 @@ backend, actual Nginx, and Traefik v3.7.19. It binds test sockets to both truste
 Cloudflare IPv4/IPv6 source addresses and untrusted private addresses. It checks
 short/direct paths, the complete proxy chain, spoofed prefixes and alternative
 headers, malformed/missing chains, every routed service and WebSocket upgrades.
-Its isolated IP ranges must not already be allocated to another local Docker
+Its backend starts first with an automatic address, checking that the reserved
+router IP remains available. Its isolated IP ranges must not already be allocated to another local Docker
 network. The script removes only its own test project on exit.
 
 After deployment, check `nginx -T`, the generated
