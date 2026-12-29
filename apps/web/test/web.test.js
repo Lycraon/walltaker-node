@@ -130,7 +130,8 @@ test('footer links retain spacing and identify the exact configured commit', asy
   assert.equal(response.status, 200);
   const footer = (await response.text()).match(/<footer>([\s\S]*?)<\/footer>/)[1];
   assert.ok(footer.includes('href="https://github.com/Lycraon/walltaker-node/commit/' + hash + '">#abcdef012'));
-  assert.match(footer, /Stats<\/a>\s+<a href="\/mod_tools">/);
+  assert.match(footer, /href="\/mod_tools">[\s\S]*?Mod Tools<\/a>/);
+  assert.doesNotMatch(footer, /blazer|> Stats<\/a>/i);
   assert.match(footer, /Mod Tools<\/a>\s+<a href="\/lizard_tools">/);
 });
 test('footer handles missing metadata and respects explicit deployment links', async (t) => {

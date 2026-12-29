@@ -231,7 +231,7 @@ export function layout(view, content, pageTitle) {
           <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
           <small>
             © walltaker.com ${copyrightYear} / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0, 9)} ${hasReleaseDate ? timeAgo(view.env.RELEASE_CREATED_AT) + ' ago' : ''}</a>` : 'unavailable'}
-            ${user?.admin ? html`<a href="/blazer">${icon('stats-chart')} Stats</a> <a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
+            ${user?.admin ? html`<a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
             ${user && (user.admin || ['PornLizardWarren', 'PornLizardKi', 'PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
           </small>
         </footer>

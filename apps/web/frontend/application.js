@@ -73,24 +73,5 @@ application.register('friendship', Friendship);
 application.register('master', Master);
 application.register('message', Message);
 application.register('audio', Audio);
-import {
-  BlazerEditor,
-  BlazerRunner,
-  BlazerBoard,
-  BlazerChart,
-  BlazerList,
-  BlazerTable,
-  BlazerDashboard,
-  ActivityChart,
-} from './blazer.js';
-for (const [name, controller] of Object.entries({
-  'blazer-editor': BlazerEditor,
-  'blazer-runner': BlazerRunner,
-  'blazer-board': BlazerBoard,
-  'blazer-chart': BlazerChart,
-  'blazer-list': BlazerList,
-  'blazer-table': BlazerTable,
-  'blazer-dashboard': BlazerDashboard,
-  'activity-chart': ActivityChart,
-}))
-  application.register(name, controller);
+import ActivityChart from './activity-chart.js';
+application.register('activity-chart', ActivityChart);

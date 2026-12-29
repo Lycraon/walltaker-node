@@ -42,7 +42,7 @@ page and access role. Focus on these complete flows after cutover:
 3. Profiles/editors/style gallery, interests and By Kinks browsing.
 4. Friends, chat/history, notifications, leashes and surrender takeover/return.
 5. Tracker logging/editing, pledges and activity history.
-6. `/mod_tools`, reports, lizard tools, help/guides and `/blazer`.
+6. `/mod_tools`, reports, lizard tools, help/guides. Blazer has since been removed; database administration uses Dokploy.
 7. Keep two browser windows open and check live wallpapers/cards, comments,
    private chat, notifications, viewers and newsroom updates.
 

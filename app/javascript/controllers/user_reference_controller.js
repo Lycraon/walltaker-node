@@ -72,7 +72,7 @@ export default class UserReferenceController extends Controller {
       }
     }
     this.setMedal();
-    this.flairEl.innerHTML = this.flair;
+    this.flairEl.textContent = String(this.flair ?? '');
 
     if (this.isCutie) {
       const wrapper = document.createElement('sparkly-text');

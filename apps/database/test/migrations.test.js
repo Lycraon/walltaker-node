@@ -417,3 +417,30 @@ test(
     );
   },
 );
+
+test(
+  'baseline and repeated migrations preserve all retired Blazer tables and forensic records',
+  { skip: !process.env.TEST_DATABASE_URL },
+  () =>
+    withLegacyDatabase(async (pool) => {
+      await pool.query(`
+      INSERT INTO blazer_queries(id,name,statement,created_at,updated_at) VALUES(901,'evidence','SELECT 1','2026-01-01','2026-01-01');
+      INSERT INTO blazer_checks(id,query_id,emails,created_at,updated_at) VALUES(901,901,'evidence@example.test','2026-01-01','2026-01-01');
+      INSERT INTO blazer_dashboards(id,name,created_at,updated_at) VALUES(901,'evidence','2026-01-01','2026-01-01');
+      INSERT INTO blazer_dashboard_queries(id,dashboard_id,query_id,created_at,updated_at) VALUES(901,901,901,'2026-01-01','2026-01-01');
+      INSERT INTO blazer_audits(id,user_id,query_id,statement,data_source,created_at) VALUES(901,1,901,'SELECT 1','main','2026-01-01');
+    `);
+      const data = await applicationSnapshot(pool);
+      const evidence = data.filter((table) => table.table.startsWith('blazer_'));
+      assert.equal(evidence.length, 5);
+      assert.ok(evidence.every((table) => table.rows.length > 0));
+      await migrate(pool, options);
+      await validateBaseline(pool, schemaDirectory);
+      await migrate(pool, { ...options, check: true });
+      await migrate(pool, options);
+      assert.deepEqual(
+        (await applicationSnapshot(pool)).filter((table) => table.table.startsWith('blazer_')),
+        evidence,
+      );
+    }),
+);

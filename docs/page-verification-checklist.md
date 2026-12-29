@@ -4,9 +4,9 @@ Base URL: **https://devenv.playctrl.me**. Replace `<username>`, IDs and tokens w
 
 This lists implemented browser pages and embedded views from the current routes/controllers, rather than every automatically generated Rails resource URL. Generated routes with no implemented page are omitted. Query and pagination states reuse the same pages.
 
-Native groups now include homepage/authentication, wallpaper/search/wizard, profiles/interests, account flows, social/community pages, tracker/activity pages, moderation, help/guides and Blazer. See [profiles and interests](profiles-interests-verification.md), [account flows](account-flows-verification.md), [social/community pages](social-community-verification.md) and [tracker/activity pages](tracker-activity-verification.md) and [moderation/help/Blazer](moderation-remaining-verification.md) for the migrated URLs and checks.
+Native groups now include homepage/authentication, wallpaper/search/wizard, profiles/interests, account flows, social/community pages, tracker/activity pages, moderation and help/guides. See [profiles and interests](profiles-interests-verification.md), [account flows](account-flows-verification.md), [social/community pages](social-community-verification.md) and [tracker/activity pages](tracker-activity-verification.md) and [moderation/help](moderation-remaining-verification.md) for the migrated URLs and checks.
 
-**Native Node** means JavaScript templates/layout/assets. The page groups below now use native Node delivery; Blazer keeps its separate original Bootstrap/Ace layout. All application delivery is now Node-owned. Unknown URLs return native 404s; see [the Node-only cutover](node-only-cutover.md).
+**Native Node** means JavaScript templates/layout/assets. The page groups below now use native Node delivery. All application delivery is now Node-owned. Unknown URLs return native 404s; see [the Node-only cutover](node-only-cutover.md).
 
 Check the native pages first at desktop and mobile widths, in light and dark modes. For the Changes table, check that each header sits over the corresponding data column with one, several and many rows.
 
@@ -161,22 +161,12 @@ Mark a row checked only after its relevant controls, validation/empty states, im
 | [ ]  | Ki tools              | `/lizard_tools/ki`                    | Admin/lizard role | Native mascot link cards and pagination.                     |
 | [ ]  | Taylor tools          | `/lizard_tools/taylor`                | Admin/lizard role | Native mascot link cards and pagination.                     |
 
-## Blazer analytics engine (Node)
+## Removed SQL tools
 
-| Done | Page                | URL                                      | Access / setup | What to verify                                 |
-| ---- | ------------------- | ---------------------------------------- | -------------- | ---------------------------------------------- |
-| [ ]  | Analytics home      | `/blazer`                                | Admin          | Saved queries, search and dashboards.          |
-| [ ]  | New query           | `/blazer/queries/new`                    | Admin          | Editor, data source and save controls.         |
-| [ ]  | Saved query         | `/blazer/queries/<query_id>`             | Admin          | Parameters, results, charts and downloads.     |
-| [ ]  | Edit query          | `/blazer/queries/<query_id>/edit`        | Admin          | Editor and validation.                         |
-| [ ]  | Query documentation | `/blazer/queries/docs`                   | Admin          | Configured SQL source and chart documentation. |
-| [ ]  | Query schema        | `/blazer/queries/schema`                 | Admin          | Table/column listing.                          |
-| [ ]  | Checks              | `/blazer/checks`                         | Admin          | Scheduled-check list.                          |
-| [ ]  | New check           | `/blazer/checks/new`                     | Admin          | Check form.                                    |
-| [ ]  | Edit check          | `/blazer/checks/<check_id>/edit`         | Admin          | Check form and schedule.                       |
-| [ ]  | New dashboard       | `/blazer/dashboards/new`                 | Admin          | Dashboard form.                                |
-| [ ]  | Saved dashboard     | `/blazer/dashboards/<dashboard_id>`      | Admin          | Query panels and refresh.                      |
-| [ ]  | Edit dashboard      | `/blazer/dashboards/<dashboard_id>/edit` | Admin          | Panel selection and save.                      |
+Verify `/blazer` and all subroutes return 404, including for administrators.
+Internal `/_internal/blazer/` endpoints are also unavailable. Use Dokploy for
+all database administration. Preserve existing `blazer_*` tables and historical
+`blazer_audits` as forensic evidence; see [moderation verification](moderation-remaining-verification.md).
 
 ## Existing aliases
 
@@ -204,7 +194,6 @@ These are controls/redirects, not additional read-only pages. Test deliberately 
 - `/notifications/<notification_id>`: marks/consumes a notification and follows its target.
 - `/users/<user_id>/toggle_details_mode`: changes profile editing mode.
 - Surrender assume/return/revoke, friend accept/delete, comments, reports, style selection, tracker changes and moderation controls: submit from their parent pages and verify redirects/flash/authorization.
-- Blazer check-run controls execute checks; query run/refresh controls can issue database queries. They are actions rather than page previews.
 - `/settings/save` is a legacy GET action, not a separate settings screen; use the settings forms.
 
 ## Diagnostics and non-page endpoints
@@ -215,11 +204,9 @@ These are controls/redirects, not additional read-only pages. Test deliberately 
 - `/node-assets/*`: native frontend files; `/live-assets/*` and `/assets/*`: assets used by remaining pages.
 - `/e621-media?token=<signed_token>`: signed media proxy; verify through displayed wallpaper images.
 - `/cable`: WebSockets; verify through live wallpaper, dashboard, presence, chat and notification updates.
-- Blazer `/queries` search/autocomplete and `/queries/tables`, `/queries/schema` helpers live under `/blazer`; test through the query UI.
-- Blazer upload pages (`/blazer/uploads`, `/new`, `/<upload_id>`, `/<upload_id>/edit`) exist only when uploads are configured; uploads are not enabled in the checked-in configuration.
 - `/_internal/*` and `/_anycable*` are private service endpoints and should not be browsable publicly.
 
-Sources: `config/routes.rb`, `nuttracker/config/routes.rb`, `apps/web/src/routes.js`, implemented controller actions, and the installed Blazer engine routes.
+Sources: `apps/web/src/routes.js` and the native Node route modules.
 
 Wallpaper/search/wizard browser flows now use native Node templates. See the
 [focused page and interaction checklist](wallpaper-browser-verification.md).

@@ -11,7 +11,6 @@ import { socialPages } from './social.js';
 import { trackerPages, trackerLayout } from './tracker.js';
 import { moderationPages } from './moderation.js';
 import { helpPages } from './help.js';
-import { blazerPages, blazerLayout } from './blazer.js';
 
 export function createTemplates(secretKeyBase) {
   const key = pbkdf2Sync(secretKeyBase, 'turbo/signed_stream_verifier_key', 1000, 64, 'sha256');
@@ -29,10 +28,6 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream: (type, id) => Buffer.from(`gid://walltaker/${type}/${id}`).toString('base64url'),
     };
-    if (blazerPages[page]) {
-      const content = blazerPages[page](view);
-      return String(view.fragment ? content : blazerLayout(view, content));
-    }
     if (helpPages[page]) return String(layout(view, helpPages[page](view), 'Walltaker'));
     if (moderationPages[page]) {
       const content = moderationPages[page](view);

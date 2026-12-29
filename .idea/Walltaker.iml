@@ -46,7 +46,6 @@
     <orderEntry type="library" scope="PROVIDED" name="bcrypt (v3.1.20, RVM: ruby-3.3.4) [gem]" level="application" />
     <orderEntry type="library" scope="PROVIDED" name="bigdecimal (v3.1.8, RVM: ruby-3.3.4) [gem]" level="application" />
     <orderEntry type="library" scope="PROVIDED" name="bindex (v0.8.1, RVM: ruby-3.3.4) [gem]" level="application" />
-    <orderEntry type="library" scope="PROVIDED" name="blazer (v3.0.3, RVM: ruby-3.3.4) [gem]" level="application" />
     <orderEntry type="library" scope="PROVIDED" name="bootsnap (v1.18.4, RVM: ruby-3.3.4) [gem]" level="application" />
     <orderEntry type="library" scope="PROVIDED" name="builder (v3.3.0, RVM: ruby-3.3.4) [gem]" level="application" />
     <orderEntry type="library" scope="PROVIDED" name="bundler (v2.4.13, RVM: ruby-3.3.4) [gem]" level="application" />
@@ -156,8 +155,6 @@
         <option value="ahoy:mongoid" />
         <option value="application_record" />
         <option value="benchmark" />
-        <option value="blazer:install" />
-        <option value="blazer:uploads" />
         <option value="channel" />
         <option value="controller" />
         <option value="devcontainer" />
@@ -197,8 +194,6 @@
         <option value="ahoy:mongoid" />
         <option value="application_record" />
         <option value="benchmark" />
-        <option value="blazer:install" />
-        <option value="blazer:uploads" />
         <option value="channel" />
         <option value="controller" />
         <option value="devcontainer" />
@@ -388,14 +383,6 @@
               <RakeTaskImpl description="Load asset compile environment" fullCommand="assets:environment" id="environment" />
               <RakeTaskImpl description="Compile all the assets named in config.assets.precompile" fullCommand="assets:precompile" id="precompile" />
               <RakeTaskImpl description="" fullCommand="assets:clean" id="clean" />
-            </subtasks>
-          </RakeTaskImpl>
-          <RakeTaskImpl id="blazer">
-            <subtasks>
-              <RakeTaskImpl description="archive queries" fullCommand="blazer:archive_queries" id="archive_queries" />
-              <RakeTaskImpl description="run checks" fullCommand="blazer:run_checks[schedule]" id="run_checks[schedule]" />
-              <RakeTaskImpl description="send failing checks" fullCommand="blazer:send_failing_checks" id="send_failing_checks" />
-              <RakeTaskImpl description="" fullCommand="blazer:run_checks" id="run_checks" />
             </subtasks>
           </RakeTaskImpl>
           <RakeTaskImpl id="cache_digests">

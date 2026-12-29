@@ -18,7 +18,6 @@ export function createApiServer({
   automationHandler,
   activityHandler,
   browserHandler,
-  blazerHandler,
   readUser,
   authenticateKey,
   sessionViewer,
@@ -40,8 +39,6 @@ export function createApiServer({
     };
     try {
       const url = new URL(request.url, 'http://localhost');
-      if (url.pathname.startsWith('/_internal/blazer/') && blazerHandler)
-        return await blazerHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/browser/') && browserHandler)
         return await browserHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/activity/') && activityHandler)
@@ -60,9 +57,14 @@ export function createApiServer({
       if (url.pathname.startsWith('/_internal/social/') && socialHandler)
         return await socialHandler(request, response, url);
       if (url.pathname.startsWith('/_internal/links/') && linkHandler) return await linkHandler(request, response, url);
-      if (url.pathname.startsWith('/_internal/')) {
-        return internalHandler ? await internalHandler(request, response, url) : send(404, { message: 'Not found.' });
-      }
+      if (
+        internalHandler &&
+        ['/_internal/wallpaper-updates', '/_internal/wallpaper-reactions', '/_internal/wallpaper-history'].includes(
+          url.pathname,
+        )
+      )
+        return await internalHandler(request, response, url);
+      if (url.pathname.startsWith('/_internal/')) return send(404, { message: 'Not found.' });
       const match = /^\/api\/links\/(\d+)(\.json|\/widget\.json)$/.exec(url.pathname);
       const reaction = /^\/api\/links\/(\d+)\/response\.json$/.exec(url.pathname);
       const userStatus = /^\/api\/users\/([^/]+)\.json$/.exec(url.pathname);
