@@ -217,6 +217,7 @@ export function createBrowserSessions({ pool, secretKeyBase, baseUrl, accounts, 
         baseUrl: input.baseUrl || baseUrl,
       }),
     }),
+    isBanned: banned,
     async request(operation, input = {}, header = '') {
       if (operation === 'csrf')
         return {

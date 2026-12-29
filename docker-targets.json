@@ -6,7 +6,8 @@
     ]
   },
   "cable": {
-    "dockerfile": "apps/cable/Dockerfile"
+    "dockerfile": "apps/cable/Dockerfile",
+    "prune": ["apps/shared"]
   },
   "database": {
     "dockerfile": "apps/database/Dockerfile",

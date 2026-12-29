@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export NODE_OPTIONS=--max-old-space-size=96
 npm ci --no-audit --no-fund
 npm test --prefix apps/web
-node --test apps/e621-media/test/*.test.js
+node --test test/network/client-ip.test.js apps/e621-media/test/*.test.js
 npm test --prefix apps/cable
 python3 -m unittest discover -s test/scripts -p '*_test.py'
 test_compose=(docker compose -p walltaker-node-tests -f apps/wallpaper-api/test/docker/compose.yml)
@@ -32,3 +32,5 @@ docker run --rm --memory=128m --memory-swap=160m --network walltaker-node-tests_
 
 "${cable_compose[@]}" up -d redis
 "${cable_compose[@]}" run --rm test
+
+scripts/test-proxies

@@ -14,7 +14,7 @@ before(async () => {
   throw new Error('Router did not become ready');
 });
 
-test('routes wallpaper reads to Node preserving host, scheme and query', async () => {
+test('routes wallpaper reads preserving host and query while ignoring an untrusted forwarded scheme', async () => {
   // fetch controls Host itself; use http.get to simulate an outer proxy.
   const result = await new Promise((resolve, reject) => {
     const request = http.get(
@@ -47,7 +47,7 @@ test('routes wallpaper reads to Node preserving host, scheme and query', async (
   assert.equal(result.path, '/api/links/1.json?x=1');
   assert.equal(result.backend, 'node');
   assert.equal(result.headers.host, 'walltaker.example');
-  assert.equal(result.headers['x-forwarded-proto'], 'https');
+  assert.equal(result.headers['x-forwarded-proto'], 'http');
   assert.equal(result.headers.cookie, 'session=test');
 });
 

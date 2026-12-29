@@ -40,9 +40,11 @@ services:
       - ./apps/e621-media:/app:ro
 
   router:
-    # Mount the directory so atomic editor saves do not leave a stale inode.
+    # Keep the config, shared header rules and trust setup available in preview.
     volumes: !override
-      - ./infrastructure/network/nginx:/etc/nginx/conf.d:ro
+      - ./infrastructure/network/nginx:/etc/nginx/walltaker:ro
+      - ./infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/network/nginx/15-trusted-proxies.sh:/docker-entrypoint.d/15-trusted-proxies.sh:ro
 
   wallpaper_api:
     command: ["node", "--watch", "--watch-preserve-output", "apps/wallpaper-api/src/server.js"]
@@ -54,4 +56,5 @@ services:
   cable:
     command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]
     volumes:
-      - ./apps/cable/src:/app/src:ro
+      - ./apps/cable/src:/app/apps/cable/src:ro
+      - ./apps/shared:/app/apps/shared:ro

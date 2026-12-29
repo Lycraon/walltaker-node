@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createSerializer, widget } from './payload.js';
 import { CommandError } from './updates.js';
 import { readApiBody } from './body.js';
+import { ClientIpError, createClientIpResolver } from '../../shared/client-ip.mjs';
 
 export function createApiServer({
   repository,
@@ -24,11 +25,15 @@ export function createApiServer({
   writeReaction,
   secretKeyBase,
   baseUrl,
+  trustedProxyCidrs = [],
+  isBanned,
   logger = console,
   now = Date.now,
 }) {
   const serialize = createSerializer({ secretKeyBase, baseUrl });
+  const resolveClientIp = createClientIpResolver(trustedProxyCidrs);
   return http.createServer(async (request, response) => {
+    let ip;
     const send = (status, data) => {
       response.statusCode = status;
       response.setHeader('content-type', 'application/json; charset=utf-8');
@@ -88,7 +93,8 @@ export function createApiServer({
         return send(405, { message: 'Method not allowed.' });
       }
       const time = now();
-      const ip = request.headers['x-forwarded-for']?.split(',')[0].trim() || request.socket.remoteAddress;
+      ip = resolveClientIp(request);
+      if (await isBanned?.(request.headers.cookie, ip)) return send(403, { message: 'Not authorized.' });
       const retry = await store.limit(ip, url.pathname, time);
       if (retry) {
         response.setHeader('retry-after', retry);
@@ -159,12 +165,13 @@ export function createApiServer({
       try {
         await reportPresence(row.id, request.headers);
       } catch (error) {
-        logger.warn(`Wallpaper presence failed: ${error.name}`);
+        logger.warn(JSON.stringify({ event: 'wallpaper-presence-failed', ip, error: error.name }));
       }
       return send(200, payload);
     } catch (error) {
-      if (error instanceof CommandError) return send(error.status, { message: error.message });
-      logger.error(`Wallpaper API failed: ${error.code || error.name}`);
+      if (error instanceof CommandError || error instanceof ClientIpError)
+        return send(error.status, { message: error.message });
+      logger.error(JSON.stringify({ event: 'wallpaper-api-failed', ip, error: error.code || error.name }));
       return send(503, { message: 'Wallpaper API temporarily unavailable.' });
     }
   });

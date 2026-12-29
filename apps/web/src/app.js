@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { isIP } from 'node:net';
+import { ClientIpError, createClientIpResolver } from '../../shared/client-ip.mjs';
 import { createBackend } from './backend.js';
 import { Cookies, Flash, createFlashCodec } from './cookies.js';
 import { HttpError, errorResponse } from './errors.js';
@@ -12,27 +12,23 @@ import { createTemplates } from './templates/index.js';
 import { serveAsset } from './native-assets.js';
 import { contentSecurityPolicy } from './content-security-policy.js';
 
-export function clientIp(req, hops = 0) {
-  const chain = [
-    ...String(req.headers['x-forwarded-for'] || '')
-      .split(',')
-      .map((v) => v.trim())
-      .filter(Boolean),
-    req.socket.remoteAddress,
-  ];
-  const value = chain[Math.max(0, chain.length - 1 - hops)]?.replace(/^::ffff:/, '');
-  if (!isIP(value || '')) throw new HttpError(400, 'Invalid client address.');
-  return value;
+export function clientIp(req, trustedProxyCidrs = []) {
+  try {
+    return createClientIpResolver(trustedProxyCidrs)(req);
+  } catch (error) {
+    if (error instanceof ClientIpError) throw new HttpError(400, error.message);
+    throw error;
+  }
 }
 
-export function publicBaseUrl(req, configuredBaseUrl, allowedHosts = []) {
+export function publicBaseUrl(req, configuredBaseUrl, allowedHosts = [], trustForwardedHeaders = false) {
   const configured = new URL(configuredBaseUrl);
   if (!allowedHosts.length) return configured.origin;
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+  const forwardedProto = String((trustForwardedHeaders && req.headers['x-forwarded-proto']) || '')
     .split(',')[0]
     .trim()
     .toLowerCase();
-  const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+  const forwardedHost = String((trustForwardedHeaders && req.headers['x-forwarded-host']) || '')
     .split(',')[0]
     .trim();
   const hostHeader =
@@ -74,9 +70,9 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
   const base = new URL(config.baseUrl);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)
     throw new Error('Invalid public URL');
-  const trustedHops = config.trustProxyHops ?? 0;
-  if (!config.secretKeyBase || !Number.isInteger(trustedHops) || trustedHops < 0 || trustedHops > 8)
+  if (!config.secretKeyBase || (config.trustProxyHops != null && config.trustProxyHops !== 0))
     throw new Error('Invalid web configuration');
+  const resolveClientIp = createClientIpResolver(config.trustedProxyCidrs);
   const call =
     backend ||
     createBackend({ secretKeyBase: config.secretKeyBase, baseUrl: config.backendUrl, accountsUrl: config.accountsUrl });
@@ -88,10 +84,17 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
     const cspNonce = randomBytes(32).toString('base64');
     res.setHeader('content-security-policy', contentSecurityPolicy(cspNonce, base.origin));
     let ctx;
+    let ip;
     res.setHeader('x-request-id', requestId);
     res.setHeader('x-walltaker-web', 'node');
     res.setHeader('x-content-type-options', 'nosniff');
     try {
+      try {
+        ip = resolveClientIp(req);
+      } catch (error) {
+        if (error instanceof ClientIpError) throw new HttpError(400, error.message);
+        throw error;
+      }
       if (req.url === '/_internal/broadcasts/render') return await broadcasts(req, res);
       const path = requestPath(req.url);
       if (await serveAsset(req, res, path, config)) return;
@@ -137,7 +140,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         )
           throw new HttpError(400, 'Invalid host.');
       }
-      const effectiveBaseUrl = publicBaseUrl(req, base.origin, config.allowedHosts);
+      const effectiveBaseUrl = publicBaseUrl(req, base.origin, config.allowedHosts, resolveClientIp.isTrustedPeer(req));
       const requestConfig = {
         ...config,
         baseUrl: effectiveBaseUrl,
@@ -151,7 +154,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         requestId,
         cspNonce,
         originalUrl: effectiveBaseUrl + req.url,
-        ip: clientIp(req, trustedHops),
+        ip,
         prefetch: /prefetch/i.test(
           [req.headers.purpose, req.headers['sec-purpose'], req.headers['x-purpose']].join(' '),
         ),
@@ -265,6 +268,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
           JSON.stringify({
             event: 'node-web-error',
             request_id: requestId,
+            ip,
             status: result.status,
             error: error?.name,
             message: error?.message,

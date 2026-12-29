@@ -311,6 +311,8 @@ const realtimeHandler = presence
         readUser,
         sessionViewer,
         authenticateKey,
+        isBanned: browserSessions?.isBanned,
+        limitConnection: createBrowserLimiter(redis, process.env.SECRET_KEY_BASE),
         authorizeStream: socialPool ? createSocialStreamAuthorizer(socialPool) : undefined,
         ...realtimeOptions,
       }),
@@ -319,6 +321,8 @@ const realtimeHandler = presence
     })
   : undefined;
 const server = createApiServer({
+  trustedProxyCidrs: process.env.WALLTAKER_TRUSTED_PROXY_CIDRS || '',
+  isBanned: browserSessions?.isBanned,
   repository,
   store,
   browserHandler,

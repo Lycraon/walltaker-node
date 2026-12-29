@@ -1,0 +1,11 @@
+http:
+  routers:
+    walltaker:
+      rule: PathPrefix(`/`)
+      entryPoints: [web]
+      service: walltaker
+  services:
+    walltaker:
+      loadBalancer:
+        servers:
+          - url: http://192.0.2.4:8080

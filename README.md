@@ -189,3 +189,5 @@ Get details about this user's status such as if they're online, a friend, or the
   }
 }
 ```
+
+Deployment behind Cloudflare/Dokploy: [trusted client IP configuration](docs/trusted-proxies.md).
