@@ -59,12 +59,14 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
       return token ? '/e621-media?token=' + encodeURIComponent(token) : safeUrl(source);
     },
     ...values,
+    cspNonce: ctx.cspNonce,
   };
 }
 export async function renderPage(
   ctx,
-  { template, assigns = {}, graph = {}, status = 200, parameters = {}, ...values },
+  { template, assigns = {}, graph = {}, status = 200, parameters = {}, csp, ...values },
 ) {
+  ctx.csp = csp;
   const page = template === 'dashboard/index' ? 'home' : template === 'session/new' ? 'login' : template;
   const view = await viewModel(ctx, {
     ...values,

@@ -497,9 +497,10 @@ export function shell(v) {
         <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1" />
         <meta name="rating" content="adult" />
         <meta name="turbo-visit-control" content="reload" />
+        <meta name="csp-nonce" content="${v.cspNonce}" />
         <meta name="csrf-token" content="${v.csrf}" />
         <link rel="stylesheet" href="${v.asset('application.css')}" />
-        <script type="module" src="${v.asset('application.js')}"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="${v.asset('application.js')}"></script>
         <style>
           html:has(> body.profile-shell),
           body.profile-shell {

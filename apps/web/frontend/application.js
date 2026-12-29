@@ -1,3 +1,4 @@
+import './content-security-policy.js';
 import '@hotwired/turbo-rails';
 import '@github/relative-time-element';
 import 'iconify-icon';
@@ -75,3 +76,6 @@ application.register('message', Message);
 application.register('audio', Audio);
 import ActivityChart from './activity-chart.js';
 application.register('activity-chart', ActivityChart);
+
+import CodeHighlight from './code-highlight.js';
+application.register('code-highlight', CodeHighlight);

@@ -75,6 +75,7 @@ async function renderUser(ctx, { editing = false, document = false } = {}) {
     ...(await profileValues(ctx, data)),
     editing,
     profileDocument: document,
+    csp: { profile: true, ancestors: document ? 'self' : 'none' },
     ...(document ? { headers: { 'x-robots-tag': 'noindex, nofollow' } } : {}),
   });
   if (!document) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
@@ -256,6 +257,7 @@ export function addProfileRoutes(router) {
       details: filtered.content,
       renderedDetails: renderedProfile(filtered.content, true),
       preview: true,
+      csp: { profile: true, ancestors: 'self' },
       isCurrent: true,
       interestUsername: data.graph.users.find((u) => same(u.id, data.preview_user_id))?.username,
       statistics: {

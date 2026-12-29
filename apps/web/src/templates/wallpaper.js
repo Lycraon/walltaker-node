@@ -1135,16 +1135,17 @@ export function embed(v) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="csp-nonce" content="${v.cspNonce}" />
         <meta name="csrf-token" content="${v.csrf}" />
         <meta name="action-cable-url" content="/cable" />
         <meta name="walltaker-base-url" content="${v.baseUrl}" />
         <title>Walltaker #${l.id}</title>
         <link rel="stylesheet" href="${v.asset('application.css')}" />
-        <script type="module" src="${v.asset('application.js')}"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="${v.asset('application.js')}"></script>
       </head>
       <body>
         <main>${content}</main>
-        <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
       </body>
     </html>`;
 }

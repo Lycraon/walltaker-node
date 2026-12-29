@@ -87,3 +87,7 @@ Use `scripts/devenv` for this VPS and `scripts/compose` for ordinary deployments
 and pending migrations. Do not edit an applied baseline/migration. Add a new
 numbered SQL file for future schema changes. No automatic operation drops the
 application's PostgreSQL/Redis volumes.
+
+Application HTML is protected by an enforced nonce-based CSP. See
+[Content Security Policy](content-security-policy.md) for resource allowances,
+Turbo script handling, framing exceptions and rollout checks.

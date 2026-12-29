@@ -137,6 +137,7 @@ export function layout(view, content, pageTitle) {
         <meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}">
         <meta name="theme-color" content="#ffb300">
         <meta name="walltaker-base-url" content="${view.baseUrl}">
+        <meta name="csp-nonce" content="${view.cspNonce}" />
         <meta name="csrf-param" content="authenticity_token">
         <meta name="csrf-token" content="${csrf}">
         <meta name="action-cable-url" content="/cable">
@@ -146,7 +147,7 @@ export function layout(view, content, pageTitle) {
         ${(view.stylesheets || []).map((name) => html`<link rel="stylesheet" href="${asset(name)}" data-turbo-track="dynamic" />`)}
         <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
-        <script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
       </head>
       <body ${view.profileDocument ? html`data-turbo="false"` : empty}>
         <div data-controller="age">
@@ -235,8 +236,8 @@ export function layout(view, content, pageTitle) {
             ${user && (user.admin || ['PornLizardWarren', 'PornLizardKi', 'PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
           </small>
         </footer>
-        <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-        <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
       </body>
     </html>`;
 }

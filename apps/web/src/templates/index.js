@@ -28,7 +28,16 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream: (type, id) => Buffer.from(`gid://walltaker/${type}/${id}`).toString('base64url'),
     };
-    if (helpPages[page]) return String(layout(view, helpPages[page](view), 'Walltaker'));
+    if (helpPages[page]) {
+      const content = helpPages[page](view);
+      return String(
+        layout(
+          view,
+          page.endsWith('client_guide') ? html`<section data-controller="code-highlight">${content}</section>` : content,
+          'Walltaker',
+        ),
+      );
+    }
     if (moderationPages[page]) {
       const content = moderationPages[page](view);
       return String(view.frameRequest || page === 'mod-user-update' ? content : layout(view, content, 'Walltaker'));

@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createBackend } from './backend.js';
 import { Cookies, Flash, createFlashCodec } from './cookies.js';
@@ -10,6 +10,7 @@ import { createRoutes } from './routes.js';
 import { createBroadcastHandler } from './broadcasts.js';
 import { createTemplates } from './templates/index.js';
 import { serveAsset } from './native-assets.js';
+import { contentSecurityPolicy } from './content-security-policy.js';
 
 export function clientIp(req, hops = 0) {
   const chain = [
@@ -84,6 +85,8 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
   const codec = createFlashCodec(config.secretKeyBase);
   return async (req, res) => {
     const requestId = randomUUID();
+    const cspNonce = randomBytes(32).toString('base64');
+    res.setHeader('content-security-policy', contentSecurityPolicy(cspNonce, base.origin));
     let ctx;
     res.setHeader('x-request-id', requestId);
     res.setHeader('x-walltaker-web', 'node');
@@ -146,6 +149,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         path,
         params: route.params || {},
         requestId,
+        cspNonce,
         originalUrl: effectiveBaseUrl + req.url,
         ip: clientIp(req, trustedHops),
         prefetch: /prefetch/i.test(
@@ -236,13 +240,15 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
       const { status, body, headers } = ctx.response;
       const responseHeaders = {
         'cache-control': 'no-store',
-        'x-frame-options': 'SAMEORIGIN',
+        'x-frame-options': ctx.csp?.ancestors === 'self' ? 'SAMEORIGIN' : 'DENY',
         'referrer-policy': 'strict-origin-when-cross-origin',
         ...headers,
+        'content-security-policy': contentSecurityPolicy(cspNonce, effectiveBaseUrl, ctx.csp),
         ...(ctx.cookies.headers().length ? { 'set-cookie': ctx.cookies.headers() } : {}),
       };
 
-      if (headers['x-frame-options'] === null) delete responseHeaders['x-frame-options'];
+      if (ctx.csp?.ancestors === 'public' || headers['x-frame-options'] === null)
+        delete responseHeaders['x-frame-options'];
 
       res.writeHead(status, responseHeaders);
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -268,6 +274,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         'content-type': result.type,
         'cache-control': 'no-store',
         ...(error instanceof HttpError ? error.headers : {}),
+        'content-security-policy': contentSecurityPolicy(cspNonce, base.origin),
         ...(ctx?.cookies.headers().length ? { 'set-cookie': ctx.cookies.headers() } : {}),
       });
       res.end(req.method === 'HEAD' ? undefined : result.body);

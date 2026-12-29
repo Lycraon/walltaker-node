@@ -298,6 +298,10 @@ test('custom profile content stays inside its document and report controls remai
   const document = await get('/users/Alice/profile-document', { headers: { 'sec-fetch-dest': 'iframe' } });
   assert.equal(document.status, 200);
   assert.equal(document.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.match(shell.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(document.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+  assert.match(document.headers.get('content-security-policy'), /frame-src 'self' https: http:/);
+  assert.equal(document.headers.get('x-frame-options'), 'SAMEORIGIN');
   const content = await document.text();
   assert.match(content, /<base\s+target="_top"\s*\/?>/);
   assert.match(content, /<h1>Original/);
@@ -751,6 +755,74 @@ test(
     await profile.locator('#kink_22').waitFor({ state: 'detached' });
     assert.equal(page.url(), base + '/users/Alice');
     assert.ok(page.frames().some((frame) => frame.url() === base + '/users/Alice/profile-document'));
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'advanced profile editor works under CSP without script eval',
+  { skip: !process.env.WALLTAKER_TEST_CDN_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content = '<h1>Editor fixture</h1>';
+    const base = new URL((await get('/users/Alice/edit')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_CDN_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    const failures = [];
+    page.on('requestfailed', (request) => failures.push(request.url() + ': ' + request.failure()?.errorText));
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (/Could not create web worker|Could not load worker/i.test(message.text()))
+        errors.push(message.text());
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('age', 'true');
+      window.scriptViolations = [];
+      addEventListener('securitypolicyviolation', (event) => {
+        if (/^(?:script|worker)-src/.test(event.effectiveDirective))
+          window.scriptViolations.push(event.effectiveDirective + ': ' + event.blockedURI);
+      });
+    });
+    await page.goto(base + '/users/Alice/edit');
+    try {
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll('hey-monaco-editor')].length === 2 &&
+          [...document.querySelectorAll('hey-monaco-editor')].every((editor) => !!editor.editor),
+        null,
+        { timeout: 30000 },
+      );
+    } catch (error) {
+      assert.fail(
+        JSON.stringify({ errors, failures, violations: await page.evaluate(() => window.scriptViolations) }),
+      );
+    }
+    await page.evaluate(() =>
+      document.querySelector('hey-monaco-editor').editor.setValue('<h1>Changed</h1>'),
+    );
+    assert.equal(
+      await page
+        .locator('hey-monaco-editor')
+        .first()
+        .evaluate((editor) => editor.editor.getValue()),
+      '<h1>Changed</h1>',
+    );
+    const formatted = await page.evaluate(async () => {
+      const element = document.querySelector('hey-monaco-editor');
+      element.editor.setValue('<div><div>Changed</div></div>');
+      await element.editor.getAction('editor.action.formatDocument').run();
+      return element.editor.getValue();
+    });
+    assert.match(formatted, /<div>\n\s+<div>Changed<\/div>\n<\/div>/);
+    assert.deepEqual(await page.evaluate(() => window.scriptViolations), []);
     assert.deepEqual(errors, []);
   },
 );
