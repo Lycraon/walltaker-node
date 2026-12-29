@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, CUSTOM_ELEMENTS_SCHEMA, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, CUSTOM_ELEMENTS_SCHEMA, inject, input } from '@angular/core';
+import { STANDALONE_ANGULAR } from '../../../core/services/realtime.service.js';
 import type { LinkCard } from '../../types/link-card.type.js';
 import { TermsPipe } from '../../pipes/terms.pipe.js';
 
@@ -13,6 +14,7 @@ import { TermsPipe } from '../../pipes/terms.pipe.js';
   templateUrl: './link-card.component.html',
 })
 export class LinkCardComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly card = input.required<LinkCard>();
   readonly clickable = input(true);
   get linkId() {

@@ -14,15 +14,11 @@ import {
   viewChild,
   type Type,
 } from '@angular/core';
-import type { DashboardModel } from '../../../features/dashboard/types/dashboard.type.js';
-import type { HistoryModel } from '../../../features/profiles/types/profile.type.js';
-import { DashboardComponent } from '../../../features/dashboard/dashboard.component.js';
-import { ProfilesComponent } from '../../../features/profiles/profiles.component.js';
 import type { ShellFlash, ShellModel } from '../../types/shell.type.js';
 import { ShellService } from '../../services/shell.service.js';
 import { RealtimeService, type StreamUpdate } from '../../services/realtime.service.js';
 export const INITIAL_SHELL = new InjectionToken<ShellModel>('Initial site controls');
-export const INITIAL_PAGE = new InjectionToken<DashboardModel | HistoryModel>('Initial standalone page');
+export const PAGE_COMPONENT = new InjectionToken<Type<unknown>>('Standalone page component');
 @Component({
   selector: 'walltaker-app',
   standalone: true,
@@ -34,8 +30,7 @@ export const INITIAL_PAGE = new InjectionToken<DashboardModel | HistoryModel>('I
 })
 export class AppShellComponent {
   readonly state = signal(inject(INITIAL_SHELL));
-  readonly component: Type<unknown> =
-    inject(INITIAL_PAGE).kind === 'dashboard' ? DashboardComponent : ProfilesComponent;
+  readonly component = inject(PAGE_COMPONENT);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notificationsOpen = signal(false);

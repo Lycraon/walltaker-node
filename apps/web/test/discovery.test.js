@@ -98,7 +98,7 @@ async function fixture(t, options = {}) {
   router.add('GET', '/', (ctx) => renderPage(ctx, { template: 'login' }));
   const server = http.createServer(
     createApp(
-      { baseUrl: 'http://localhost', secretKeyBase: 'discovery-test', ...options },
+      { baseUrl: 'http://localhost', secretKeyBase: 'discovery-test', angularShell: false, ...options },
       { router, backend },
     ),
   );

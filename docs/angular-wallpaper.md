@@ -4,7 +4,8 @@ The individual `/links/:id` page now mounts Angular, including current-wallpaper
 preview and expansion, search/Post ID tabs, e621 filters/results/selection,
 overwrite confirmation, comments, reactions, and owner tools. Client setup,
 widget links, owner-only controls, viewers and fork notices are also retained.
-The shared header and notifications keep their existing implementation.
+The page and header now use the [Angular shared layout](angular-shell.md), without
+loading Turbo or Stimulus.
 
 ## Boundaries and permissions
 
@@ -19,7 +20,8 @@ view activity event.
 
 Existing `/links/:id` JSON clients, Turbo frame responses, embeds, the setup
 wizard and message-attachment search retain their original contracts. Only full
-individual-link pages bootstrap the new `wallpaper.js` bundle. Set
+individual-link pages bootstrap `angular-app.js` (or the compatibility
+`wallpaper.js` bundle when `WALLTAKER_ANGULAR_SHELL=false`). Set
 `WALLTAKER_ANGULAR_WALLPAPER=false` and recreate/reload the web service to restore
 the original page, independently of discovery and link-management flags.
 Embedded servers can set `angularWallpaper: false` in `createApp`.
@@ -42,11 +44,11 @@ wallpaper/
 
 It reuses the shared card, user-reference component, sanitized-text pipe and
 page client. Angular owns all page DOM and event handlers: no Stimulus controller
-or Turbo frame is needed within this feature. The signed cable elements retain
-the existing transport. Incoming card/details/viewer streams invalidate the
-authorized view model; comment streams refresh the comment list. Their HTML
-mutations are canceled before they can replace Angular-owned elements. Presence
-still uses the existing WebPresenceChannel. Listeners, subscriptions, requests
+or Turbo frame is needed. The shared realtime service subscribes directly using
+the existing signed tokens. Incoming card/details/viewer streams invalidate the
+authorized view model; comment streams refresh the comment list, queueing updates
+during a send. Incoming HTML is never inserted. Presence uses the existing
+WebPresenceChannel and rejoins the link after reconnect. Listeners, subscriptions, requests
 and timers are cleaned up with their components.
 
 The e621 component imports the same `e621_search_state.js` utility as Hotwire.

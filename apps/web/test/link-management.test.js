@@ -124,7 +124,7 @@ async function fixture(t, config = {}) {
   for (const path of ['/', '/login', '/surrender'])
     router.add('GET', path, (ctx) => renderPage(ctx, { template: 'login' }));
   const server = http.createServer(
-    createApp({ baseUrl: 'http://localhost', secretKeyBase: 'links-test', ...config }, { router, backend }),
+    createApp({ baseUrl: 'http://localhost', secretKeyBase: 'links-test', angularShell: false, ...config }, { router, backend }),
   );
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(

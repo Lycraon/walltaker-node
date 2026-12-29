@@ -3,7 +3,7 @@ import { html } from './html.js';
 import { layout, title, mascotPicker } from './layout.js';
 import { home } from './home.js';
 import { login } from './login.js';
-import { wallpaperPages, e621Input, e621Results } from './wallpaper.js';
+import { wallpaperPages, e621Input } from './wallpaper.js';
 import { wizard } from './wizard.js';
 import { profilePages } from './profiles.js';
 import { accountPages } from './accounts.js';
@@ -29,12 +29,26 @@ export function createTemplates(secretKeyBase) {
       stream,
       globalStream,
     };
-    if (view.standaloneShell && (view.dashboardApp || view.profileApp?.kind === 'history')) {
-      const model=view.dashboardApp || view.profileApp;
-      const content=view.dashboardApp ? home(view) : wallpaperPages[page](view);
+    const standaloneFeature = view.dashboardApp
+      ? 'dashboard'
+      : view.profileApp?.kind === 'history'
+        ? 'profiles'
+        : view.discovery
+          ? 'discovery'
+          : view.linkManagement
+            ? 'links'
+            : view.wallpaper
+              ? 'wallpaper'
+              : null;
+    if (view.standaloneShell && standaloneFeature) {
+      const model = view.dashboardApp || view.profileApp || view.discovery || view.linkManagement || view.wallpaper;
+      const content = view.dashboardApp ? home(view) : (wallpaperPages[page] || profilePages[page])(view);
       // A visit from a legacy page must unload its already-running runtime.
-      const headContent=html`<meta name="turbo-visit-control" content="reload" /><script type="module" src="${view.asset('angular-app.js')}"></script>`;
-      return angularLayout({...view,headContent},content,model.title,model,secretKeyBase);
+      const headContent = html`<meta name="turbo-visit-control" content="reload" /><script
+        type="module"
+        src="${view.asset('angular-app.js')}"
+      ></script>`;
+      return angularLayout({ ...view, headContent }, content, model.title, model, secretKeyBase, standaloneFeature);
     }
     if (view.profileApp) {
       if (view.profileApp.kind === 'shell') return String(profilePages[page](view));

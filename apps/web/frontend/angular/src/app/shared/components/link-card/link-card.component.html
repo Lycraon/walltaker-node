@@ -1,7 +1,9 @@
+@if (!standalone) {
 <turbo-cable-stream-source
   channel="Turbo::StreamsChannel"
   [attr.signed-stream-name]="card().signedStream"
 ></turbo-cable-stream-source>
+}
 @if (clickable()) { <a
   class="link--anchor-shade"
   [href]="card().href"

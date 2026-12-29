@@ -11,6 +11,8 @@ import {
 import { LinkCardComponent } from '../../shared/components/link-card/link-card.component.js';
 import type { LinkFields, LinkManagementModel } from './types/link-management.type.js';
 import { PageClientService } from '../../core/services/page-client.service.js';
+import { STANDALONE_ANGULAR } from '../../core/services/realtime.service.js';
+import { watchCardStreams } from '../../core/services/card-streams.js';
 
 export const INITIAL_LINKS = new InjectionToken<LinkManagementModel>('Initial link management');
 export const linkManagementPath = (path: string) => /^\/links(?:\/new|\/[^/]+\/edit)?$/.test(path);
@@ -24,10 +26,15 @@ type LinkResponse = LinkManagementModel | { redirect: string } | { ok: true };
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
-  host: { '(click)': 'follow($event)', 'data-turbo': 'false', '[attr.aria-busy]': 'busy()' },
+  host: {
+    '(click)': 'follow($event)',
+    '[attr.data-turbo]': 'standalone ? null : "false"',
+    '[attr.aria-busy]': 'busy()',
+  },
   templateUrl: './link-management.component.html',
 })
 export class LinkManagementComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly state = signal(inject(INITIAL_LINKS));
   readonly draft = signal<LinkFields>(this.state().fields || this.emptyFields());
   readonly themeEnabled = signal(!!this.draft().theme);
@@ -42,8 +49,14 @@ export class LinkManagementComponent {
   private controller?: AbortController;
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private destroyed = false;
+  private refreshQueued = false;
 
   constructor() {
+    if (this.standalone)
+      watchCardStreams(
+        () => (this.state().kind === 'list' ? this.state().cards || [] : []),
+        () => this.queueRefresh(),
+      );
     const popstate = () => void this.load(new URL(location.href));
     const leave = (event: Event) => {
       event.preventDefault();
@@ -51,28 +64,50 @@ export class LinkManagementComponent {
     };
     const stream = (event: Event) => {
       if (this.state().kind !== 'list') return;
-      const target =
-        (event as CustomEvent<{ newStream: Element }>).detail.newStream.getAttribute('target') || '';
+      const target = (event as CustomEvent<{ newStream: Element }>).detail.newStream.getAttribute('target') || '';
       if (!/^link_\d+$/.test(target) || !this.root.querySelector(`[id="${target}"]`)) return;
       event.preventDefault();
-      clearTimeout(this.refreshTimer);
-      this.refreshTimer = setTimeout(() => {
-        if (this.state().kind === 'list' && !this.busy()) void this.load(new URL(location.href), false, true);
-      }, 150);
+      this.queueRefresh();
     };
     window.addEventListener('popstate', popstate);
-    document.addEventListener('turbo:before-visit', leave);
-    document.addEventListener('turbo:before-stream-render', stream);
+    if (!this.standalone) {
+      document.addEventListener('turbo:before-visit', leave);
+      document.addEventListener('turbo:before-stream-render', stream);
+    }
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted && this.state().kind === 'list') this.queueRefresh();
+    };
+    window.addEventListener('pageshow', restored);
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.controller?.abort();
       clearTimeout(this.refreshTimer);
       window.removeEventListener('popstate', popstate);
+      window.removeEventListener('pageshow', restored);
       document.removeEventListener('turbo:before-visit', leave);
       document.removeEventListener('turbo:before-stream-render', stream);
     });
     this.root.removeAttribute('data-state');
     this.root.dataset['angularLinks'] = 'ready';
+  }
+
+  private queueRefresh() {
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      if (this.state().kind !== 'list') return;
+      if (this.busy()) {
+        this.refreshQueued = true;
+        return;
+      }
+      void this.load(new URL(location.href), false, true);
+    }, 150);
+  }
+  private idle() {
+    this.busy.set(false);
+    if (this.refreshQueued) {
+      this.refreshQueued = false;
+      this.queueRefresh();
+    }
   }
 
   private emptyFields(): LinkFields {
@@ -173,7 +208,7 @@ export class LinkManagementComponent {
         this.retryURL.set(url.href);
       }
     } finally {
-      if (!controller.signal.aborted && !this.destroyed) this.busy.set(false);
+      if (!controller.signal.aborted && !this.destroyed) this.idle();
     }
   }
   async save(event: Event) {
@@ -210,9 +245,7 @@ export class LinkManagementComponent {
         return;
       }
       if ('ok' in data) {
-        data = (
-          await this.client.request<LinkResponse>(location.href, { headers, signal: controller.signal })
-        ).data;
+        data = (await this.client.request<LinkResponse>(location.href, { headers, signal: controller.signal })).data;
         if (form.id === 'kink_form') form.reset();
       }
       if (this.destroyed || controller.signal.aborted || !('kind' in data)) return;
@@ -225,7 +258,7 @@ export class LinkManagementComponent {
       if (!this.destroyed && !controller.signal.aborted)
         this.error.set(error instanceof Error ? error.message : 'Your changes could not be saved.');
     } finally {
-      if (!this.destroyed && !controller.signal.aborted) this.busy.set(false);
+      if (!this.destroyed && !controller.signal.aborted) this.idle();
     }
   }
 }

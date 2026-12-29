@@ -1,8 +1,10 @@
+@if (!standalone) {
 @for (stream of state().streams; track stream.target) {
   <turbo-cable-stream-source
     channel="Turbo::StreamsChannel"
     [attr.signed-stream-name]="stream.signedStream"
   ></turbo-cable-stream-source>
+}
 }
 @if (error()) {
   <div class="error" role="alert"
@@ -96,7 +98,7 @@
   <div class="accent-block"
     ><div class="accent-block__charm inline"
       ><ion-icon role="presentation" name="hourglass"></ion-icon> Wallpaper was just changed
-      <a class="right-side" [href]="'/links/' + state().id + '/show_similar'" data-turbo-prefetch="false"
+      <a class="right-side" [href]="'/links/' + state().id + '/show_similar'"
         >Try another link</a
       ></div
     ></div

@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  computed,
+  effect,
   DestroyRef,
   ElementRef,
   inject,
@@ -17,24 +19,20 @@ import { CommentsComponent } from './components/comments/comments.component.js';
 import { PreviewComponent } from './components/preview/preview.component.js';
 import { WallpaperService } from './services/wallpaper.service.js';
 import type { WallpaperModel } from './types/wallpaper.type.js';
+import { RealtimeService, STANDALONE_ANGULAR } from '../../core/services/realtime.service.js';
 export const INITIAL_WALLPAPER = new InjectionToken<WallpaperModel>('Initial wallpaper');
 
 @Component({
   selector: 'walltaker-wallpaper',
   standalone: true,
-  imports: [
-    LinkCardComponent,
-    E621SearchComponent,
-    CommentsComponent,
-    PreviewComponent,
-    UserReferenceComponent,
-  ],
+  imports: [LinkCardComponent, E621SearchComponent, CommentsComponent, PreviewComponent, UserReferenceComponent],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
   templateUrl: './wallpaper.component.html',
 })
 export class WallpaperComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly state = signal(inject(INITIAL_WALLPAPER));
   readonly busy = signal(false);
   readonly error = signal('');
@@ -56,6 +54,34 @@ export class WallpaperComponent {
   private destroyed = false;
   private epoch = 0;
   constructor() {
+    let leavePresence: (() => void) | undefined;
+    if (this.standalone) {
+      const realtime = inject(RealtimeService);
+      leavePresence = realtime.viewLink(this.state().id);
+      const feeds = computed(() =>
+        JSON.stringify([
+          ...this.state().streams,
+          { target: 'link_' + this.state().id, signedStream: this.state().card.signedStream },
+        ]),
+      );
+      effect((cleanup) => {
+        const streams = JSON.parse(feeds()) as WallpaperModel['streams'];
+        const stops = streams.map((s) =>
+          realtime.subscribe(
+            s.signedStream,
+            () => {
+              if (s.target === 'link_comments_' + this.state().id) void this.comments()?.refresh();
+              else this.queueRefresh();
+            },
+            () => {
+              this.queueRefresh();
+              if (this.state().signedIn) void this.comments()?.refresh();
+            },
+          ),
+        );
+        cleanup(() => stops.forEach((stop) => stop()));
+      });
+    }
     const leave = (event: Event) => {
       event.preventDefault();
       location.assign((event as CustomEvent<{ url: string }>).detail.url);
@@ -75,11 +101,20 @@ export class WallpaperComponent {
       if (commentTarget) void this.comments()?.refresh();
       else this.queueRefresh();
     };
-    document.addEventListener('turbo:before-visit', leave);
-    document.addEventListener('turbo:before-stream-render', stream);
+    if (!this.standalone) {
+      document.addEventListener('turbo:before-visit', leave);
+      document.addEventListener('turbo:before-stream-render', stream);
+    }
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        this.queueRefresh();
+        if (this.state().signedIn) void this.comments()?.refresh();
+      }
+    };
+    window.addEventListener('pageshow', restored);
     let joined = false;
     const presence = setTimeout(() => {
-      if (window.webPresenceConsumer) {
+      if (!this.standalone && window.webPresenceConsumer) {
         window.webPresenceConsumer.viewLink(Number(this.state().id));
         joined = true;
       }
@@ -93,6 +128,8 @@ export class WallpaperComponent {
       clearTimeout(presence);
       clearInterval(timer);
       if (joined) window.webPresenceConsumer?.leaveLink();
+      leavePresence?.();
+      window.removeEventListener('pageshow', restored);
       document.removeEventListener('turbo:before-visit', leave);
       document.removeEventListener('turbo:before-stream-render', stream);
     });
@@ -102,8 +139,12 @@ export class WallpaperComponent {
   recent() {
     return !!this.state().lastChangedAt && this.now() - Date.parse(this.state().lastChangedAt!) < 120000;
   }
-  friendshipURL() { return '/friendships/new?with=' + encodeURIComponent(this.state().owner?.username || ''); }
-  e621URL() { return 'https://e621.net/posts?tags=' + encodeURIComponent(this.state().searchSuffix); }
+  friendshipURL() {
+    return '/friendships/new?with=' + encodeURIComponent(this.state().owner?.username || '');
+  }
+  e621URL() {
+    return 'https://e621.net/posts?tags=' + encodeURIComponent(this.state().searchSuffix);
+  }
   accept(model: WallpaperModel) {
     this.epoch++;
     this.controller?.abort();
@@ -195,8 +236,7 @@ export class WallpaperComponent {
       }
       this.accept(data);
     } catch (error) {
-      if (!this.destroyed)
-        this.error.set(error instanceof Error ? error.message : 'Your changes could not be saved.');
+      if (!this.destroyed) this.error.set(error instanceof Error ? error.message : 'Your changes could not be saved.');
     } finally {
       if (!this.destroyed) this.busy.set(false);
     }

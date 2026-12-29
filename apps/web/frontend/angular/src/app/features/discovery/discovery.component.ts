@@ -12,6 +12,8 @@ import { LinkCardComponent } from '../../shared/components/link-card/link-card.c
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component.js';
 import type { DiscoveryModel } from './types/discovery.type.js';
 import { PageClientService } from '../../core/services/page-client.service.js';
+import { STANDALONE_ANGULAR } from '../../core/services/realtime.service.js';
+import { watchCardStreams } from '../../core/services/card-streams.js';
 
 export const INITIAL_DISCOVERY = new InjectionToken<DiscoveryModel>('Initial discovery data');
 export const discoveryPath = (path: string) =>
@@ -24,10 +26,15 @@ export const discoveryPath = (path: string) =>
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   preserveWhitespaces: true,
-  host: { '(click)': 'follow($event)', 'data-turbo': 'false', '[attr.aria-busy]': 'busy()' },
+  host: {
+    '(click)': 'follow($event)',
+    '[attr.data-turbo]': 'standalone ? null : "false"',
+    '[attr.aria-busy]': 'busy()',
+  },
   templateUrl: './discovery.component.html',
 })
 export class DiscoveryComponent {
+  readonly standalone = inject(STANDALONE_ANGULAR);
   readonly state = signal(inject(INITIAL_DISCOVERY));
   readonly busy = signal(false);
   readonly error = signal('');
@@ -41,6 +48,15 @@ export class DiscoveryComponent {
   private destroyed = false;
 
   constructor() {
+    if (this.standalone)
+      watchCardStreams(
+        () => [
+          ...this.state().cards,
+          ...this.state().newUserCards,
+          ...this.state().groups.flatMap((group) => group.cards),
+        ],
+        () => this.queueRefresh(),
+      );
     const popstate = () => void this.load(new URL(location.href), false);
     const leave = (event: Event) => {
       event.preventDefault();
@@ -56,13 +72,20 @@ export class DiscoveryComponent {
       this.queueRefresh();
     };
     window.addEventListener('popstate', popstate);
-    document.addEventListener('turbo:before-visit', leave);
-    document.addEventListener('turbo:before-stream-render', stream);
+    if (!this.standalone) {
+      document.addEventListener('turbo:before-visit', leave);
+      document.addEventListener('turbo:before-stream-render', stream);
+    }
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) this.queueRefresh();
+    };
+    window.addEventListener('pageshow', restored);
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.controller?.abort();
       clearTimeout(this.refreshTimer);
       window.removeEventListener('popstate', popstate);
+      window.removeEventListener('pageshow', restored);
       document.removeEventListener('turbo:before-visit', leave);
       document.removeEventListener('turbo:before-stream-render', stream);
     });
@@ -126,8 +149,7 @@ export class DiscoveryComponent {
   }
   interestFilterURL() {
     return (
-      '/link_lists?' +
-      new URLSearchParams({ q: this.state().query, ...(!this.state().mine ? { filter: 'mine' } : {}) })
+      '/link_lists?' + new URLSearchParams({ q: this.state().query, ...(!this.state().mine ? { filter: 'mine' } : {}) })
     );
   }
   interestTitle(name: string) {

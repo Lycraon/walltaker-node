@@ -8,7 +8,7 @@ const serialize = require('dom-serializer').default;
 
 // Keep the existing head, assets and usable initial HTML. The pilot pages do
 // not load the legacy application bundle or include active Hotwire elements.
-export function angularLayout(view, content, title, page, secret) {
+export function angularLayout(view, content, title, page, secret, feature) {
   const doc = parseDocument(String(layout({ ...view, angularStandalone: true }, content, title)));
   let body;
   function walk(node) {
@@ -34,7 +34,7 @@ export function angularLayout(view, content, title, page, secret) {
   const children = body.children.filter((n) => n.name !== 'script');
   const root = new Element(
     'walltaker-app',
-    { 'data-state': JSON.stringify({ shell: shellModel(view, secret), page }) },
+    { 'data-state': JSON.stringify({ shell: shellModel(view, secret), page, feature }) },
     children,
   );
   children.forEach((child) => (child.parent = root));

@@ -2,8 +2,8 @@
 
 The `angular` branch starts the frontend migration with discovery. Node still
 owns HTTP routing, sessions, authorization and calls to private business services.
-The shared header, notifications, age gate, mascot controls and footer retain
-their existing implementation.
+The shared header, notifications, age gate, mascot controls and footer now use
+the [Angular shared layout](angular-shell.md), without loading Turbo or Stimulus.
 
 ## Migrated routes
 
@@ -37,18 +37,20 @@ The Angular terms pipe preserves that sanitized formatting, including allowed
 styles. Other card text uses Angular's escaped interpolation. Initial state is
 serialized in an HTML-escaped attribute, not executable inline JavaScript.
 
-Cards subscribe through the existing signed Turbo cable stream elements. The
-discovery component intercepts updates targeting visible link cards, cancels
-Turbo's HTML mutation and debounces a fresh authorized JSON request. Other
-streams, including shared header notifications, continue working normally.
+Cards subscribe directly through the shared realtime service using the existing
+signed cable tokens. Duplicate cards share a subscription. Incoming messages
+debounce a fresh authorized JSON request; their HTML is never inserted. The shared
+layout owns header notifications and presence. With `WALLTAKER_ANGULAR_SHELL=false`,
+the previous Angular island and legacy transport remain available.
 Timers, pending requests and listeners are cleaned up when the component is
 destroyed. The websocket gateway and publication protocol are unchanged.
 
 ## Build and rollout
 
 `npm run build --workspace=@walltaker/web` compiles Angular templates with `ngc`,
-then uses the Angular linker and esbuild to publish a hashed `discovery.js` in
-the existing asset manifest. Angular loads only on migrated full pages. The
+then uses the Angular linker and esbuild to publish the standalone `angular-app.js`
+and compatibility `discovery.js` in the existing asset manifest. Angular loads only
+on migrated full pages. The
 frontend watcher also watches the Angular source directory, including external
 component HTML templates. Temporary compiler
 output is removed after each build.

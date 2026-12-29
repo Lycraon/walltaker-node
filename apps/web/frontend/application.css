@@ -127,6 +127,10 @@ walltaker-profile-shell dialog.modal::backdrop { background: transparent; }
 walltaker-profile-shell dialog.modal { max-width: none; }
 
 walltaker-app, walltaker-app #title { display: contents; }
+.angular-progress-bar {
+  position: fixed; display: block; top: 0; left: 0; height: 3px;
+  background: var(--accent); z-index: 2147483647;
+}
 walltaker-app dialog.modal:not([open]) { display: none; }
 walltaker-app dialog.modal[open] { opacity: 1; pointer-events: auto; }
 walltaker-app dialog.modal::backdrop { background: transparent; }

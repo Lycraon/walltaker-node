@@ -33,6 +33,7 @@ export class CommentsComponent {
   private mutation?: AbortController;
   private destroyed = false;
   private loaded = false;
+  private refreshQueued = false;
   constructor() {
     queueMicrotask(() => {
       if (!this.destroyed) void this.refresh();
@@ -61,6 +62,10 @@ export class CommentsComponent {
     this.loaded = true;
   }
   async refresh() {
+    if (this.busy()) {
+      this.refreshQueued = true;
+      return;
+    }
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
@@ -78,6 +83,7 @@ export class CommentsComponent {
   async send(event: Event) {
     event.preventDefault();
     if (this.busy() || !this.draft().trim()) return;
+    this.controller?.abort();
     this.busy.set(true);
     this.error.set('');
     const controller = new AbortController();
@@ -99,10 +105,15 @@ export class CommentsComponent {
       this.draft.set('');
       this.unseen.set(0);
     } catch (error) {
-      if (!this.destroyed)
-        this.error.set(error instanceof Error ? error.message : 'Comment could not be sent.');
+      if (!this.destroyed) this.error.set(error instanceof Error ? error.message : 'Comment could not be sent.');
     } finally {
-      if (!this.destroyed) this.busy.set(false);
+      if (!this.destroyed) {
+        this.busy.set(false);
+        if (this.refreshQueued) {
+          this.refreshQueued = false;
+          void this.refresh();
+        }
+      }
     }
   }
 }

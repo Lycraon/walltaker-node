@@ -1,8 +1,9 @@
 # Angular link management
 
 The `angular` branch renders Your Links (`/links`), New Link (`/links/new`) and
-Edit Link (`/links/:id/edit`) with Angular. Link details, the setup wizard,
-wallpaper selection and the shared site header remain on their existing routes.
+Edit Link (`/links/:id/edit`) with Angular. These pages and individual link details
+now use the [Angular shared layout](angular-shell.md) without Turbo or Stimulus.
+The setup wizard remains on its existing implementation.
 This batch also carries over the e621 mobile layout, remembered Advanced Filters,
 and search-tag highlighting/toggling changes from `dev-ggthekitty` so the test
 deployment retains those improvements.
@@ -44,8 +45,11 @@ frontend/angular/
     ├── wallpaper.main.ts
     ├── dashboard.main.ts
     ├── profiles.main.ts
+    ├── standalone.main.ts             # shared layout and selected feature
     └── app/
-        ├── core/services/page-client.service.ts
+        ├── core/
+        │   ├── components/app-shell/   # shared layout and external template
+        │   └── services/              # page client, shell and direct realtime
         ├── shared/
         │   ├── components/link-card/       # component.ts + component.html
         │   ├── components/pagination/      # component.ts + component.html
@@ -65,7 +69,8 @@ frontend/angular/
             └── profiles/                   # viewing, interests, wallpaper histories
 ```
 
-Separate entry points load only the applicable feature bundle. Shared transport
+The standalone entry mounts the selected page within the shared layout. Separate
+feature entry points remain for shell rollback and legacy profile pages. Shared transport
 handles same-origin credentials, JSON errors and server login/rollout redirects.
 The Angular compiler checks all features and their external templates in one
 pass. `scripts/build-angular.js` links and bundles the resulting entry points;

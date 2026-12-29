@@ -29,6 +29,8 @@ type Listener = { received: (updates: StreamUpdate[]) => void; reconnect: () => 
 export class RealtimeService {
   private consumer?: Consumer;
   private presence?: Subscription;
+  private presenceReady = false;
+  private viewing: { id: string } | null = null;
   private readonly feeds = new Map<string, { listeners: Set<Listener>; subscription: Subscription }>();
   constructor() {
     const hide = () => this.consumer?.disconnect();
@@ -50,7 +52,26 @@ export class RealtimeService {
     return (this.consumer ||= createConsumer('/cable'));
   }
   trackPresence() {
-    this.presence ||= this.connection().subscriptions.create('WebPresenceChannel', {});
+    this.presence ||= this.connection().subscriptions.create('WebPresenceChannel', {
+      connected: () => {
+        this.presenceReady = true;
+        if (this.viewing) this.presence?.perform('view_link', { link_id: this.viewing.id });
+      },
+      disconnected: () => {
+        this.presenceReady = false;
+      },
+    });
+  }
+  viewLink(id: string) {
+    this.trackPresence();
+    const viewing = { id };
+    this.viewing = viewing;
+    if (this.presenceReady) this.presence?.perform('view_link', { link_id: id });
+    return () => {
+      if (this.viewing !== viewing) return;
+      this.viewing = null;
+      if (this.presenceReady) this.presence?.perform('leave_link');
+    };
   }
   subscribe(signedStream: string, received: Listener['received'], reconnect: () => void = () => {}) {
     let feed = this.feeds.get(signedStream);
