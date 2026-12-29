@@ -238,15 +238,6 @@ export function applyAppearance(doc, appearance, baseUrl) {
         ),
       );
   }
-  for (const node of doc.querySelectorAll('.profile-destination-links a,.profile-destination-label'))
-    set(
-      node,
-      'color',
-      readable(
-        colours['--link-color'] || colours['--accent'] || 'rgb(0, 0, 0)',
-        colours['--accent-bg'] || background,
-      ),
-    );
   const title = header.querySelector('#title');
   if (title) {
     for (const [selector, replacement] of [

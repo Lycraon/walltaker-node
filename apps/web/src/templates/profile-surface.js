@@ -28,7 +28,7 @@ export function prepareProfileSurface(v, content) {
   for (const stream of streams) replace(stream, '');
   markTrustedSurface(tree);
   const source = renderedProfile(v.details, v.targetUser?.advanced, { isolated: true });
-  const links = profileLinks(source, v.baseUrl, { slots: true });
+  const links = profileLinks(source, v.baseUrl);
   const placeholder = DomUtils.findOne(
     (node) => node.attribs?.['data-profile-biography-slot'] != null,
     tree.children,
@@ -46,7 +46,7 @@ export function prepareProfileSurface(v, content) {
   });
   const parsed = parseDocument(String(frame));
   const node = DomUtils.findOne((node) => node.name === 'iframe', parsed.children);
-  return { document: node.attribs.srcdoc, links: links.links, protectedHTML, subscriptions };
+  return { document: node.attribs.srcdoc, protectedHTML, subscriptions };
 }
 
 export function markTrustedSurface(tree) {
@@ -80,12 +80,10 @@ export function profileSurface(v, content) {
       data-controller="profile-content"
       data-profile-content-surface-value="true"
       data-profile-content-appearance-value="true"
-      data-profile-content-destinations-value="${JSON.stringify(prepared.links)}"
       data-profile-content-refresh-url-value="${v.surfaceRefreshUrl}"
       data-action="load->profile-content#loaded resize@window->profile-content#refreshAppearance resize@window->profile-content#positionOverlays"
     ></iframe>
     <div hidden data-profile-streams>${html([prepared.subscriptions])}</div>
-    <div class="profile-surface-overlays" data-profile-surface-overlays></div>
     ${prepared.protectedHTML ? html`<section class="profile-protected-tools" data-profile-protected-tools>${html([prepared.protectedHTML])}</section>` : empty}
     <p class="profile-surface-status" data-profile-surface-status role="status"></p>
   </section>`;

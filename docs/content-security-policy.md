@@ -59,8 +59,8 @@ The trusted profile-document and profile-preview routes use
 does not allow user-controlled frames. Trusted shell/gallery frames and the
 script-disabled formatting iframe remain. Its sandbox permits only same-origin
 access for trusted sizing/appearance inspection; it permits no scripts, forms,
-popups or top navigation. Authored links are rendered as explicit destination captions outside the
-styling boundary. The trusted parent forwards ordinary application interactions
+popups or top navigation. Authored text links stay in place and trusted parent code forwards visible text clicks.
+Image/media links and empty anchors are inert. The trusted parent forwards ordinary application interactions
 through fixed markers; the profile never gains script or form permissions. Decorative mascot/background frames have an empty
 sandbox and no script or navigation capability.
 

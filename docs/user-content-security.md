@@ -103,13 +103,13 @@ pointer/focus input. Their resource policy restricts same-host requests to
 immutable assets and signed media, and excludes application actions. Background
 images start below the trusted topbar and are never links.
 
-Every authored anchor in the styling frame is inert. Its destination appears
-in a trusted, highlighted and underlined caption next to its original position,
-with the actual destination host. Captions are overlaid outside authored CSS
-and clipped to the profile surface beneath navigation. Image links and links to an image itself
-are labelled separately. Full-surface/invisible anchors cannot make backgrounds
-clickable or obscure these destination indicators. At most 200 destinations
-are presented. The editor preview retains the explicit destination list.
+Authored text links retain their position, text and profile styling. No destination
+captions or extra link lists are added. Links containing images or media, and
+empty anchors, lose their navigation attributes at rendering time; stored source
+is unchanged. Trusted parent code forwards clicks only on visible text within a
+validated text link. CSS backgrounds, oversized empty click areas and invisible
+anchors cannot trigger that bridge. The styling frame receives no script or
+popup permissions. The editor preview uses the same link behavior.
 
 This preserves supported visual effects, including external stylesheet cascade,
 without promising arbitrary old layout tricks against trusted application UI.

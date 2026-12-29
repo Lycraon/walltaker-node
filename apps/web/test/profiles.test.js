@@ -1100,7 +1100,7 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
       #title .show-mobile{font-size:0} #title .show-mobile::after{content:"Kitty";font-size:32px} .mascot{content:url(${mascot});position:fixed;inset:0;z-index:2147483647}
       body{background-image:url(https://images.example.org/background.png)}
       .bio-card{border:3px dashed purple;color:purple} a{position:fixed;inset:0;opacity:0}
-      header .user-tools{display:none!important} .profile-destination-links{display:none!important}`;
+      header .user-tools{display:none!important}`;
     state.profiles[0].css_source = css;
     const base = new URL((await get('/users/Alice')).url).origin;
     const browser = await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
@@ -1139,10 +1139,8 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     const frame=profile.frameLocator('iframe.profile-content__frame');
     assert.equal(await frame.locator('.bio-card').evaluate(node=>getComputedStyle(node).color),'rgb(128, 0, 128)');
     assert.equal(await frame.locator('.user-content a[href]').count(),0);
-    const destination=profile.getByRole('link',{name:'Image link — destination.example.org'});
-    assert.ok(await destination.isVisible());
-    assert.equal(await destination.getAttribute('href'),'https://destination.example.org/elsewhere');
-    assert.ok((await destination.evaluate(node=>getComputedStyle(node).textDecorationLine)).includes('underline'));
+    assert.equal(await profile.locator('.profile-destination-label,.profile-destination-links,[data-profile-surface-overlays]').count(),0);
+    assert.equal(await frame.locator('[data-profile-destination-slot]').count(),0);
     assert.equal(await profile.locator('.profile-decorative-background').evaluate(node=>getComputedStyle(node).pointerEvents),'none');
     assert.equal(await profile.locator('.profile-decorative-background').getAttribute('sandbox'),'');
     await page.setViewportSize({width:390,height:850});
@@ -1160,6 +1158,58 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     assert.equal(await page.evaluate(()=>window.brandExecuted),undefined);
     assert.equal(state.requests.filter(path=>path==='/logout').length,0);
     assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
+  });
+
+test('profile text links work in place while linked images and CSS backgrounds cannot navigate',
+  {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t => {
+    const {chromium}=await import('playwright-core');
+    const {state,get}=await fixture(t);
+    state.users[0].advanced=true;
+    const original='<p><a id="text-link" href="https://destination.example.org/text">Ordinary text link</a></p><a id="image-link" href="https://destination.example.org/image"><img width="40" height="40" src="https://images.example.org/picture.png" alt="Linked picture">Image caption</a><a id="background-link" href="https://destination.example.org/background">Background text</a><a id="replacement-link" href="https://destination.example.org/replaced">Replaced text</a>';
+    state.profiles[0].content=original;
+    state.profiles[0].css_source='#background-link{display:block;width:300px;height:100px;background:purple}#replacement-link{content:url(https://images.example.org/picture.png);display:block;width:40px;height:40px}';
+    const base=new URL((await get('/users/Alice')).url).origin;
+    const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
+    t.after(()=>browser.close());
+    const context=await browser.newContext();
+    await context.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
+    await context.route('**/*',route=>{
+      if(route.request().url().startsWith(base))return route.continue();
+      if(route.request().url().startsWith('https://images.example.org/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZKZkAAAAASUVORK5CYII=','base64')});
+      if(route.request().url().startsWith('https://destination.example.org/'))return route.fulfill({contentType:'text/html',body:'Destination'});
+      return route.abort();
+    });
+    const page=await context.newPage(),opened=[];
+    context.on('page',popup=>opened.push(popup));
+    await page.goto(base+'/users/Alice');
+    const host=page.frameLocator('iframe.profile-shell__document');
+    const visual=host.frameLocator('iframe.profile-surface__frame');
+    await host.locator('header.profile-appearance').waitFor();
+    assert.equal(await host.locator('.profile-destination-label,.profile-destination-links,[data-profile-surface-overlays]').count(),0);
+    assert.equal(await visual.locator('[data-profile-destination-slot]').count(),0);
+    assert.equal(await visual.locator('#text-link').textContent(),'Ordinary text link');
+    assert.equal(await visual.locator('#image-link').getAttribute('href'),null);
+    const popupPromise=context.waitForEvent('page');
+    await visual.locator('#text-link').click();
+    const popup=await popupPromise;
+    await popup.waitForURL('https://destination.example.org/text');
+    assert.equal(await popup.evaluate(()=>window.opener),null);
+    await popup.close();
+    await visual.locator('#text-link').focus();
+    const keyboardPopupPromise=context.waitForEvent('page');
+    await page.keyboard.press('Enter');
+    const keyboardPopup=await keyboardPopupPromise;
+    await keyboardPopup.waitForURL('https://destination.example.org/text');
+    await keyboardPopup.close();
+    await visual.locator('#image-link img').click();
+    await visual.locator('#background-link').click({position:{x:250,y:80}});
+    await visual.locator('#replacement-link').click({position:{x:20,y:20}});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(opened.length,2,'only actual text activation opens a destination');
+    assert.equal(page.url(),base+'/users/Alice');
+    assert.equal(await host.locator('iframe.profile-surface__frame').getAttribute('sandbox'),'allow-same-origin');
+    assert.equal(await visual.locator('script').count(),0);
+    assert.equal(state.profiles[0].content,original);
   });
 
 test('existing stored profile corpus keeps its originals and applies safe appearance without executing content',
@@ -1185,7 +1235,7 @@ test('existing stored profile corpus keeps its originals and applies safe appear
       assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
       assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
       const content=profile.frameLocator('iframe.profile-content__frame');
-      assert.equal(await content.locator('script,object,embed,.user-content iframe,.user-content a[href],input[name=authenticity_token]').count(),0);
+      assert.equal(await content.locator('script,object,embed,.user-content iframe,.user-content a[href]:has(img),input[name=authenticity_token]').count(),0);
       if ((original.content+original.css_source).includes('--accent: #800e5a'))
         assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
       if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){

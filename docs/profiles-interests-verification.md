@@ -68,8 +68,10 @@ Home/Browse/account links retain their destinations and remain visible. Repeat
 at mobile width. Old source and editor values must remain identical.
 
 Attempt `position:fixed;inset:0;opacity:0` on an authored image link: it must have
-no href inside the styling frame, and its actual destination must appear as an
-underlined highlighted link outside the frame. Backgrounds are decorative and
+no href inside the styling frame and must not navigate. Text links must remain
+in their original positions and open when their visible text is clicked. There
+must be no destination captions, link lists or extra labels. Clicking a CSS
+background or empty part of a text link must not navigate. Backgrounds are decorative and
 noninteractive. Escaped CSS text resembling HTML must appear as text in the
 brand slot and must never create DOM elements or execute handlers. Styles that
 hide headers or editors must have no effect on the trusted controls.

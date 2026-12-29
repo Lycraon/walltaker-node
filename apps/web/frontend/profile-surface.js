@@ -22,19 +22,70 @@ const query = (root, selector) => [
   ...root.querySelectorAll(selector),
 ];
 
+// The sandbox never receives popup or script permission. Only actual text
+// clicks are forwarded by trusted parent code; CSS backgrounds stay inert.
+export function bindProfileTextLinks(doc, host) {
+  const click = (event) => {
+    const anchor = event.target.closest?.('a[data-profile-text-link]');
+    if (!anchor) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'auxclick' || !event.isTrusted) return;
+    const url = safeURL(anchor.getAttribute('href'), host.location.href);
+    if (!url || anchor.querySelector('img,video,audio,picture,source')) return;
+    const walker = doc.createTreeWalker(anchor, 4);
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      if (!text.textContent.trim() || text.parentElement.closest('style,script')) continue;
+      let visible = true;
+      for (let node = text.parentElement; node; node = node.parentElement) {
+        const style = doc.defaultView.getComputedStyle(node);
+        if (
+          Number(style.opacity) < 0.5 ||
+          style.visibility !== 'visible' ||
+          style.display === 'none' ||
+          /url\(/i.test(style.content)
+        ) {
+          visible = false;
+          break;
+        }
+      }
+      if (!visible) continue;
+      const range = doc.createRange();
+      range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 0 || rect.width > 480 || rect.height <= 0 || rect.height > 128) continue;
+        const keyboard = event.detail === 0 && doc.activeElement === anchor;
+        if (
+          keyboard ||
+          (event.clientX >= rect.left &&
+            event.clientX <= rect.right &&
+            event.clientY >= rect.top &&
+            event.clientY <= rect.bottom)
+        ) {
+          host.defaultView.open(url.href, '_blank', 'noopener,noreferrer');
+          return;
+        }
+      }
+    }
+  };
+  doc.addEventListener('click', click, true);
+  doc.addEventListener('auxclick', click, true);
+  return () => {
+    doc.removeEventListener('click', click, true);
+    doc.removeEventListener('auxclick', click, true);
+  };
+}
+
 export default class ProfileSurface {
-  constructor(frame, destinations, refreshURL) {
+  constructor(frame, refreshURL) {
     this.frame = frame;
     this.doc = frame.contentDocument;
     this.host = frame.ownerDocument;
     this.container = frame.closest('[data-profile-surface-container]');
-    this.overlay = this.container.querySelector('[data-profile-surface-overlays]');
     this.status = this.container.querySelector('[data-profile-surface-status]');
-    this.destinations = destinations;
     this.refreshURL = refreshURL;
     this.cleanups = [];
-    this.links = [];
-    this.overlay.replaceChildren();
     this.bind(this.doc);
     this.iconObserver = new MutationObserver((records) => {
       for (const record of records)
@@ -48,20 +99,6 @@ export default class ProfileSurface {
     // child has no script permission and authored data-* attributes are removed.
     this.application.register('user-reference', UserReference);
     this.application.register('dashboard-chart', DashboardChart);
-    for (const [index, destination] of destinations.entries()) {
-      const url = safeURL(destination.href, this.host.location.href);
-      if (!url) continue;
-      const link = this.host.createElement('a');
-      link.href = url.href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.referrerPolicy = 'no-referrer';
-      link.className = 'profile-destination-label';
-      link.style.textDecoration = 'underline';
-      link.textContent = `${destination.label} — ${destination.destination}`;
-      this.overlay.append(link);
-      this.links.push({ index, link });
-    }
     this.sync = () => this.position();
     this.doc.defaultView.addEventListener('scroll', this.sync, { passive: true });
     this.observer = new ResizeObserver(this.sync);
@@ -444,8 +481,6 @@ export default class ProfileSurface {
       node.style.maxWidth = Math.min(480, Math.max(100, bounds.width - box.left)) + 'px';
       node.style.maxHeight = heightLimit + 'px';
     };
-    for (const { index, link } of this.links)
-      place(link, this.doc.querySelector(`[data-profile-destination-slot="${index}"]`));
     if (this.privatePanel) {
       const slot = this.doc.querySelector('[data-profile-protected-slot="owner-tools"]');
       if (slot) {
@@ -470,6 +505,5 @@ export default class ProfileSurface {
     this.panelObserver?.disconnect();
     this.doc.defaultView?.removeEventListener('scroll', this.sync);
     for (const cleanup of this.cleanups) cleanup();
-    this.overlay.replaceChildren();
   }
 }

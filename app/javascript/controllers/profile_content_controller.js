@@ -1,9 +1,9 @@
 import { Controller } from '@hotwired/stimulus';
-import ProfileSurface from '../../../apps/web/frontend/profile-surface.js';
+import ProfileSurface, { bindProfileTextLinks } from '../../../apps/web/frontend/profile-surface.js';
 import { readAppearance, applyAppearance } from '../../../apps/web/frontend/profile-appearance.js';
 
 export default class extends Controller {
-  static values = { appearance: Boolean, surface: Boolean, destinations: Array, refreshUrl: String };
+  static values = { appearance: Boolean, surface: Boolean, refreshUrl: String };
   connect() {
     // The frame may finish loading before Stimulus attaches its load listener.
     if (this.element.contentDocument?.readyState === 'complete') this.loaded();
@@ -17,6 +17,8 @@ export default class extends Controller {
       this.surface?.position();
       return;
     }
+    this.clearTextLinks?.();
+    this.clearTextLinks = bindProfileTextLinks(body.ownerDocument, this.element.ownerDocument);
     this.loadedDocument = body.ownerDocument;
     // A script-disabled sandbox suppresses native autoplay. The trusted parent
     // can start explicitly requested, muted media without enabling child scripts.
@@ -29,7 +31,7 @@ export default class extends Controller {
     this.resize();
     this.surface?.disconnect();
     if (this.surfaceValue) {
-      this.surface = new ProfileSurface(this.element, this.destinationsValue, this.refreshUrlValue);
+      this.surface = new ProfileSurface(this.element, this.refreshUrlValue);
       const restored = Number(this.element.dataset.profileRestoreScroll || 0);
       this.element.contentWindow.scrollTo(0, restored);
     }
@@ -68,6 +70,7 @@ export default class extends Controller {
     }
   }
   disconnect() {
+    this.clearTextLinks?.();
     this.surface?.disconnect();
     this.observer?.disconnect();
     this.clearAppearance?.();

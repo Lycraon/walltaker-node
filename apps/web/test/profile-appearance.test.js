@@ -44,17 +44,22 @@ test('decorative media accepts ordinary HTTPS and signed media but cannot call a
   assert.doesNotMatch(csp, /img-src[^;]*'self'/);
   assert.match(csp, /img-src https:\/\/images.example.test;/);
 });
-test('every authored anchor is inert; image destinations become explicit trusted links', () => {
+test('text links remain in place while image, media, empty and unsafe links are inert', () => {
   const source =
-    '<a href="https://elsewhere.test/page" style="position:fixed;inset:0;opacity:0"><img src="https://images.test/a.png"></a><a href="https://images.test/a.png"><img src="https://images.test/a.png"></a><a href="/browse">Browse</a>';
+    '<a href="https://elsewhere.test/page"><img src="https://images.test/a.png">Caption</a><a href="https://images.test/a.png"><img src="https://images.test/a.png"></a><a href="/browse">Browse</a><a href="mailto:hello@example.test">Email</a><a href="/logout" style="background-image:url(image.png)"></a><a href="javascript:alert(1)">Unsafe</a><a href="/video"><video></video>Video</a>';
   const result = profileLinks(source, 'https://walltaker.test');
-  assert.equal(result.links.length, 3);
-  assert.equal(result.links[0].label, 'Image link');
-  assert.equal(result.links[0].destination, 'elsewhere.test');
-  assert.equal(result.links[1].label, 'View image');
-  assert.equal(result.links[2].href, 'https://walltaker.test/browse');
-  assert.doesNotMatch(result.source, /href=|target=/);
-  assert.ok(source.includes('href='), 'stored source is untouched');
+  const tree = parseDocument(result.source);
+  const anchors = DomUtils.findAll((node) => node.name === 'a', tree.children);
+  assert.equal(anchors[0].attribs.href, undefined);
+  assert.equal(anchors[1].attribs.href, undefined);
+  assert.equal(anchors[2].attribs.href, 'https://walltaker.test/browse');
+  assert.equal(anchors[2].attribs['data-profile-text-link'], '');
+  assert.equal(anchors[2].attribs.target, '_blank');
+  assert.equal(anchors[2].attribs.rel, 'noopener noreferrer');
+  assert.equal(anchors[3].attribs.href, 'mailto:hello@example.test');
+  for (const anchor of anchors.slice(4)) assert.equal(anchor.attribs.href, undefined);
+  assert.doesNotMatch(result.source, /destination-slot|Profile links|Image link/);
+  assert.ok(source.includes('href="/browse"'), 'stored source is untouched');
 });
 test('theme colours have measurable contrast; transparent values cannot pass', () => {
   assert.equal(contrast('rgb(255, 255, 255)', 'rgb(0, 0, 0)'), 21);
