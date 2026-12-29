@@ -42,10 +42,11 @@
     "date-fns": "4.4.0",
     "esbuild": "0.28.2",
     "hotkeys-js": "3.13.15",
+    "htmlparser2": "^12.0.0",
     "iconify-icon": "3.0.4",
     "marked": "18.1.1",
-    "sanitize-html": "2.18.1",
-    "htmlparser2": "^12.0.0"
+    "monaco-editor": "0.58.0",
+    "sanitize-html": "2.18.1"
   },
   "optionalDependencies": {
     "@typescript/typescript-linux-x64": "7.0.2"

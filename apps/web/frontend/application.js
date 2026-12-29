@@ -56,6 +56,8 @@ import markdown_editor from 'controllers/markdown_editor_controller';
 application.register('markdown-editor', markdown_editor);
 import profile_shell from 'controllers/profile_shell_controller';
 application.register('profile-shell', profile_shell);
+import profile_content from 'controllers/profile_content_controller';
+application.register('profile-content', profile_content);
 import hotkeys from 'controllers/hotkeys_controller';
 application.register('hotkeys', hotkeys);
 import wall_editor from 'controllers/wall_editor_controller';

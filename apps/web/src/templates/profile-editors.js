@@ -88,37 +88,117 @@ export function markdownEditor(v) {
   </div>`;
 }
 export function advancedEditor(v) {
-  return html`<section
-    class="wall_editor"
-    data-controller="wall-editor"
+  return html`<div
+    data-controller="hotkeys wall-editor"
+    data-hotkeys-bindings-value='{"ctrl+s, command+s": "wall-editor#save:prevent"}'
     data-wall-editor-source-url-value="${userPath(v.targetUser) + '/profile-source'}"
+    data-wall-editor-worker-url-value="${v.asset('monaco-worker.js')}"
     data-wall-editor-save-url-value="${'/users/' + v.targetUser.id}"
+    class="wall_editor"
   >
-    <p>Custom CSS and embedded frames are disabled. HTML uses the safe profile formatting allowlist.</p>
-    <div class="task-tools">
-      <a href="${userPath(v.targetUser)}">Back</a>
-      <button type="button" data-action="wall-editor#save">
-        <span data-wall-editor-target="saveBtnText">Save</span>
-      </button>
-      <a href="${userPath(v.targetUser)}/toggle_details_mode" data-turbo="false">Simple Mode</a>
-    </div>
     <p role="status" data-wall-editor-target="status">Loading original source…</p>
-    <label
-      >HTML source<textarea rows="22" spellcheck="false" data-wall-editor-target="editor"></textarea>
-    </label>
-    <label
-      >Stored CSS (disabled)<textarea
-        rows="8"
-        spellcheck="false"
-        readonly
-        data-wall-editor-target="csseditor"
-      ></textarea>
-    </label>
+
+    <div class="task-tools small">
+      <div class="left">
+        <a href="${userPath(v.targetUser)}" title="Cancel editing" class="no-underline" data-turbo="false"> Back </a>
+      </div>
+      <div class="right">
+        <a href="${userPath(v.targetUser)}/toggle_details_mode" data-turbo="false">Simple Mode</a>
+        <a href="#" data-action="click->wall-editor#save:prevent" class="no-underline button-like">
+          <span data-wall-editor-target="saveBtnText">Save</span>
+        </a>
+      </div>
+    </div>
+
     <turbo-frame
       id="wall"
-      src="${'/users/' + v.targetUser.id + '/details'}"
+      src="/users/${v.targetUser.id}/details"
       class="preview"
       data-wall-editor-target="preview"
     ></turbo-frame>
-  </section>`;
+
+    <div class="full-width editors">
+      <div class="accent-block tight-top">
+        <div class="accent-block__charm inline">
+          <ion-icon role="presentation" name="information-circle"></ion-icon>
+          <div class="split">
+            <span>${v.targetUser.username}.html</span>
+            <a href="https://www.htmldog.com/guides/html/beginner/tags/" target="_blank" rel="noopener">Learn HTML</a>
+          </div>
+        </div>
+        <textarea
+          class="editor"
+          data-wall-editor-target="editor"
+          aria-label="HTML source"
+          spellcheck="false"
+          disabled
+        ></textarea>
+        <div class="editor" data-wall-editor-target="htmlCode" hidden aria-label="HTML code editor"></div>
+        <details class="editor-hints">
+          <summary>Hints</summary>
+          <ul>
+            <li>
+              Live updating time: <br />
+              <code>&lt;relative-time datetime="2024-08-01T05:07:19Z">&lt;/relative-time></code>
+            </li>
+            <li>
+              Two columns: <br />
+              <code>&lt;div class="split">...content...&lt;/div></code>
+            </li>
+            <li>
+              <sparkly-text style="--sparkly-text-color: var(--accent);">Sparkles:</sparkly-text> <br />
+              <code>&lt;sparkly-text style="--sparkly-text-color: orange">Hello sparkles&lt;/sparkly-text></code>
+            </li>
+          </ul>
+        </details>
+      </div>
+
+      <div class="accent-block">
+        <div class="accent-block__charm inline">
+          <ion-icon role="presentation" name="information-circle"></ion-icon>
+          <div class="split">
+            <span>${v.targetUser.username}.css</span>
+            <a
+              href="https://developer.mozilla.org/en-US/docs/Learn/CSS/First_steps/Getting_started"
+              target="_blank"
+              rel="noopener"
+              >Learn CSS</a
+            >
+          </div>
+        </div>
+        <textarea
+          class="editor"
+          data-wall-editor-target="csseditor"
+          aria-label="CSS source"
+          spellcheck="false"
+          disabled
+        ></textarea>
+        <div class="editor" data-wall-editor-target="cssCode" hidden aria-label="CSS code editor"></div>
+        <details class="editor-hints">
+          <summary>Hints</summary>
+          <ul>
+            <li>
+              Accent colour: <br />
+              <code>body { --accent: #ff0000; }</code>
+            </li>
+            <li>
+              Text colour: <br />
+              <code>body { --text: #ff0000; }</code>
+            </li>
+            <li>
+              Background colour: <br />
+              <code>body { --bg: #ff0000; --accent-bg: #ff0000; }</code>
+            </li>
+            <li>
+              Style your profile content: <br />
+              <code
+                >.profile-heading { font-size: 1.5rem; }<br />
+                .profile-heading { color: var(--accent); }</code
+              >
+            </li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </div>`;
 }

@@ -23,7 +23,7 @@ Limits count Unicode code points and UTF-8 bytes independently:
 | Private message | 4,000 | 16,000 |
 | Labels/profile names | 255 | 1,020 |
 | Username | 100 | 400 |
-| Separately stored CSS, disabled | 10,000 | 40,000 |
+| Separately stored CSS | 10,000 | 40,000 |
 | Tag lists/blacklists | 10,000 | 40,000 |
 | URLs | 4,096 | 16,384 |
 
@@ -48,34 +48,51 @@ text alone is not rejected as malicious code. No user content is evaluated.
 
 ## Profile isolation and editors
 
-Arbitrary CSS is disabled. Profile rendering uses a small HTML allowlist and
-removes style tags, stylesheets, style attributes, user classes/IDs, frames,
-SVG, MathML, executable tags, forms and UI controls. Image/link schemes are
-restricted. Allowed formatting is contained inside a trusted `.user-content`
-box. It cannot style navigation, authentication, notifications, dialogs, other
-users' labels, editors or the source viewer. The Markdown editor no longer
-applies user theme variables to the surrounding interface.
+Profile HTML and CSS render in a dedicated sandboxed formatting iframe. The
+trusted page keeps navigation, authentication controls, API keys, CSRF tokens,
+notifications, reports and editors outside that document. The formatting
+allowlist retains classes, IDs, inline styles, stylesheets, layout elements,
+images and muted video. Scripts, event attributes, SVG/MathML, forms, active
+controls and nested frames remain excluded.
 
-The HTML and Markdown editors are trusted textareas. They fetch original stored values
-from the authenticated owner-only `/users/:username/profile-source` endpoint
-and assign `.value`; neither reconstructs source from rendered DOM. The
-separate CSS textarea is readonly and CSS is never applied. Safe preview uses
-the same sanitizer as public profiles. Invalid or very large existing source
-can be inspected/exported by moderators instead of rendered by the editor.
+The formatting iframe permits same-origin access for the trusted parent's size
+observer, but **never** permits scripts. An independent restrictive CSP also
+sets `script-src 'none'`, `form-action 'none'`, `frame-src 'none'`,
+`connect-src 'none'` and `worker-src 'none'`. It contains no trusted application
+scripts or account data. CSS cannot style another browsing document. Rendering
+and sizing are bounded; existing stored source is left intact.
 
-`profiles.css_source` stores CSS independently. No code interprets EDITORSPLIT
-comments. The additive migration deliberately leaves old combined source
-verbatim: automatically splitting attacker-controlled comments would corrupt
-forensic evidence. An HTML-only save preserves separately stored CSS. Raw
-HTML/CSS can be retained as inert source; only sanitized formatting is shown.
-Do not enable arbitrary styles again without a separate, appropriately
-sandboxed document, preferably on a cookieless origin.
+Resource permissions are derived from the external origins present in the
+profile plus the site's existing font providers. Same-origin resources can
+load only from `/node-assets/`, so a CSS URL or image cannot call account actions
+such as `/logout`. URLs to blocked domains are filtered in both HTML and the
+separately saved CSS. Unsupported or malformed resource URLs fail closed.
+Arbitrary CSS cannot customize the surrounding trusted site interface.
 
-The enforced [CSP](content-security-policy.md) keeps nonce-based script trust,
-`script-src-attr 'none'`, no script `unsafe-inline`/`unsafe-eval`, and the Turbo
-script guards. User frames are removed; only trusted same-origin profile
-shell/gallery frames and the explicit public wallpaper embed remain. Workers
-are disabled because text editors no longer need a remote runtime.
+The HTML editor retains its original toolbar, preview, two dark HTML/CSS code
+panels, hints and save shortcut. Monaco is pinned and bundled locally, loaded
+only for the editor, without a CDN loader or evaluated source. Its module worker
+is a local hashed asset; only the advanced edit document permits same-origin
+workers. The worker response has its own limited worker policy. Other documents
+retain `worker-src 'none'` and the application's nonce-based script policy.
+
+Both editors fetch exact original values from the authenticated owner-only
+`/users/:username/profile-source` endpoint and assign text/model values. They
+never reconstruct source from rendered DOM. CSS is editable and saves to
+`profiles.css_source` independently, retaining ownership, stale-revision,
+CSRF, content-size and concealed-character checks. A textarea fallback remains
+usable if code highlighting cannot load. The Markdown editor does not apply
+user themes to its trusted editing interface.
+
+Legacy style blocks inside HTML render only in the formatting iframe. No code
+interprets EDITORSPLIT comments or silently splits/rewrites historical source.
+An HTML-only save preserves separately stored CSS. Invalid or excessively large
+source can still be inspected/exported through the moderator source viewer.
+
+The enforced [CSP](content-security-policy.md), Turbo script guards and strict
+sanitization on ordinary application documents remain in place. The iframe
+boundary permits profile styling without allowing it to hide trusted controls
+or turn profile content into an authenticated application.
 
 ## Moderator source viewer
 

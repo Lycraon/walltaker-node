@@ -126,6 +126,7 @@ export function layout(view, content, pageTitle) {
       <head>
         <meta charset="utf-8">
         <title>${pageTitle}</title>
+        ${view.editing && view.targetUser?.advanced ? html`<meta name="turbo-visit-control" content="reload" />` : empty}
         ${view.profileDocument ? html`<base target="_top" />
         <meta name="robots" content="noindex, nofollow" />` : empty}
         <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1">

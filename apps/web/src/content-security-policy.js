@@ -1,6 +1,6 @@
 // Only trusted route code selects framing exceptions. Never accept policy or
 // nonce values from request headers, query parameters, stored HTML or backend data.
-export function contentSecurityPolicy(nonce, baseUrl, { ancestors = 'none' } = {}) {
+export function contentSecurityPolicy(nonce, baseUrl, { ancestors = 'none', codeEditor = false } = {}) {
   const socket = new URL('/cable', baseUrl);
   socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
   const framing = { none: "'none'", self: "'self'", public: '*' }[ancestors];
@@ -14,13 +14,13 @@ export function contentSecurityPolicy(nonce, baseUrl, { ancestors = 'none' } = {
     "form-action 'self'",
     `frame-ancestors ${framing}`,
     "frame-src 'self'",
-    // Inline styling is reserved for the trusted interface; user CSS is stripped.
+    // User CSS is confined to a separate script-disabled profile document.
     "style-src 'self' 'unsafe-inline' https:",
     "img-src 'self' https: http: data: blob:",
     "media-src 'self' https: http: blob:",
     "font-src 'self' https: data:",
     `connect-src 'self' ${socket.origin} https://unpkg.com https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com`,
-    "worker-src 'none'",
+    `worker-src ${codeEditor ? "'self'" : "'none'"}`,
     "manifest-src 'self'",
   ].join('; ');
 }

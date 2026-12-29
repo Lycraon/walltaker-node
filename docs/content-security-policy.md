@@ -28,12 +28,17 @@ JavaScript URLs, unnonced scripts, `eval` and the Function constructor are block
   for `/cable`, and the existing Ionicons and Iconify service origins.
   It is derived from the validated public origin, including its scheme and port.
   It does not permit arbitrary WebSocket hosts. `/e621-media` remains same-origin.
-- User CSS, stylesheets, style attributes and embedded frames are removed by the
-  profile sanitizer. Inline styles remain available to the trusted interface.
-  Wallpaper images and audio/video retain their existing sources. The style
-  permission does not apply to scripts.
-- `worker-src 'none'` disables workers; editors now use trusted textareas and do
-  not load a remote editor runtime.
+- Profile CSS, classes/IDs and formatting are confined to a dedicated sandboxed
+  iframe containing no account data or application controls. That document has
+  no script permission and its own `script-src 'none'` CSP. Forms, executable
+  content and nested frames remain removed. Same-origin resource requests are
+  limited to immutable `/node-assets/` files. Other user HTML rendered in trusted
+  documents retains the strict sanitizer. See [profile isolation](user-content-security.md).
+- Ordinary documents keep `worker-src 'none'`. The advanced editor alone permits
+  `worker-src 'self'` for its locally bundled Monaco module worker. The worker
+  asset has a limited worker policy; editor scripts retain the nonce policy
+  without script `unsafe-inline` or `unsafe-eval`. No remote editor runtime or
+  blob workers are allowed.
 
 ## Framing
 
@@ -41,8 +46,8 @@ Ordinary pages use `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 `frame-src 'self'` permits the application's profile shell and gallery previews.
 The trusted profile-document and profile-preview routes use
 `frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`; profile rendering
-does not allow user-controlled frames; only trusted same-origin shell/gallery
-frames remain.
+does not allow user-controlled frames. Trusted shell/gallery frames and the
+script-disabled formatting iframe remain.
 
 Only `/links/:id/embed` permits arbitrary external parents with
 `frame-ancestors *` and omits X-Frame-Options. It retains the complete nonce CSP,

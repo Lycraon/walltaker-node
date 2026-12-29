@@ -31,12 +31,13 @@ async function userData(ctx, value = ctx.params.username || ctx.params.id, priva
     targetUser: user,
     profile,
     details: (profile || fallback)?.content ?? user.details ?? '',
+    cssSource: (profile || fallback)?.css_source ?? '',
     isCurrent: same(user.id, ctx.auth.user?.id),
   };
 }
-async function domains(ctx, content, record = false) {
+async function domains(ctx, content, record = false, options = {}) {
   const { rules } = await ctx.call('moderation', 'domain-rules', {}),
-    result = filterProfileDomains(content, rules);
+    result = filterProfileDomains(content, rules, options);
   if (record && result.domains.length) await ctx.call('moderation', 'domain-seen', { domains: result.domains });
   return result;
 }
@@ -46,6 +47,7 @@ async function profileValues(ctx, data) {
     username: data.targetUser.username,
   });
   const filtered = await domains(ctx, data.details);
+  const css = await domains(ctx, data.cssSource, false, { stylesheet: true });
   if (
     stats.current?.past_link_id &&
     !data.graph.past_links.some((p) => same(p.id, stats.current.past_link_id))
@@ -67,6 +69,7 @@ async function profileValues(ctx, data) {
     ...data,
     orgasmForm,
     details: filtered.content,
+    profileCss: css.content,
     renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
     statistics: stats,
   };
@@ -82,7 +85,8 @@ async function renderUser(ctx, { editing = false, document = false } = {}) {
     ...(await profileValues(ctx, data)),
     editing,
     profileDocument: document,
-    csp: { profile: true, ancestors: document ? 'self' : 'none' },
+    ...(editing && data.targetUser.advanced ? { stylesheets: ['profile-code-editor.css'] } : {}),
+    csp: { profile: true, ancestors: document ? 'self' : 'none', codeEditor: editing && data.targetUser.advanced },
     ...(document ? { headers: { 'x-robots-tag': 'noindex, nofollow' } } : {}),
   });
   if (!document) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
@@ -158,8 +162,11 @@ export function addProfileRoutes(router) {
   router.add('GET', '/users/:id/details', async (ctx) => {
     const data = await userData(ctx, ctx.params.id);
     const filtered = await domains(ctx, data.details);
+    const css = await domains(ctx, data.cssSource, false, { stylesheet: true });
     return page(ctx, 'profile-details', {
       ...data,
+      details: filtered.content,
+      profileCss: css.content,
       renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
     });
   });
@@ -205,12 +212,15 @@ export function addProfileRoutes(router) {
         data.targetUser.advanced ? submitted : dumpMarkdown(submitted),
         true,
       );
+      let css;
+      if (Object.hasOwn(ctx.body.user || {}, 'css_source')) {
+        if (typeof ctx.body.user.css_source !== 'string') throw new HttpError(422, 'CSS source must be text.');
+        css = await domains(ctx, ctx.body.user.css_source, true, { stylesheet: true });
+      }
       try {
         await mutation(ctx, 'profile-content', {
           content: prepared.content,
-          ...(Object.hasOwn(ctx.body.user || {}, 'css_source')
-            ? { css_source: ctx.body.user.css_source }
-            : {}),
+          ...(css ? { css_source: css.content } : {}),
           ...(ctx.body.profile_id
             ? { profile_id: ctx.body.profile_id, profile_updated_at: ctx.body.profile_updated_at }
             : {}),
@@ -276,6 +286,7 @@ export function addProfileRoutes(router) {
       profile_id: profile.id,
     };
     const filtered = await domains(ctx, profile.content);
+    const css = await domains(ctx, profile.css_source || '', false, { stylesheet: true });
     const statistics = await ctx.call('tracker', 'statistics', {
       ...actor(ctx),
       username: ctx.auth.user.username,
@@ -285,6 +296,7 @@ export function addProfileRoutes(router) {
       profile,
       targetUser,
       details: filtered.content,
+      profileCss: css.content,
       renderedDetails: renderedProfile(filtered.content, true),
       preview: true,
       csp: { profile: true, ancestors: 'self' },

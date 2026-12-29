@@ -5,21 +5,19 @@ import { isIP } from 'node:net';
 const require = createRequire(import.meta.url);
 export const MARKDOWN_MARKER = '<!-- walltaker:markdown -->\n';
 export const markdownSource = (value) =>
-  String(value ?? '').startsWith(MARKDOWN_MARKER)
-    ? String(value).slice(MARKDOWN_MARKER.length)
-    : String(value ?? '');
+  String(value ?? '').startsWith(MARKDOWN_MARKER) ? String(value).slice(MARKDOWN_MARKER.length) : String(value ?? '');
 export const dumpMarkdown = (value) => MARKDOWN_MARKER + markdownSource(value);
 export const isMarkdown = (value) => String(value ?? '').startsWith(MARKDOWN_MARKER);
 export function markdown(value) {
   return require('marked').marked.parse(markdownSource(value), { gfm: true, breaks: true });
 }
-// Profile content is formatting, never a stylesheet or an embedded application.
-// No user classes/IDs, style attributes, external stylesheets, frames or media.
+// The default policy is for trusted application documents. Rich profile markup
+// is permitted only inside a separate, script-disabled sandbox document.
 const tags =
   'p br strong b em i u s del blockquote ul ol li dl dt dd h1 h2 h3 h4 h5 h6 hr pre code small span div table thead tbody tfoot tr th td caption a img'.split(
     ' ',
   );
-export function sanitizeProfileHTML(value) {
+export function sanitizeProfileHTML(value, { isolated = false } = {}) {
   const sanitize = require('sanitize-html');
   const source = contentPolicy.inspect(String(value ?? ''), 'profile', {
     maxCharacters: 100000,
@@ -28,40 +26,81 @@ export function sanitizeProfileHTML(value) {
     ? String(value ?? '')
     : '[Content withheld for safety; contact a moderator.]';
   return sanitize(source, {
-    allowedTags: tags,
+    allowedTags: isolated
+      ? [
+          ...tags,
+          'style',
+          'link',
+          'section',
+          'article',
+          'header',
+          'footer',
+          'aside',
+          'nav',
+          'figure',
+          'figcaption',
+          'details',
+          'summary',
+          'video',
+          'source',
+        ]
+      : tags,
+    ...(isolated ? { allowVulnerableTags: true } : {}),
     allowedAttributes: {
+      ...(isolated
+        ? {
+            '*': ['class', 'id', 'style', 'title', 'lang', 'dir'],
+            link: ['href', 'rel', 'media'],
+            video: [
+              'src',
+              'poster',
+              'autoplay',
+              'muted',
+              'loop',
+              'playsinline',
+              'controls',
+              'width',
+              'height',
+              'preload',
+            ],
+            source: ['src', 'type', 'media'],
+          }
+        : {}),
       a: ['href', 'title', 'rel', 'target'],
-      img: ['src', 'alt', 'title'],
+      img: ['src', 'alt', 'title', 'width', 'height'],
       th: ['colspan', 'rowspan'],
       td: ['colspan', 'rowspan'],
     },
     allowedSchemes: ['http', 'https', 'mailto'],
-    allowedSchemesByTag: { img: ['http', 'https'] },
+    allowedSchemesByTag: {
+      img: ['http', 'https'],
+      video: ['http', 'https'],
+      source: ['http', 'https'],
+      link: ['http', 'https'],
+    },
     allowProtocolRelative: false,
-    nonTextTags: [
-      'style',
-      'script',
-      'textarea',
-      'option',
-      'iframe',
-      'svg',
-      'math',
-      'object',
-      'template',
-      'noscript',
-    ],
-    transformTags: { a: sanitize.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }) },
+    nonTextTags: ['style', 'script', 'textarea', 'option', 'iframe', 'svg', 'math', 'object', 'template', 'noscript'],
+    transformTags: {
+      a: sanitize.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }),
+      link: (tagName, attributes) => ({
+        tagName,
+        attribs: {
+          href: attributes.href || '',
+          rel: 'stylesheet',
+          ...(attributes.media ? { media: attributes.media } : {}),
+        },
+      }),
+      video: sanitize.simpleTransform('video', { muted: '' }),
+    },
   });
 }
-export function renderedProfile(content, advanced) {
-  if (!String(content || '').trim())
-    return '<blockquote><small>No profile description... yet!</small></blockquote>';
-  if (!contentPolicy.inspect(String(content || ''), 'profile').valid)
+export function renderedProfile(content, advanced, options = {}) {
+  if (!String(content || '').trim()) return '<blockquote><small>No profile description... yet!</small></blockquote>';
+  if (!contentPolicy.inspect(String(content || ''), 'profile', { maxCharacters: 100000, maxBytes: 400000 }).valid)
     return '<p>Content withheld for safety; contact a moderator.</p>';
-  if (isMarkdown(content))
-    return '<blockquote>' + sanitizeProfileHTML(markdown(content), { advanced: false }) + '</blockquote>';
-  if (advanced) return sanitizeProfileHTML(content);
-  const sanitized = sanitizeProfileHTML(content, { advanced: false });
+  if (isMarkdown(content)) return '<blockquote>' + sanitizeProfileHTML(markdown(content), options) + '</blockquote>';
+  if (advanced) return sanitizeProfileHTML(content, options);
+  const sanitized = sanitizeProfileHTML(content, options);
   return (
     '<blockquote>' +
     sanitized
@@ -100,7 +139,7 @@ function hostname(value) {
     return null;
   }
 }
-export function filterProfileDomains(content, rules = []) {
+export function filterProfileDomains(content, rules = [], { stylesheet = false } = {}) {
   const domains = new Set(),
     blockedDomains = new Set();
   function blocked(value) {
@@ -144,7 +183,8 @@ export function filterProfileDomains(content, rules = []) {
     return serialize(document);
   }
   let filtered = String(content ?? '');
-  if (isMarkdown(filtered)) {
+  if (stylesheet) filtered = css(filtered);
+  else if (isMarkdown(filtered)) {
     let source = markdownSource(filtered);
     const marked = require('marked').marked,
       tokens = marked.lexer(source, { gfm: true, breaks: true }),

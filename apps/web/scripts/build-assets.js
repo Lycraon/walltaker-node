@@ -60,6 +60,9 @@ export async function buildAssets() {
       const logicalName = entry.split('/').pop();
 
       assets[logicalName] = filename;
+      if (info.cssBundle && entry.endsWith('/application.js')) {
+        assets['profile-code-editor.css'] = relative(outputRoot, resolve(webRoot, info.cssBundle)).split('\\').join('/');
+      }
     } else {
       // Chunks and other generated files are registered by their output path.
       assets[filename] = filename;

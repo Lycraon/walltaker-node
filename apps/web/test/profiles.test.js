@@ -2,6 +2,7 @@ import copy from './fixtures/original-copy.json' with { type: 'json' };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { parseDocument, DomUtils } from 'htmlparser2';
 import { createApp } from '../src/app.js';
 import { Router } from '../src/router.js';
 import { addProfileRoutes } from '../src/profile-routes.js';
@@ -16,6 +17,11 @@ import {
   normalizeHostname,
 } from '../src/profile-content.js';
 
+const formattingDocuments = (body) => DomUtils.findAll(
+  node => node.name === 'iframe' && node.attribs?.class === 'profile-content__frame',
+  parseDocument(body).children,
+).map(node => node.attribs.srcdoc);
+
 const now = new Date().toISOString();
 const post = (fields) => ({
   method: 'POST',
@@ -24,6 +30,7 @@ const post = (fields) => ({
 });
 async function fixture(t, { anonymous = false } = {}) {
   const state = {
+    requests: [],
     calls: [],
     anonymous,
     users: [
@@ -163,6 +170,7 @@ async function fixture(t, { anonymous = false } = {}) {
       if (op === 'profile-content') {
         if (input.expected_advanced !== state.users[0].advanced) throw new HttpError(409, 'Mode changed');
         state.profiles.find((p) => p.id === state.users[0].profile_id).content = input.content;
+        if (Object.hasOwn(input, 'css_source')) state.profiles.find((p) => p.id === state.users[0].profile_id).css_source = input.css_source;
       }
       if (op === 'profile-mode') {
         state.users[0].advanced = !state.users[0].advanced;
@@ -241,7 +249,7 @@ async function fixture(t, { anonymous = false } = {}) {
   addModerationRoutes(router);
   const server = http.createServer(
     createApp(
-      { baseUrl: 'http://localhost', secretKeyBase: 'profile-tests', backendUrl: 'http://localhost' },
+      { baseUrl: 'http://localhost', allowedHosts: ['localhost', '127.0.0.1'], secretKeyBase: 'profile-tests', backendUrl: 'http://localhost' },
       {
         router,
         backend,
@@ -252,6 +260,7 @@ async function fixture(t, { anonymous = false } = {}) {
       },
     ),
   );
+  server.on('request', request => state.requests.push(request.url));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(
     () =>
@@ -308,7 +317,7 @@ test('custom profile content stays inside its document and report controls remai
   assert.equal(document.headers.get('x-frame-options'), 'SAMEORIGIN');
   const content = await document.text();
   assert.match(content, /<base\s+target="_top"\s*\/?>/);
-  assert.match(content, /<h1>Original/);
+  assert.match(formattingDocuments(content)[0], /<h1>Original/);
   assert.doesNotMatch(content, /OWNER-KEY/);
   assert.equal((await get('/users/Alice/edit')).headers.get('location'), '/login');
   assert.equal((await get('/profiles')).headers.get('location'), '/login');
@@ -453,7 +462,7 @@ test('style previews have an independent identity without Evil’s real relation
   assert.equal(response.status, 200);
   const body = await response.text();
   assert.match(body, /BrightFeather/);
-  assert.match(body, />Shared<\/div>/);
+  assert.match(formattingDocuments(body)[0], />Shared<\/div>/);
   assert.doesNotMatch(
     body,
     /user-leash|user-kennel|REAL-LEASH-FLAIR|REAL-USER-ICON|Currently viewing|\/mod_tools\/users\/assume\/|Edit my details|OWNER-KEY/,
@@ -564,7 +573,7 @@ test('profile sanitization retains layouts but strips scripts, handlers and unsa
   assert.doesNotMatch(html, /iframe/);
   assert.equal(dumpMarkdown('x'.repeat(50001)).length, MARKDOWN_MARKER.length + 50001);
 });
-test('all profile CSS is disabled while ordinary content remains readable', () => {
+test('trusted-page sanitization strips CSS while ordinary content remains readable', () => {
   const css = 'html {scroll-behavior: smooth} :root {--accent: #800e5a} .details {border: 3px solid var(--accent)}';
   const source = '<div class="details" style="scroll-behavior: smooth">Biography</div><style>' + css + '</style>';
   const rendered = renderedProfile(source, true);
@@ -584,7 +593,7 @@ test('all profile CSS is disabled while ordinary content remains readable', () =
     assert.match(dangerous, /<p>Biography<\/p>/);
   }
 });
-test('stored CSS never reaches document, details, community preview or editor markup', async (t) => {
+test('stored CSS is confined to sandboxed formatting documents across public and preview routes', async (t) => {
   const { state, get } = await fixture(t);
   const css = 'html {scroll-behavior: smooth} :root {--accent: #800e5a} .details {border: 3px solid var(--accent)}';
   const source =
@@ -604,8 +613,18 @@ test('stored CSS never reaches document, details, community preview or editor ma
     });
     assert.equal(response.status, 200, path);
     const body = await response.text();
-    assert.ok(!body.includes(css), path + ' must not apply stored CSS');
-    assert.doesNotMatch(body, /style="scroll-behavior: smooth"/);
+    const fragments = formattingDocuments(body);
+    assert.equal(fragments.length, path.endsWith('/edit') ? 0 : 1);
+    if (path.endsWith('/edit')) { assert.ok(!body.includes(css)); continue; }
+    assert.match(fragments[0], /script-src 'none'/);
+    assert.ok(fragments[0].includes(css), 'original CSS is restored inside the isolated document');
+    const outer = parseDocument(body);
+    const profileFrames = DomUtils.findAll(node => node.name === 'iframe', outer.children);
+    for (const frame of profileFrames) {
+      assert.doesNotMatch(frame.attribs.sandbox, /allow-scripts/);
+      delete frame.attribs.srcdoc;
+    }
+    assert.ok(!DomUtils.getOuterHTML(outer).includes(css), path + ' must keep CSS out of trusted markup');
   }
   assert.equal(state.profiles[0].content, source);
   const original = await get('/users/Alice/profile-source');
@@ -641,6 +660,7 @@ test('native profile editors and style pages preserve original static paragraph 
   const u = { id: 7, username: 'Alice', set_count: 10, advanced: false, profile_id: 41 },
     p = { id: 41, user_id: 7, name: 'Style', content: '', public: true, updated_at: now };
   const v = {
+    baseUrl: 'http://localhost',
     user: u,
     targetUser: u,
     profile: p,
@@ -785,16 +805,20 @@ test('editor loads original source as text and cannot be hidden by stored CSS',
     const editor = page.locator('[data-wall-editor-target="editor"]');
     await page.waitForFunction(() => !document.querySelector('[data-wall-editor-target="editor"]').disabled);
     assert.equal(await editor.inputValue(), source);
-    assert.ok(await editor.isVisible());
+    await page.locator('[data-wall-editor-target=htmlCode] .monaco-editor').waitFor();
+    assert.ok(await page.locator('[data-wall-editor-target=htmlCode]').isVisible());
     assert.ok(await page.locator('body > header').isVisible());
     assert.equal(await page.locator('[data-wall-editor-target="csseditor"]').inputValue(), state.profiles[0].css_source);
-    assert.equal(await page.locator('iframe').count(), 0);
+    assert.equal(await page.locator('iframe.profile-content__frame').count(), 1);
+    assert.doesNotMatch(await page.locator('iframe.profile-content__frame').getAttribute('sandbox'), /allow-scripts/);
     assert.equal(await page.evaluate(() => window.sourceRan), undefined);
     await page.goto(base + '/users/Alice');
     const profile = page.frameLocator('iframe.profile-shell__document');
-    await profile.locator('.user-content').first().waitFor();
+    const formatting = profile.frameLocator('iframe.profile-content__frame');
+    await formatting.locator('.user-content').first().waitFor({ state: 'attached' });
     assert.ok(await profile.locator('body > header').isVisible());
-    assert.equal(await profile.locator('.user-content iframe, .user-content style, .user-content svg').count(), 0);
+    assert.equal(await formatting.locator('.user-content iframe, .user-content script, .user-content svg').count(), 0);
+    assert.ok(await profile.locator('[title=\"Edit my details\"]').isVisible());
     assert.equal(state.profiles[0].content, source, 'rendering must preserve original database source');
 
     state.users[0].advanced = false;
@@ -808,3 +832,124 @@ test('editor loads original source as text and cannot be hidden by stored CSS',
     assert.ok(await page.locator('body > header').isVisible());
     assert.equal(await page.evaluate(() => window.sourceRan), undefined);
   });
+
+test('isolated profile formatting retains styling while scripts, controls and active attributes stay forbidden', () => {
+  const source = '<style>.bio {color:purple}</style><section id="bio" class="bio" style="padding:12px" onclick="alert(1)">Hello</section><script>alert(1)</script><form><input name="password"></form><iframe src="https://example.com"></iframe>';
+  const safe = sanitizeProfileHTML(source, { isolated: true });
+  assert.match(safe, /<style>\.bio/);
+  assert.match(safe, /id="bio" class="bio" style="padding:12px"/);
+  assert.doesNotMatch(safe, /<script|onclick|<form|<input|<iframe/);
+  assert.doesNotMatch(sanitizeProfileHTML(source), /<style|style=|class=|id=/);
+});
+
+test('CSS saves independently, filters blocked stylesheet domains and keeps source available to its owner', async (t) => {
+  const { state, get } = await fixture(t);
+  state.users[0].advanced = true;
+  const response = await get('/users/7', post({
+    _method: 'patch', 'user[details]': '<div class="bio">Styled biography</div>',
+    'user[css_source]': '.bio{color:purple;background:url(https://blocked.invalid/image.png)}',
+  }));
+  assert.equal(response.status, 303);
+  assert.match(state.profiles[0].css_source, /color:purple/);
+  assert.doesNotMatch(state.profiles[0].css_source, /blocked\.invalid/);
+  const source = await (await get('/users/Alice/profile-source')).json();
+  assert.equal(source.css_source, state.profiles[0].css_source);
+  const document = await get('/users/Alice/profile-document', {headers:{'sec-fetch-dest':'iframe'}});
+  const formatted = formattingDocuments(await document.text())[0];
+  assert.match(formatted, /\.bio\{color:purple/);
+  assert.doesNotMatch(formatted, /OWNER-KEY-SENTINEL|name="csrf-token"|name="authenticity_token"/);
+});
+
+test('the restored editor uses local code assets and permits only its local worker', async (t) => {
+  const { state, get } = await fixture(t);
+  state.users[0].advanced = true;
+  const response = await get('/users/Alice/edit');
+  const body = await response.text();
+  assert.match(body, /Alice\.html/);
+  assert.match(body, /Alice\.css/);
+  assert.match(body, /full-width editors/);
+  assert.match(body, /Learn HTML/);
+  assert.match(body, /Learn CSS/);
+  assert.match(body, /data-wall-editor-worker-url-value="\/node-assets\/monaco-worker-/);
+  assert.match(body, /application-[A-Z0-9]+\.css/);
+  assert.match(response.headers.get('content-security-policy'), /worker-src 'self'/);
+  assert.doesNotMatch(response.headers.get('content-security-policy'), /script-src[^;]*unsafe-(inline|eval)/);
+  assert.match((await get('/users/Alice')).headers.get('content-security-policy'), /worker-src 'none'/);
+});
+
+test('restored CSS renders in a sandbox, cannot hide trusted controls or request authenticated actions, and the editor saves it',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content = '<div class="bio-card">Readable profile</div>';
+    state.profiles[0].css_source = '.bio-card{color:rgb(120,40,160);border:3px solid rgb(120,40,160);padding:16px} header,.wall_editor{display:none!important} .intrusion{position:fixed;inset:0;z-index:2147483647} body{background-image:url(/logout)}';
+    const base = new URL((await get('/users/Alice/edit')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args:['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport:{width:1440,height:1100} });
+    const pageErrors = [], workers = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('worker', worker => workers.push(worker.url()));
+    page.on('dialog', dialog => dialog.accept());
+    await page.addInitScript(() => localStorage.setItem('age','true'));
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    await page.goto(base + '/users/Alice');
+    const profile = page.frameLocator('iframe.profile-shell__document');
+    const content = profile.frameLocator('iframe.profile-content__frame');
+    await content.locator('.bio-card').waitFor();
+    assert.equal(await content.locator('.bio-card').evaluate(node => getComputedStyle(node).color), 'rgb(120, 40, 160)');
+    assert.ok(await profile.locator('body > header').isVisible());
+    assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+    assert.equal(await content.locator('meta[name="csrf-token"],input[name="authenticity_token"]').count(),0);
+    assert.equal(state.requests.filter(path => path === '/logout').length,0,'profile resources cannot call authenticated application actions');
+    assert.match(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    assert.doesNotMatch(await content.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    await page.goto(base + '/users/Alice/edit');
+    await page.locator('[data-wall-editor-target="cssCode"] .monaco-editor').waitFor();
+    assert.ok(await page.locator('body > header').isVisible());
+    assert.ok(await page.locator('[data-wall-editor-target="htmlCode"]').isVisible());
+    await page.locator('[data-wall-editor-target="cssCode"] .monaco-editor').click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.insertText('.bio-card { color: rgb(10, 80, 120); }');
+    await page.locator('[data-wall-editor-target="saveBtnText"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-wall-editor-target="saveBtnText"]').textContent === 'Saved!');
+    assert.equal(state.profiles[0].css_source, '.bio-card { color: rgb(10, 80, 120); }');
+    assert.ok(workers.every(url => url.startsWith(base + '/node-assets/')));
+    assert.deepEqual(pageErrors, []);
+    if (process.env.WALLTAKER_TEST_ARTIFACT_DIR) {
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR, {recursive:true});
+      await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR + '/restored-editor.png',fullPage:true});
+      if (process.env.WALLTAKER_PROFILE_SNAPSHOT) {
+        const { readFile } = await import('node:fs/promises');
+        const original = JSON.parse(await readFile(process.env.WALLTAKER_PROFILE_SNAPSHOT, 'utf8'));
+        state.profiles[0].content = original.content;
+        state.profiles[0].css_source = original.css_source || '';
+        await page.goto(base + '/users/Alice');
+        const frame = page.frameLocator('iframe.profile-shell__document').frameLocator('iframe.profile-content__frame');
+        await frame.locator('.details').waitFor({state:'attached'});
+        assert.equal(await frame.locator('style').count() >= 2, true);
+        await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR + '/ggthekitty-isolated-preview.png',fullPage:true});
+      }
+    }
+  });
+
+
+test('CSS source cannot terminate its style element or expose trusted account data', async () => {
+  const { profileFormatting } = await import('../src/templates/profile-formatting.js');
+  const body = String(profileFormatting({
+    baseUrl: 'https://example.test', asset: name => '/node-assets/' + name,
+    targetUser: {username:'Alice',advanced:true}, details:'<p>Safe content</p>',
+    profileCss:'p::after{content:"</style><script>top.pwned=true</script>"} .probe{background:url(https://example.test:8443/logout)} .image{background:url(https://media.example.org/a.png)}',
+    csrf:'PRIVATE-CSRF-SENTINEL', user:{api_key:'PRIVATE-KEY-SENTINEL'},
+  }));
+  const source = formattingDocuments(body)[0];
+  const doc = parseDocument(source);
+  assert.equal(DomUtils.findAll(node => node.name === 'script',doc.children).length,0);
+  assert.doesNotMatch(source,/PRIVATE-CSRF-SENTINEL|PRIVATE-KEY-SENTINEL/);
+  assert.ok(source.includes('\\3c /style>'));
+  const policy = DomUtils.findOne(node => node.name === 'meta' && node.attribs['http-equiv'] === 'Content-Security-Policy',doc.children).attribs.content;
+  assert.doesNotMatch(policy,/example\.test:8443/);
+  assert.match(policy,/https:\/\/media\.example\.org/);
+});

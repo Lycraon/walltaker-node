@@ -9,11 +9,11 @@ import {
   timeAgo,
   plural,
   safeUrl,
-  profileMarkup,
   json,
 } from './html.js';
 import { card, kinkList } from './wallpaper.js';
 import { markdownEditor, advancedEditor } from './profile-editors.js';
+import { profileFormatting } from './profile-formatting.js';
 import { orgasmForm, pledgePanel } from './tracker.js';
 const same = (a, b) => a != null && b != null && String(a) === String(b);
 const csrf = (v) => hidden('authenticity_token', v.csrf);
@@ -342,7 +342,7 @@ export function userPage(v) {
                         </div>
                       </div>`
                     : empty
-                }${profileMarkup(v.renderedDetails)}
+                }${profileFormatting(v)}
               </div>
               ${pastLinks(v, recent)}${recent.length ? html`<a href="${userPath(u)}/history" class="small see-all-past-wallpapers">See past 50 wallpapers ${icon('arrow-forward')}</a>` : empty}
               ${
@@ -620,7 +620,7 @@ export function shell(v) {
 export const profilePages = {
   'profile-shell': shell,
   'profile-user': userPage,
-  'profile-details': (v) => html`<turbo-frame id="wall">${profileMarkup(v.renderedDetails)}</turbo-frame>`,
+  'profile-details': (v) => html`<turbo-frame id="wall">${profileFormatting(v)}</turbo-frame>`,
   'profile-styles': styles,
   'profile-style': style,
   'profile-sharing': (v) =>
