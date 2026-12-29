@@ -1020,7 +1020,7 @@ test('profile images, CSS and muted background video load through the signed str
       return video && video.readyState >= 2 && !video.paused && video.currentTime > 0;
     },null,{timeout:15000});
     const content = page.frameLocator('iframe.profile-shell__document').frameLocator('iframe.profile-content__frame');
-    assert.ok(await content.locator('img').evaluate(img=>img.complete && img.naturalWidth===1));
+    assert.ok(await content.locator('.user-content img').evaluate(img=>img.complete && img.naturalWidth===1));
     assert.ok((await content.locator('.bio-card').evaluate(node=>getComputedStyle(node).backgroundImage)).includes('/e621-media?token='));
     assert.equal(await content.locator('video').getAttribute('crossorigin'),'anonymous');
     assert.equal(await content.locator('script').count(),0);
@@ -1085,3 +1085,99 @@ test('CSS source cannot terminate its style element or expose trusted account da
   assert.doesNotMatch(policy,/example\.test:8443/);
   assert.match(policy,/https:\/\/media\.example\.org/);
 });
+
+
+test('legacy palettes, generated titles and mascot replacements cross the boundary only as trusted appearance values',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const mascot = 'https://images.example.org/mascot.png';
+    state.profiles[0].content = '<div class="bio-card">Original styled content</div><a href="https://destination.example.org/elsewhere"><img src="https://images.example.org/picture.png" alt="Picture"></a>';
+    const css = `:root:not(.force-light){--bg:#212121;--accent-bg:#2b2b2b;--accent:#800e5a;--text:#ffffff;--link-color:#ffffff}
+      #title .show-desktop{font-size:0} #title .show-desktop::after{content:"Kittytaker";font-size:48px;font-family:Georgia}
+      #title .show-mobile{font-size:0} #title .show-mobile::after{content:"Kitty";font-size:32px} .mascot{content:url(${mascot});position:fixed;inset:0;z-index:2147483647}
+      body{background-image:url(https://images.example.org/background.png)}
+      .bio-card{border:3px dashed purple;color:purple} a{position:fixed;inset:0;opacity:0}
+      header .user-tools{display:none!important} .profile-destination-links{display:none!important}`;
+    state.profiles[0].css_source = css;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
+    t.after(()=>browser.close());
+    const page = await browser.newPage({viewport:{width:1440,height:1000},colorScheme:'dark'});
+    const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+    await page.addInitScript(()=>{ try { localStorage.setItem('age','true'); } catch {} });
+    await page.route('**/*',route => {
+      if (route.request().url().startsWith(base)) return route.continue();
+      if (route.request().url().startsWith('https://images.example.org/')) return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZKZkAAAAASUVORK5CYII=','base64')});
+      return route.abort();
+    });
+    await page.goto(base+'/users/Alice');
+    const profile = page.frameLocator('iframe.profile-shell__document');
+    await profile.locator('header.profile-appearance').waitFor();
+    assert.equal((await profile.locator('#title .show-desktop').textContent()).trim(),'Kittytaker');
+    assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
+    const replacement=profile.locator('#title iframe.profile-custom-mascot').first();
+    assert.ok((await replacement.getAttribute('srcdoc')).includes(mascot));
+    assert.equal(await replacement.getAttribute('sandbox'),'');
+    assert.equal(await replacement.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+    assert.equal(await profile.locator('header h1 > a').getAttribute('href'),'/');
+    assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
+    assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+    const frame=profile.frameLocator('iframe.profile-content__frame');
+    assert.equal(await frame.locator('.bio-card').evaluate(node=>getComputedStyle(node).color),'rgb(128, 0, 128)');
+    assert.equal(await frame.locator('.user-content a[href]').count(),0);
+    const destination=profile.getByRole('link',{name:'Image link — destination.example.org'});
+    assert.ok(await destination.isVisible());
+    assert.equal(await destination.getAttribute('href'),'https://destination.example.org/elsewhere');
+    assert.ok((await destination.evaluate(node=>getComputedStyle(node).textDecorationLine)).includes('underline'));
+    assert.equal(await profile.locator('.profile-decorative-background').evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+    assert.equal(await profile.locator('.profile-decorative-background').getAttribute('sandbox'),'');
+    await page.setViewportSize({width:390,height:850});
+    await profile.locator('#title .show-mobile').waitFor({state:'visible'});
+    assert.equal((await profile.locator('#title .show-mobile').textContent()).trim(),'Kitty');
+    assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
+    assert.equal(state.profiles[0].css_source,css);
+    assert.deepEqual(errors,[]);
+    state.profiles[0].css_source = `#title .show-desktop{font-size:0} #title .show-desktop::after{font-size:48px;content:'<img src=x onerror=top.brandExecuted=true>'} header{display:none!important} body{background-image:url(/logout)}`;
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto(base+'/users/Alice');
+    await profile.locator('header.profile-appearance').waitFor();
+    assert.ok((await profile.locator('#title .show-desktop').textContent()).includes('<img src=x onerror=top.brandExecuted=true>'));
+    assert.equal(await profile.locator('header img[src="x"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.brandExecuted),undefined);
+    assert.equal(state.requests.filter(path=>path==='/logout').length,0);
+    assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
+  });
+
+test('existing stored profile corpus keeps its originals and applies safe appearance without executing content',
+  { skip: !process.env.WALLTAKER_PROFILE_CORPUS || !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { readFile } = await import('node:fs/promises');
+    const { chromium } = await import('playwright-core');
+    const corpus = JSON.parse(await readFile(process.env.WALLTAKER_PROFILE_CORPUS,'utf8'));
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
+    t.after(()=>browser.close());
+    const page = await browser.newPage({viewport:{width:1440,height:1000},colorScheme:'dark'});
+    const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+    await page.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
+    await page.route('**/*',route=>route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const original of corpus) {
+      state.profiles[0].content = original.content;
+      state.profiles[0].css_source = original.css_source || '';
+      await page.goto(base+'/users/Alice');
+      const profile=page.frameLocator('iframe.profile-shell__document');
+      await profile.locator('header.profile-appearance').waitFor();
+      assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
+      assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+      const content=profile.frameLocator('iframe.profile-content__frame');
+      assert.equal(await content.locator('script,form,object,embed,.user-content iframe,.user-content a[href]').count(),0);
+      if ((original.content+original.css_source).includes('--accent: #800e5a'))
+        assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
+      assert.equal(state.profiles[0].content, original.content);
+      assert.equal(state.profiles[0].css_source, original.css_source || '');
+    }
+    assert.deepEqual(errors,[]);
+  });

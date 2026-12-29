@@ -19,9 +19,9 @@ lightweight template/HTTP tests and disposable live accounts.
 | Public profile shell         | `/users/USERNAME`                      | Own/other/signed-out profiles; the profile document fills the page and Report remains outside custom CSS.                                                                               |
 | Profile document             | `/users/USERNAME/profile-document`     | Loads inside the profile iframe. Direct top-level visits redirect to the profile shell. Check safe biography formatting, links, history thumbnails, chart, interests and own-user controls. User CSS is disabled. |
 | Profile editor               | `/users/USERNAME/edit`                 | Own account only. Original toolbar, Markdown formatting, theme colours, character count, Save and Cancel.                                                                               |
-| HTML editor                  | Use **HTML Mode** on the editor        | Original HTML loads through the authenticated source endpoint into a textarea; Save refreshes the sanitized preview. Stored CSS is separate, readonly, and disabled.                                               |
+| HTML editor                  | Use **HTML Mode** on the editor        | Original HTML loads through the authenticated source endpoint into a textarea; Save refreshes the sanitized preview. CSS loads separately into the local code editor and renders only in the script-disabled preview sandbox.                                               |
 | Simple editor                | Use **Simple Mode**                    | Switching modes preserves content. Entered Markdown renders correctly after saving.                                                                                                     |
-| Details preview frame        | `/users/USER_ID/details`               | Normally loaded by the HTML editor; safe formatting renders; stylesheets, style attributes and frames are absent.                                                                                                            |
+| Details preview frame        | `/users/USER_ID/details`               | Normally loaded by the HTML editor; HTML/CSS render inside the script-disabled formatting sandbox; preview styling cannot affect the editor or navigation.                                                                                                            |
 | Style manager                | Inside `/users/USERNAME/edit`          | Select, New, Rename and Delete styles; delete dialog; existing style remains recoverable when installing another.                                                                       |
 | Share style                  | Public checkbox in the style manager   | Toggle in place; refreshed checkbox and public gallery reflect the current state.                                                                                                       |
 | Public style gallery         | `/profiles`                            | Names, authors, update times, usage counts, preview iframes, pagination and empty state. Requires login, as before.                                                                     |
@@ -57,3 +57,24 @@ administration are now native too; see the
 - Style rename/share/preview/install/create/select/delete and ownership rejection.
 - Kink add/star/unstar/remove, By Kinks browsing/filtering and API-key rotation.
 - Temporary users, profiles, links, interests, domain rules and sessions removed.
+
+
+## Legacy appearance compatibility
+
+Verify a style using `:root:not(.force-light)` palette variables,
+`.mascot { content: url(...) }`, and `#title .show-desktop::after` branding.
+The topbar should show the interpreted palette, mascot and custom name, while
+Home/Browse/account links retain their destinations and remain visible. Repeat
+at mobile width. Old source and editor values must remain identical.
+
+Attempt `position:fixed;inset:0;opacity:0` on an authored image link: it must have
+no href inside the styling frame, and its actual destination must appear as an
+underlined highlighted link outside the frame. Backgrounds are decorative and
+noninteractive. Escaped CSS text resembling HTML must appear as text in the
+brand slot and must never create DOM elements or execute handlers. Styles that
+hide headers or editors must have no effect on the trusted controls.
+
+`WALLTAKER_PROFILE_CORPUS` can point to a private JSON array of stored
+`{id,content,css_source}` values to exercise the browser compatibility regression.
+It requires `WALLTAKER_TEST_BROWSER`. Obtain it with a read-only query and never
+commit profile snapshots or change originals merely to run these checks.

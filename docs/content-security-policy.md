@@ -56,7 +56,11 @@ Ordinary pages use `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 The trusted profile-document and profile-preview routes use
 `frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`; profile rendering
 does not allow user-controlled frames. Trusted shell/gallery frames and the
-script-disabled formatting iframe remain.
+script-disabled formatting iframe remain. Its sandbox permits only same-origin
+access for trusted sizing/appearance inspection; it permits no scripts, forms,
+popups or top navigation. Authored links are rendered as explicit destinations
+outside the styling boundary. Decorative mascot/background frames have an empty
+sandbox and no script or navigation capability.
 
 Only `/links/:id/embed` permits arbitrary external parents with
 `frame-ancestors *` and omits X-Frame-Options. It retains the complete nonce CSP,

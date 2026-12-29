@@ -67,7 +67,47 @@ profile plus the site's existing font providers. Same-origin resources can
 load only from `/node-assets/` and the signed media endpoint below, so a CSS URL or image cannot call account actions
 such as `/logout`. URLs to blocked domains are filtered in both HTML and the
 separately saved CSS. Unsupported or malformed resource URLs fail closed.
-Arbitrary CSS cannot customize the surrounding trusted site interface.
+Arbitrary CSS never enters the surrounding trusted document. The bounded
+appearance interpreter below transfers only validated decorative values.
+
+### Existing styles and the trusted topbar
+
+All existing HTML/style blocks, linked stylesheets and separate CSS enter the
+same render-time compatibility path. No source is rewritten in the database.
+A static, hidden header inside the script-disabled formatting frame mirrors the
+legacy title/mascot selectors. It contains no live account controls or secrets.
+The browser resolves the CSS cascade, variables, responsive rules and generated
+text there. Trusted parent code reads the probe directly; there is no message
+bridge accepting selectors, HTML, scripts or arbitrary DOM instructions.
+
+Only bounded plain-text branding (including replacing “Walltaker”), font family,
+font size, opaque palette colours and validated decorative media URLs transfer
+to the real header. Hiding an original title/mascot to replace it with generated
+text or an image is supported. Navigation labels, hrefs, forms, positioning,
+opacity and visibility remain application-owned. Header text/link contrast is
+checked and unreadable colours receive a readable foreground. Font sizes and
+brand text lengths are bounded; oversized mascots are clipped by the trusted
+header. Editors and their preview frames never apply this appearance transfer.
+
+Custom mascots and page backgrounds use separate decorative, script-disabled
+frames with no sandbox permissions or interactive content. They cannot receive
+pointer/focus input. Their resource policy restricts same-host requests to
+immutable assets and signed media, and excludes application actions. Background
+images start below the trusted topbar and are never links.
+
+Every authored anchor in the styling frame is inert. Its destination appears
+in a trusted, highlighted and underlined **Profile links** list outside profile
+CSS, with the actual destination host. Image links and links to an image itself
+are labelled separately. Full-surface/invisible anchors cannot make backgrounds
+clickable or obscure these destination indicators. At most 200 destinations
+are presented, with an explicit notice when that display bound is exceeded.
+
+This preserves supported visual effects, including external stylesheet cascade,
+without promising arbitrary old layout tricks against trusted application UI.
+Gradients/multiple background layers, arbitrary topbar positioning, and custom
+font files available only inside the formatting frame are not copied outward.
+Phishing artwork remains possible inside a user's profile; real navigation,
+account identity, reporting, source inspection and editors remain outside it.
 
 Canonical `static1.e621.net/data/` media URLs in profile image/video attributes,
 posters, inline styles, style blocks and the separate CSS field are rewritten
