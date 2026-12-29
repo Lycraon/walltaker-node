@@ -151,6 +151,10 @@ async function fixture(t, { anonymous = false } = {}) {
         : state.statistics?.[input.username] || { days: [], total: 0, caused: 0, nnn_enabled: false, current: null };
     if (group === 'activity') return { visit: { id: 1 } };
     if (group === 'accounts') {
+      if (op === 'profile-source') {
+        const profile = state.profiles.find(p => p.id === state.users[0].profile_id);
+        return { profile_id: profile?.id || null, content: profile?.content ?? '', css_source: profile?.css_source ?? '', updated_at: profile?.updated_at || null };
+      }
       const owned = () => {
         const p = state.profiles.find((p) => String(p.id) === String(input.profile_id) && p.user_id === 7);
         if (!p) throw new HttpError(403, 'Not authorized.');
@@ -300,7 +304,7 @@ test('custom profile content stays inside its document and report controls remai
   assert.equal(document.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.match(shell.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.match(document.headers.get('content-security-policy'), /frame-ancestors 'self'/);
-  assert.match(document.headers.get('content-security-policy'), /frame-src 'self' https: http:/);
+  assert.match(document.headers.get('content-security-policy'), /frame-src 'self';/);
   assert.equal(document.headers.get('x-frame-options'), 'SAMEORIGIN');
   const content = await document.text();
   assert.match(content, /<base\s+target="_top"\s*\/?>/);
@@ -365,8 +369,8 @@ test('mode switching excludes prefetch/HEAD/foreign GETs and converts prepared M
   assert.match(state.profiles[0].content, /<h1>Original/);
   const editor = await get('/users/Alice/edit');
   const body = await editor.text();
-  assert.match(body, /hey-monaco-editor/);
-  assert.match(body, /data-wall-editor-source-value=/);
+  assert.match(body, /data-wall-editor-source-url-value=/);
+  assert.doesNotMatch(body, /data-wall-editor-source-value=|hey-monaco-editor|EDITORSPLIT/);
   await get(
     '/users/7',
     post({
@@ -555,18 +559,18 @@ test('profile sanitization retains layouts but strips scripts, handlers and unsa
     '<style>body {--accent:red}</style><div class="split"><script>alert(1)</script><img src="javascript:alert(1)" onerror="alert(1)"><a href="javascript:alert(1)">Click</a><iframe src="https://example.com"></iframe></div>',
     true,
   );
-  assert.match(html, /<style>body/);
-  assert.match(html, /class="split"/);
+  assert.doesNotMatch(html, /<style|style=|class=|<iframe/);
   assert.doesNotMatch(html, /script|onerror|javascript/);
-  assert.match(html, /iframe/);
-  assert.equal(dumpMarkdown('x'.repeat(50001)).length, MARKDOWN_MARKER.length + 50000);
+  assert.doesNotMatch(html, /iframe/);
+  assert.equal(dumpMarkdown('x'.repeat(50001)).length, MARKDOWN_MARKER.length + 50001);
 });
-test('custom CSS preserves scroll-behavior while executable behavior properties remain blocked', () => {
+test('all profile CSS is disabled while ordinary content remains readable', () => {
   const css = 'html {scroll-behavior: smooth} :root {--accent: #800e5a} .details {border: 3px solid var(--accent)}';
   const source = '<div class="details" style="scroll-behavior: smooth">Biography</div><style>' + css + '</style>';
   const rendered = renderedProfile(source, true);
-  assert.ok(rendered.includes('<style>' + css + '</style>'));
-  assert.match(rendered, /style="scroll-behavior: smooth"/);
+  assert.ok(!rendered.includes(css));
+  assert.doesNotMatch(rendered, /<style|style=|class=/);
+  assert.match(rendered, /Biography/);
   assert.equal(sanitizeProfileHTML(rendered), rendered);
   for (const property of ['behavior', 'BEHAVIOR', '-moz-binding']) {
     const dangerous = sanitizeProfileHTML(
@@ -580,7 +584,7 @@ test('custom CSS preserves scroll-behavior while executable behavior properties 
     assert.match(dangerous, /<p>Biography<\/p>/);
   }
 });
-test('custom profile CSS survives document, details, style preview and editor rendering', async (t) => {
+test('stored CSS never reaches document, details, community preview or editor markup', async (t) => {
   const { state, get } = await fixture(t);
   const css = 'html {scroll-behavior: smooth} :root {--accent: #800e5a} .details {border: 3px solid var(--accent)}';
   const source =
@@ -600,10 +604,14 @@ test('custom profile CSS survives document, details, style preview and editor re
     });
     assert.equal(response.status, 200, path);
     const body = await response.text();
-    assert.ok(body.includes('<style>' + css + '</style>'), path + ' retains complete custom stylesheet');
-    assert.match(body, /class="details" style="scroll-behavior: smooth"/);
+    assert.ok(!body.includes(css), path + ' must not apply stored CSS');
+    assert.doesNotMatch(body, /style="scroll-behavior: smooth"/);
   }
   assert.equal(state.profiles[0].content, source);
+  const original = await get('/users/Alice/profile-source');
+  assert.equal(original.status, 200);
+  assert.equal((await original.json()).content, source);
+  assert.equal((await get('/users/Bob/profile-source')).status, 403);
 });
 test('domain filtering covers HTML/CSS, subdomains, overrides, Markdown references and IDN normalization', () => {
   const rules = [
@@ -759,70 +767,44 @@ test(
   },
 );
 
-test(
-  'advanced profile editor works under CSP without script eval',
-  { skip: !process.env.WALLTAKER_TEST_CDN_BROWSER },
-  async (t) => {
+test('editor loads original source as text and cannot be hidden by stored CSS',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t);
     state.users[0].advanced = true;
-    state.profiles[0].content = '<h1>Editor fixture</h1>';
+    const source = '<style>body,textarea,header{display:none!important}</style><iframe hidden src="https://example.test"></iframe><svg onload="window.sourceRan=true"></svg><p>Original</p><!-- EDITORSPLIT -->';
+    state.profiles[0].content = source;
+    state.profiles[0].css_source = 'body{display:none!important}';
     const base = new URL((await get('/users/Alice/edit')).url).origin;
-    const browser = await chromium.launch({
-      executablePath: process.env.WALLTAKER_TEST_CDN_BROWSER,
-      headless: true,
-      args: ['--no-sandbox'],
-    });
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
     t.after(() => browser.close());
     const page = await browser.newPage();
-    const errors = [];
-    const failures = [];
-    page.on('requestfailed', (request) => failures.push(request.url() + ': ' + request.failure()?.errorText));
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => {
-      if (/Could not create web worker|Could not load worker/i.test(message.text()))
-        errors.push(message.text());
-    });
-    await page.addInitScript(() => {
-      localStorage.setItem('age', 'true');
-      window.scriptViolations = [];
-      addEventListener('securitypolicyviolation', (event) => {
-        if (/^(?:script|worker)-src/.test(event.effectiveDirective))
-          window.scriptViolations.push(event.effectiveDirective + ': ' + event.blockedURI);
-      });
-    });
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
     await page.goto(base + '/users/Alice/edit');
-    try {
-      await page.waitForFunction(
-        () =>
-          [...document.querySelectorAll('hey-monaco-editor')].length === 2 &&
-          [...document.querySelectorAll('hey-monaco-editor')].every((editor) => !!editor.editor),
-        null,
-        { timeout: 30000 },
-      );
-    } catch (error) {
-      assert.fail(
-        JSON.stringify({ errors, failures, violations: await page.evaluate(() => window.scriptViolations) }),
-      );
-    }
-    await page.evaluate(() =>
-      document.querySelector('hey-monaco-editor').editor.setValue('<h1>Changed</h1>'),
-    );
-    assert.equal(
-      await page
-        .locator('hey-monaco-editor')
-        .first()
-        .evaluate((editor) => editor.editor.getValue()),
-      '<h1>Changed</h1>',
-    );
-    const formatted = await page.evaluate(async () => {
-      const element = document.querySelector('hey-monaco-editor');
-      element.editor.setValue('<div><div>Changed</div></div>');
-      await element.editor.getAction('editor.action.formatDocument').run();
-      return element.editor.getValue();
-    });
-    assert.match(formatted, /<div>\n\s+<div>Changed<\/div>\n<\/div>/);
-    assert.deepEqual(await page.evaluate(() => window.scriptViolations), []);
-    assert.deepEqual(errors, []);
-  },
-);
+    const editor = page.locator('[data-wall-editor-target="editor"]');
+    await page.waitForFunction(() => !document.querySelector('[data-wall-editor-target="editor"]').disabled);
+    assert.equal(await editor.inputValue(), source);
+    assert.ok(await editor.isVisible());
+    assert.ok(await page.locator('body > header').isVisible());
+    assert.equal(await page.locator('[data-wall-editor-target="csseditor"]').inputValue(), state.profiles[0].css_source);
+    assert.equal(await page.locator('iframe').count(), 0);
+    assert.equal(await page.evaluate(() => window.sourceRan), undefined);
+    await page.goto(base + '/users/Alice');
+    const profile = page.frameLocator('iframe.profile-shell__document');
+    await profile.locator('.user-content').first().waitFor();
+    assert.ok(await profile.locator('body > header').isVisible());
+    assert.equal(await profile.locator('.user-content iframe, .user-content style, .user-content svg').count(), 0);
+    assert.equal(state.profiles[0].content, source, 'rendering must preserve original database source');
+
+    state.users[0].advanced = false;
+    const markdownSource = '**原文 👩🏽‍💻** [blocked link](https://blocked.invalid/original)\n' + source;
+    state.profiles[0].content = MARKDOWN_MARKER + markdownSource;
+    await page.goto(base + '/users/Alice/edit');
+    const markdownInput = page.locator('[data-markdown-editor-target="input"]');
+    await page.waitForFunction(() => !document.querySelector('[data-markdown-editor-target="input"]').disabled);
+    assert.equal(await markdownInput.inputValue(), markdownSource, 'Markdown also fetches exact unrendered original source');
+    assert.ok(await markdownInput.isVisible());
+    assert.ok(await page.locator('body > header').isVisible());
+    assert.equal(await page.evaluate(() => window.sourceRan), undefined);
+  });

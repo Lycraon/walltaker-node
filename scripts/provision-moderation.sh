@@ -14,6 +14,7 @@ SELECT format('GRANT DELETE ON users TO %I', :'moderation_user') \gexec
 SELECT format('GRANT SELECT,INSERT,UPDATE,DELETE ON invite_codes,site_settings,emoji_link_decorations,user_icons,wallpaper_clients,profiles,profile_domains,banned_ips,reports TO %I', :'moderation_user') \gexec
 SELECT format('GRANT SELECT,UPDATE,DELETE ON links,history_events,past_links,nut_pledges,nuttracker_orgasms,scoops,friendships,surrenders,leashes,messages,message_thread_participants,comments,notifications,kink_havers,ahoy_events,ahoy_visits,surveys,form_elements,survey_responses,survey_response_answers TO %I', :'moderation_user') \gexec
 SELECT format('GRANT SELECT ON kinks,message_threads,link_abilities,solid_queue_ready_executions,solid_queue_claimed_executions,solid_queue_scheduled_executions,solid_queue_failed_executions TO %I', :'moderation_user') \gexec
+SELECT format('GRANT UPDATE (name,updated_at) ON message_threads TO %I', :'moderation_user') \gexec
 SELECT format('GRANT DELETE ON link_abilities TO %I', :'moderation_user') \gexec
 SELECT format('GRANT SELECT,DELETE ON node_account_events,node_tracker_events,node_social_events,node_link_events,node_wallpaper_events,node_reaction_events TO %I', :'moderation_user') \gexec
 SELECT format('GRANT SELECT,INSERT ON node_moderation_events TO %I', :'moderation_user') \gexec
@@ -25,4 +26,6 @@ SELECT format('GRANT SELECT,INSERT,UPDATE ON node_automation_schedules TO %I', :
 SELECT format('GRANT SELECT,DELETE ON node_activity_receipts TO %I', :'moderation_user') WHERE to_regclass('public.node_activity_receipts') IS NOT NULL \gexec
 SELECT
  format('GRANT SELECT,UPDATE (revoked_at) ON node_browser_sessions,node_browser_legacy_sessions TO %I', :'moderation_user') WHERE to_regclass('public.node_browser_sessions') IS NOT NULL \gexec
+SELECT format('GRANT SELECT,INSERT ON node_content_evidence TO %I', :'moderation_user') \gexec
+SELECT format('GRANT USAGE ON SEQUENCE node_content_evidence_id_seq TO %I', :'moderation_user') \gexec
 SQL

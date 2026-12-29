@@ -1,3 +1,4 @@
+import { contentSource } from './content-source.js';
 import { html, empty, icon, hidden, checked, button, userPath, timeAgo, plural, json } from './html.js';
 import { card } from './wallpaper.js';
 import { moderationWarning, passwordInstructions } from './moderation-copy.js';
@@ -79,7 +80,7 @@ function field(scope, key, label, value = '', options = {}) {
 }
 export function dashboard(v) {
   const d = v.dashboard;
-  return html`${moderationWarning}${heading('Mod Tools', 'nuclear', 'The highlighted button in each category is the most useful.')}${get(v, 'Report Queue (' + d.open_reports + ')', '/mod_tools/reports')}${paramButton(v, 'Closed tickets', '/mod_tools/reports', { closed: 'true' }, { method: 'get', className: 'secondary' })}
+  return html`<p><a href="/mod_tools/content">Inspect original content source</a></p>${moderationWarning}${heading('Mod Tools', 'nuclear', 'The highlighted button in each category is the most useful.')}${get(v, 'Report Queue (' + d.open_reports + ')', '/mod_tools/reports')}${paramButton(v, 'Closed tickets', '/mod_tools/reports', { closed: 'true' }, { method: 'get', className: 'secondary' })}
     <section>
       <h3>Account issues</h3>
       ${get(v, 'They forgot their password', '/mod_tools/passwords')}${get(v, 'Edit a user', '/mod_tools/users', 'secondary')}${get(v, 'Profile Domains (' + d.pending_domains + ' pending)', '/mod_tools/profile_domains', 'secondary')}
@@ -693,6 +694,7 @@ export function lizard(v) {
     </nav>`;
 }
 export const moderationPages = {
+  'mod-content-source': contentSource,
   'mod-bots': botTools,
   'mod-dashboard': dashboard,
   'mod-invites': invites,

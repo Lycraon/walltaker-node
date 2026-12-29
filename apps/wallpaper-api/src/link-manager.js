@@ -1,3 +1,4 @@
+import { validateCommandText } from './user-content.js';
 import { createHash } from 'node:crypto';
 import { CommandError } from './updates.js';
 import { abilities, LinkValidationError, normalizeSettings, settingFields, validId } from './link-settings.js';
@@ -86,6 +87,7 @@ export function createLinkManager(pool, { baseUrl, disconnectLink }) {
     if (result.ability === 'requires_api_key' && result.enabled) await disconnectLink(result.link.id, version);
   };
   return async (operation, input) => {
+    if (['create', 'update', 'wizard-apply'].includes(operation)) validateCommandText(operation, input);
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new CommandError(422, 'Invalid link command.');
     if (operation === 'export') {

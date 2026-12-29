@@ -6,6 +6,7 @@ ARG WORKSPACE=
 ENV NODE_ENV=production TZ=UTC
 
 WORKDIR /app
+COPY apps/shared ./apps/shared
 
 # copy package files
 COPY package.json package-lock.json ./

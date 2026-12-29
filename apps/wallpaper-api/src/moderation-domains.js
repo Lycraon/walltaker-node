@@ -1,3 +1,4 @@
+import { userText } from './user-content.js';
 import { domainToASCII } from 'node:url';
 import { isIP } from 'node:net';
 import { rows, one, validId, text, fail } from './moderation-common.js';
@@ -21,7 +22,7 @@ export function domainDecision(rules, host) {
   const candidates = isIP(host) ? [host] : host.split('.').map((_, i) => host.split('.').slice(i).join('.'));
   return candidates.map((domain) => rules.find((r) => r.domain === domain && r.status !== 0)).find(Boolean) || null;
 }
-// The Rails HTML/Markdown parser prepares scrubbed content. Only this service
+// The web HTML/Markdown parser prepares scrubbed content. Only this service
 // persists it, with a compare-and-swap guard against concurrent profile edits.
 export async function domainService(c, op, input, { baseUrl }) {
   if (op === 'domain-rules')
@@ -61,8 +62,11 @@ export async function domainService(c, op, input, { baseUrl }) {
   }
   if (op === 'domain-scrub-save') {
     if (!validId(input.profile_id)) fail(422, 'Invalid profile.');
-    const content = text(input.content, 200000),
-      expected = text(input.expected_content, 200000);
+    const content = userText(input.content, 'profile');
+    // This is a comparison against historical source, not replacement content.
+    // It may legitimately contain the unsafe characters being removed.
+    if (typeof input.expected_content !== 'string') fail(422, 'Original source is required.');
+    const expected = input.expected_content;
     const changed = await c.query(
       'UPDATE profiles SET content=$3,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND content=$2',
       [input.profile_id, expected, content],

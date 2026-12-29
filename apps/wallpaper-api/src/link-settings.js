@@ -1,3 +1,4 @@
+import { userText } from './user-content.js';
 import { CommandError } from './updates.js';
 
 export class LinkValidationError extends CommandError {
@@ -87,8 +88,11 @@ export function normalizeSettings(attributes, previous, setCount) {
     add('theme', 'must not contain filter or sort tags. (like score:>30) Use the Minimum Score setting instead.');
   if (result.custom_url != null && !/^[a-zA-Z_-]*$/.test(result.custom_url))
     add('custom_url', 'must be a valid in a url, with no spaces or special characters');
-  // Rails stores these strings as varchar without a length limit. Existing
-  // descriptions and blacklists must survive edits; request bodies are bounded.
+  for (const key of ['terms', 'blacklist', 'theme', 'custom_url']) {
+    if (result[key] == null) continue;
+    try { userText(result[key], key === 'terms' ? 'terms' : key === 'blacklist' ? 'tags' : 'label'); }
+    catch(error) { add(key, error.message); }
+  }
   if (Object.keys(errors).length) throw new LinkValidationError(errors);
   return Object.fromEntries(settingFields.map((key) => [key, result[key]]));
 }

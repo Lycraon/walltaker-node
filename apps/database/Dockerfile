@@ -4,6 +4,7 @@ ARG WORKSPACE=
 RUN apk add --no-cache postgresql-client
 
 WORKDIR /source
+COPY apps/shared ./apps/shared
 COPY package.json package-lock.json ./
 COPY ${APP_DIR}/ ./apps/database/
 COPY db/ ./db/

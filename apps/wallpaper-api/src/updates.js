@@ -1,3 +1,4 @@
+import { validateCommandText } from './user-content.js';
 import { createHash } from 'node:crypto';
 
 export class CommandError extends Error {
@@ -16,6 +17,7 @@ const policyValue = (key, value) =>
   key === 'user_id' ? String(value) : key === 'expires' && value != null ? new Date(value).toISOString() : value;
 
 function normalize(input) {
+  validateCommandText('wallpaper-update', input);
   if (
     !input ||
     !id(input.link_id) ||

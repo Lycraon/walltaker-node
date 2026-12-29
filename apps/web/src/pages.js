@@ -1,3 +1,4 @@
+import { displayText } from './user-content.js';
 import { nativeAssets, assetUrl } from './native-assets.js';
 import { safeUrl } from './templates/html.js';
 import { createTokenIssuer } from '../../e621-media/src/token.js';
@@ -22,6 +23,13 @@ const mediaIssuers = new Map();
 export async function viewModel(ctx, { graph = {}, ...values } = {}) {
   const assets = await nativeAssets(ctx.config),
     merged = mergeGraphs(ctx.auth.graph, graph);
+  for (const [kind, records] of Object.entries(merged)) {
+    for (const record of records) {
+      if (!record || typeof record !== 'object') continue;
+      if (typeof record.flair === 'string') record.flair = displayText(record.flair, 'flair');
+      if (typeof record.name === 'string') record.name = displayText(record.name, 'label');
+    }
+  }
   const users = new Map((merged.users || []).map((user) => [String(user.id), user]));
   const input = { actor_id: ctx.auth.user?.id, surrender_id: ctx.auth.surrender?.id || null };
   const [friends, notes] = ctx.auth.user

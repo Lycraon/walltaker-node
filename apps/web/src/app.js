@@ -234,6 +234,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
 
       if (!ctx.response) await route.handler(ctx);
 
+      if (ctx.handled) return;
       if (!ctx.response) throw new Error('Route did not produce a response');
 
       ctx.flash.commit();

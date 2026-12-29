@@ -39,6 +39,7 @@ test(
     (3,2,false,false,'','',0,now(),'Bob expired',now(),now()),(4,5,true,false,'','',0,now(),'Deleted owner',now(),now());
    UPDATE links SET expires=now()-interval '1 day' WHERE id=3;
    SELECT setval('links_id_seq',4);`);
+      await admin.query(readRepositoryFile('db/migrations', '20261229000000_secure_user_content.sql'));
       for (const name of [
         'provision-wallpaper-writer.sh',
         'provision-social.sh',

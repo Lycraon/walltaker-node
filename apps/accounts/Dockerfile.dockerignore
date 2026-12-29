@@ -1,7 +1,11 @@
 **
 !package.json
 !package-lock.json
+!src/
+!src/**
 !apps/
+!apps/shared/
+!apps/shared/**
 !apps/accounts/
 !apps/accounts/**
 

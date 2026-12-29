@@ -91,3 +91,7 @@ application's PostgreSQL/Redis volumes.
 Application HTML is protected by an enforced nonce-based CSP. See
 [Content Security Policy](content-security-policy.md) for resource allowances,
 Turbo script handling, framing exceptions and rollout checks.
+
+See [User content safety and forensic review](user-content-security.md) for
+backend limits, disabled profile CSS, trusted source inspection, evidence
+preservation and the read-only audit procedure through Dokploy.

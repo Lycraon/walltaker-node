@@ -1,3 +1,4 @@
+import { addContentSourceRoutes } from './content-source-routes.js';
 import { HttpError } from './errors.js';
 import { renderPage, mergeGraphs } from './pages.js';
 import { dumpMarkdown, markdownSource, filterProfileDomains } from './profile-content.js';
@@ -60,6 +61,7 @@ async function userDocument(ctx, id) {
   };
 }
 export function addModerationRoutes(router) {
+  addContentSourceRoutes(router);
   router.add('GET', '/help', async (ctx) => {
     const data = await ctx.call('browser', 'site-clients', {});
     await renderPage(ctx, { template: 'help-index', clients: data.clients });
@@ -194,7 +196,7 @@ export function addModerationRoutes(router) {
       if (Object.hasOwn(attrs, 'details')) {
         const { rules } = await mod(ctx, 'domain-rules');
         const content = filterProfileDomains(
-          document.editUser.advanced ? field(attrs.details, 200000) : dumpMarkdown(field(attrs.details, 50000)),
+          document.editUser.advanced ? field(attrs.details, 10000) : dumpMarkdown(field(attrs.details, 10000)),
           rules,
         );
         attrs.details = content.content;

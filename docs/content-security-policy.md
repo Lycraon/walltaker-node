@@ -25,13 +25,15 @@ JavaScript URLs, unnonced scripts, `eval` and the Function constructor are block
 - Code-guide highlighting uses a controller and fixed, integrity-checked CDN
   resources. It works on full loads and Turbo visits without inline JavaScript.
 - `connect-src` allows same-origin requests, the exact public WebSocket origin
-  for `/cable`, and the existing Ionicons, Iconify and Monaco service origins.
+  for `/cable`, and the existing Ionicons and Iconify service origins.
   It is derived from the validated public origin, including its scheme and port.
   It does not permit arbitrary WebSocket hosts. `/e621-media` remains same-origin.
-- Custom profile CSS, existing inline layout/component styles, remote fonts,
-  wallpaper images and audio/video retain their existing sources. The style
-  directive permits inline CSS; this permission does not apply to scripts.
-- `worker-src 'self' blob:` supports the existing editor worker mechanism.
+- User CSS, stylesheets, style attributes and embedded frames are removed by the
+  profile sanitizer. Inline styles remain available to the trusted interface.
+  Wallpaper images and audio/video retain their existing sources. The style
+  permission does not apply to scripts.
+- `worker-src 'none'` disables workers; editors now use trusted textareas and do
+  not load a remote editor runtime.
 
 ## Framing
 
@@ -39,7 +41,8 @@ Ordinary pages use `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 `frame-src 'self'` permits the application's profile shell and gallery previews.
 The trusted profile-document and profile-preview routes use
 `frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`; profile rendering
-also permits HTTP/HTTPS child frames for existing custom profile embeds.
+does not allow user-controlled frames; only trusted same-origin shell/gallery
+frames remain.
 
 Only `/links/:id/embed` permits arbitrary external parents with
 `frame-ancestors *` and omits X-Frame-Options. It retains the complete nonce CSP,
@@ -55,8 +58,8 @@ Chromium executable to enable browser checks, including script injection, inline
 handlers, JavaScript URLs, eval/Function, Turbo head/body/frame updates, live
 WebSocket streams, proxied images and external wallpaper embedding. The existing
 profile and wallpaper browser regressions also run with this setting.
-`WALLTAKER_TEST_CDN_BROWSER` additionally exercises the advanced editor against
-its existing CDN dependencies.
+`WALLTAKER_TEST_CDN_BROWSER` additionally exercises guide highlighting against
+its existing integrity-checked CDN dependencies. The editor itself requires no CDN.
 
 Run `NODE_ENV=production npm run build --workspace=@walltaker/web` before
 rebuilding and recreating the web container. The policy is enforced directly;

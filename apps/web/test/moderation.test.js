@@ -98,6 +98,11 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
           }
         : { activity: {}, hours: [] };
     if (group === 'moderation') {
+      if (op === 'content-source') {
+        const source = state.originalSource || '<style>body{display:none}</style><script>window.sourceRan=true</script><iframe hidden src="https://example.test"></iframe>\u{e0061}';
+        return { id: '91', kind: input.kind, field: input.field, revision: '10', source, characters: Array.from(source).length, bytes: Buffer.byteLength(source), invisible_count: 1, offset: 0, next_offset: Array.from(source).length, can_quarantine: true };
+      }
+      if (op === 'content-quarantine') return { evidence_id: '92' };
       if (state.unavailable) throw new HttpError(503, 'Unavailable');
       if (op === 'dashboard') return { open_reports: 1, pending_domains: 1, settings: { nnn_enabled: false } };
       if (op === 'bots') return { worker: { healthy: true, last_seen_at: now }, bots: state.bots };
@@ -520,4 +525,42 @@ test('frontend manifest excludes retired SQL vendor assets', async () => {
   const { assets } = await nativeAssets();
   assert.ok(assets['application.js']);
   assert.ok(Object.entries(assets).every(([name, file]) => !/blazer/i.test(name + file)));
+});
+
+test('moderator source view is plain text, exposes counts and preserves exact export bytes', async (t) => {
+  const { state, get } = await fixture(t);
+  const response = await get('/mod_tools/content/profiles/91?field=content');
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /\[U\+E0061\]/);
+  assert.match(body, /&lt;style&gt;body/);
+  assert.doesNotMatch(body, /<style>body\{display:none\}|<script>window.sourceRan|<iframe hidden/);
+  assert.match(body, /Total UTF-8 bytes/);
+  const original = await (await get('/mod_tools/content/profiles/91?field=content&format=json')).json();
+  const exported = await get('/mod_tools/content/profiles/91?field=content&format=download');
+  assert.equal(exported.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(await exported.text(), original.source);
+  assert.equal((await get('/mod_tools/content/profiles/91/quarantine', post({ authenticity_token: 'bad', field: 'content' }))).status, 422);
+  assert.ok(!state.calls.some(call => call.op === 'content-quarantine'));
+  state.admin = false;
+  assert.equal((await get('/mod_tools/content/profiles/91?field=content')).status, 403);
+});
+
+test('moderator original source cannot hide its viewer in Chromium', { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+  const { chromium } = await import('playwright-core');
+  const { get } = await fixture(t);
+  const base = new URL((await get('/mod_tools/content')).url).origin;
+  const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.addInitScript(() => localStorage.setItem('age', 'true'));
+  await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  await page.goto(base + '/mod_tools/content/profiles/91?field=content');
+  const output = page.locator('[data-content-source-target="output"]');
+  assert.ok(await output.isVisible());
+  assert.ok(await page.locator('body > header').isVisible());
+  assert.equal(await output.locator('script,style,svg,iframe').count(), 0);
+  await page.locator('[data-content-source-target="reveal"]').uncheck();
+  await page.waitForFunction(() => document.querySelector('[data-content-source-target="output"]').textContent.includes(String.fromCodePoint(0xe0061)));
+  assert.equal(await page.evaluate(() => window.sourceRan), undefined);
 });

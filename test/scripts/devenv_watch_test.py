@@ -12,6 +12,8 @@ class PreviewWatcherTest(unittest.TestCase):
     def test_database_edits_trigger_node_migrations(self):
         for path in ['db/migrations/20261025000001_example.sql','apps/database/migrate.js','scripts/provision-browser.sh']:
             self.assertEqual('migrate',watcher.action_for(path))
+    def test_shared_validation_changes_recreate_services(self):
+        self.assertEqual('recreate', watcher.action_for('apps/shared/user-content.mjs'))
     @patch.object(watcher,'run')
     def test_migrations_do_not_restart_application_containers(self,run):
         watcher.apply_changes(['db/migrations/20261025000001_example.sql'])

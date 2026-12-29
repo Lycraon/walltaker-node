@@ -3,6 +3,8 @@ services:
   migrate:
     volumes:
       - ./db:/source/db:ro
+      - ./apps/shared:/source/apps/shared:ro
+      - ./apps/database/scan-user-content.mjs:/source/apps/database/scan-user-content.mjs:ro
       - ./apps/database/migrate.js:/source/apps/database/migrate.js:ro
       - ./apps/database/clients.json:/source/apps/database/clients.json:ro
       - ./apps/database/system-profiles.json:/source/apps/database/system-profiles.json:ro
@@ -16,6 +18,7 @@ services:
     volumes:
       # scripts/compose refreshes this before recreation on every Git HEAD change.
       - ./.build-metadata.json:/app/web/build-metadata.json:ro
+      - ./apps/shared:/app/shared:ro
       - ./apps/web/src:/app/web/src:ro
       - ./apps/web/scripts:/app/web/scripts:ro
       - ./apps/web/frontend:/app/web/frontend:ro
@@ -28,7 +31,8 @@ services:
   accounts:
     command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]
     volumes:
-      - ./apps/accounts/src:/app/src:ro
+      - ./apps/accounts/src:/app/apps/accounts/src:ro
+      - ./apps/shared:/app/apps/shared:ro
 
   e621_media:
     command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]
@@ -41,10 +45,11 @@ services:
       - ./infrastructure/network/nginx:/etc/nginx/conf.d:ro
 
   wallpaper_api:
-    command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]
+    command: ["node", "--watch", "--watch-preserve-output", "apps/wallpaper-api/src/server.js"]
     volumes:
-      - ./apps/wallpaper-api/src:/app/wallpaper-api/src:ro
-      - ./apps/e621-media/src:/app/e621-media/src:ro
+      - ./apps/wallpaper-api/src:/app/apps/wallpaper-api/src:ro
+      - ./apps/shared:/app/apps/shared:ro
+      - ./apps/e621-media/src:/app/apps/e621-media/src:ro
 
   cable:
     command: ["node", "--watch", "--watch-preserve-output", "src/server.js"]

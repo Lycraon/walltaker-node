@@ -298,7 +298,9 @@ test('client identity headers retain compatibility and cap database string lengt
     'Agent Joi Extra Wallpaper-Engine-Client/1',
   );
   assert.equal(clientIdentity({ userAgent: 'App' }), 'App');
-  assert.equal(clientIdentity({ client: 'x'.repeat(1000) }).length, 255);
+  assert.throws(() => clientIdentity({ client: 'x'.repeat(1000) }), { status: 422 });
+  assert.throws(() => clientIdentity({ client: 'hidden\u{e0061}' }), { status: 422 });
+  assert.equal(headerIdentity({ 'user-agent': 'x'.repeat(1000) }).length, 255);
 });
 
 test('heartbeat renews only socket-owned memberships and viewer identity from authenticated RPC state', async () => {

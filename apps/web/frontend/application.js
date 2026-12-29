@@ -79,3 +79,6 @@ application.register('activity-chart', ActivityChart);
 
 import CodeHighlight from './code-highlight.js';
 application.register('code-highlight', CodeHighlight);
+
+import ContentSource from './content-source.js';
+application.register('content-source', ContentSource);

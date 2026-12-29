@@ -1,3 +1,5 @@
+import { sourcePage, quarantineContent } from './moderation-content.js';
+import { validateCommandText, userText } from './user-content.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import {
@@ -31,6 +33,7 @@ const canonical = (v) =>
         )
       : v;
 const READS = new Set([
+  'content-source',
   'admin-session',
   'dashboard',
   'invites',
@@ -52,6 +55,7 @@ const READS = new Set([
   'bots',
 ]);
 const WRITES = new Set([
+  'content-quarantine',
   'setting-toggle',
   'invite-create',
   'invite-delete',
@@ -124,6 +128,7 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
     };
   }
   async function read(c, op, input, u) {
+    if (op === 'content-source') return sourcePage(c, input);
     if (op === 'admin-session') return {};
     if (op === 'bots') return botAdministration(c, pornbotInterval);
     if (op === 'dashboard')
@@ -347,6 +352,7 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
     return (await one(c, `SELECT * FROM ${table} WHERE id=$1 FOR UPDATE`, [id])) || fail(404, 'Record not found.');
   }
   async function mutate(c, op, input, admin, effects) {
+    if (op === 'content-quarantine') return quarantineContent(c, input, admin);
     if (['bot-update', 'bot-start', 'bot-stop'].includes(op)) return changeBot(c, op, input, pornbotInterval);
     if (op === 'report-create') return createReport(c, input, admin);
     if (op === 'setting-toggle') {
@@ -558,12 +564,12 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
         updates.set_count = Number(attrs.set_count);
       }
       if (Object.hasOwn(attrs, 'details')) {
-        const content = text(attrs.details, 200000);
+        const content = userText(attrs.details, 'profile');
         if (input.expected_advanced !== Boolean(u.advanced)) fail(409, 'Profile mode changed. Please reload.');
         if (
           !u.advanced &&
           (!content.startsWith('<!-- walltaker:markdown -->\n') ||
-            Array.from(content.slice('<!-- walltaker:markdown -->\n'.length)).length > 50000)
+            Array.from(content.slice('<!-- walltaker:markdown -->\n'.length)).length > 10000)
         )
           fail(422, 'Profile must be prepared as Markdown.');
         const p = await one(
@@ -717,6 +723,7 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
   return async (op, input = {}) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Invalid moderation request.');
     if (!READS.has(op) && !WRITES.has(op) && !DOMAIN_SERVICE.has(op)) fail(404, 'Unknown moderation operation.');
+    if (!READS.has(op) && !DOMAIN_SERVICE.has(op)) validateCommandText(op, input);
     const c = await pool.connect();
     try {
       await c.query('BEGIN');

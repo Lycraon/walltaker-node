@@ -61,12 +61,11 @@ export default class UserReferenceController extends Controller {
       const reporterCharm = document.createElement('div');
       reporterCharm.className = `text-charm text-charm__reporter`;
       reporterCharm.title = `WTN Official Reporter`;
-      reporterCharm.innerHTML = `
-                <ion-icon
-                    aria-label="WTN Reporter Icon"
-                    title="User is a Reporter"
-                    name="earth"></ion-icon>
-            `;
+      const reporterIcon = document.createElement('ion-icon');
+      reporterIcon.setAttribute('aria-label', 'WTN Reporter Icon');
+      reporterIcon.title = 'User is a Reporter';
+      reporterIcon.setAttribute('name', 'earth');
+      reporterCharm.append(reporterIcon);
       if (!this.element.querySelector(`.text-charm__reporter`)) {
         this.element.appendChild(reporterCharm);
       }
@@ -102,14 +101,13 @@ export default class UserReferenceController extends Controller {
       if (medal) {
         charm.className = `text-charm text-charm__medal text-charm__${type}`;
         charm.title = `The ${type.replace('medal-', '')} medal`;
-        charm.innerHTML = `
-                    <ion-icon
-                        aria-label="The ${type.replace('medal-', '')} medal"
-                        title="The ${type.replace('medal-', '')} medal"
-                        name="trophy-sharp">
-                    </ion-icon>
-                    <small>${medal.over}</small>
-                `;
+        const icon = document.createElement('ion-icon');
+        icon.setAttribute('aria-label', charm.title);
+        icon.title = charm.title;
+        icon.setAttribute('name', 'trophy-sharp');
+        const threshold = document.createElement('small');
+        threshold.textContent = String(medal.over);
+        charm.append(icon, threshold);
       }
     }
 

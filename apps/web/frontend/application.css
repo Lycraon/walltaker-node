@@ -41,3 +41,10 @@ h2.owned-links-heading {
   font: inherit;
   text-decoration: underline;
 }
+
+/* User formatting cannot participate in trusted page layout or escape its box. */
+.user-content { contain: layout paint style; isolation: isolate; position: relative; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
+.user-content img { max-width: 100%; height: auto; }
+.user-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wall_editor textarea, .content-source textarea { width: 100%; box-sizing: border-box; font-family: monospace; white-space: pre; }
+.content-source pre { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; max-height: 60vh; overflow: auto; }

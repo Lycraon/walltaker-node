@@ -1,8 +1,14 @@
 **
 !package-lock.json
 !package.json
+!*.js
+!*.mjs
+!clients.json
+!system-profiles.json
 
 !apps/
+!apps/shared/
+!apps/shared/**
 !apps/database/
 !apps/database/**
 

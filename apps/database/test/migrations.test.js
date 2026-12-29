@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, cp, writeFile, rm, unlink, readFile } from 'node:fs/promises';
+import { mkdtemp, cp, writeFile, rm, unlink, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { setTimeout } from 'node:timers/promises';
 import { join } from 'node:path';
@@ -124,7 +124,7 @@ async function applicationSnapshot(pool) {
     records.push({
       table: relname,
       oid,
-      rows: (await pool.query(`SELECT row_to_json(t)::text AS record FROM public."${relname}" t ORDER BY 1`)).rows,
+      rows: (await pool.query(`SELECT row_to_json(t)::text AS record FROM public."${relname}" t ORDER BY 1`)).rows.map(row => relname === 'profiles' ? { record: JSON.stringify({ ...JSON.parse(row.record), css_source: JSON.parse(row.record).css_source ?? '' }) } : row),
     });
   }
   return records;
@@ -182,7 +182,7 @@ test(
           assert.deepEqual(await applicationSnapshot(pool), data);
           await validateBaseline(pool, schemaDirectory);
           await migrate(pool, { ...options, check: true });
-          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '8');
+          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, String((await readdir(join(schemaDirectory, 'migrations'))).filter(file => file.endsWith('.sql')).length + 1));
           assert.equal(
             (await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,
             'requires_api_key',

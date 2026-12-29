@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { AccountError, invalid, validId, text } from './errors.js';
+import { AccountError, invalid, validId, text, contentPolicy } from './errors.js';
 import { validatePassword } from './passwords.js';
 
 const MARKER = '<!-- walltaker:markdown -->\n';
@@ -60,7 +60,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
   async function actor(client, input, { settings = false, allowSurrendered = false } = {}) {
     if (!validId(input.actor_id)) throw new AccountError(403, 'Not authorized.');
     const user = (
-      await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.actor_id])
+      await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [
+        input.actor_id,
+      ])
     ).rows[0];
     if (!user) throw new AccountError(403, 'Not authorized.');
     const surrender = (
@@ -87,7 +89,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         throw new AccountError(403, 'Not authorized.');
       return {
         user: (
-          await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.target_id])
+          await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [
+            input.target_id,
+          ])
         ).rows[0],
         surrender: null,
       };
@@ -126,14 +130,17 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
     if (!profile) throw new AccountError(403, 'Not authorized.');
     return profile;
   };
-  const createProfile = async (client, user, content = '', title = name(), origin = null) =>
-    (
+  const createProfile = async (client, user, content = '', title = name(), origin = null) => {
+    text(content, 'content', 10000);
+    text(title, 'name', 255);
+    return (
       await client.query(
         `INSERT INTO profiles(user_id,name,content,origin_id,created_at,updated_at)
       VALUES($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *`,
         [user.id, title, content, origin],
       )
     ).rows[0];
+  };
   const selectProfile = async (client, user, id) =>
     client.query('UPDATE users SET profile_id=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [user.id, id]);
 
@@ -170,7 +177,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
       ).rows[0];
       if (!user?.password_reset_token || fingerprint(user.password_reset_token) !== event.result.token_fingerprint)
         return { delivery: null };
-      return { delivery: { user: { ...safeUser(user), email: user.email }, token: user.password_reset_token } };
+      return {
+        delivery: { user: { ...safeUser(user), email: user.email }, token: user.password_reset_token },
+      };
     }
     if (operation === 'browser-private-user') {
       const client = await pool.connect();
@@ -179,7 +188,48 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         const { user, surrender } = await actor(client, input, { settings: true, allowSurrendered: true });
         await client.query('COMMIT');
         return {
-          user: { ...safeUser(user), email: surrender ? null : user.email, api_key: surrender ? null : user.api_key },
+          user: {
+            ...safeUser(user),
+            email: surrender ? null : user.email,
+            api_key: surrender ? null : user.api_key,
+          },
+        };
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    if (operation === 'profile-source') {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { user } = await actor(client, input);
+        const profile = user.profile_id
+          ? (
+              await client.query(
+                `SELECT id,updated_at,
+          CASE WHEN octet_length(content)<=400000 THEN content ELSE NULL END AS content,
+          CASE WHEN octet_length(css_source)<=400000 THEN css_source ELSE NULL END AS css_source
+          FROM profiles WHERE id=$1 AND user_id=$2 FOR SHARE`,
+                [user.profile_id, user.id],
+              )
+            ).rows[0]
+          : null;
+        if (user.profile_id && !profile)
+          throw new AccountError(403, 'This profile does not belong to the current account.');
+        if (profile && (profile.content === null || profile.css_source === null))
+          throw new AccountError(
+            422,
+            'Existing source is too large for the editor. A moderator can inspect and export the complete original source.',
+          );
+        await client.query('COMMIT');
+        return {
+          profile_id: profile?.id || null,
+          content: profile?.content ?? user.details ?? '',
+          css_source: profile?.css_source ?? '',
+          updated_at: profile?.updated_at || null,
         };
       } catch (error) {
         await client.query('ROLLBACK');
@@ -234,7 +284,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
     if (input.user_id != null && !validId(input.user_id)) throw new AccountError(404, 'User not found.');
     const where =
       'FROM profiles p JOIN users u ON u.id=p.user_id WHERE p.public=true AND u.deleted_at IS NULL AND ($1::bigint IS NULL OR p.user_id=$1)';
-    const count = Number((await pool.query('SELECT count(*) ' + where, [input.user_id ?? null])).rows[0].count);
+    const count = Number(
+      (await pool.query('SELECT count(*) ' + where, [input.user_id ?? null])).rows[0].count,
+    );
     const profiles = (
       await pool.query('SELECT ' + PROFILE_LIST + ' ' + where + ' ORDER BY p.id LIMIT 5 OFFSET $2', [
         input.user_id ?? null,
@@ -248,9 +300,15 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
       throw new AccountError(422, 'Invalid account command.');
     if (operation === 'authenticate') return authenticate(input);
     if (
-      ['user', 'profile', 'profiles-own', 'profiles-public', 'browser-private-user', 'delivery-user'].includes(
-        operation,
-      )
+      [
+        'profile-source',
+        'user',
+        'profile',
+        'profiles-own',
+        'profiles-public',
+        'browser-private-user',
+        'delivery-user',
+      ].includes(operation)
     )
       return read(operation, input);
     if (
@@ -276,6 +334,11 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
       ].includes(operation)
     )
       throw new AccountError(404, 'Not found.');
+    try {
+      contentPolicy.command(operation, input);
+    } catch (error) {
+      invalid('base', error.message);
+    }
     if (typeof input.request_key !== 'string' || !/^[A-Za-z0-9:_-]{1,160}$/.test(input.request_key))
       throw new AccountError(422, 'Invalid request key.');
     const digest = createHmac('sha256', secretKeyBase)
@@ -292,7 +355,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['account:' + input.request_key]);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        'account:' + input.request_key,
+      ]);
       const prior = (
         await client.query('SELECT payload_digest,result FROM node_account_events WHERE request_key=$1', [
           input.request_key,
@@ -322,11 +387,14 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         let invite;
         if (await isInviteOnly(client)) {
           invite = (
-            await client.query('SELECT id FROM invite_codes WHERE code=$1 AND redeemed_at IS NULL FOR UPDATE', [
-              String(input.invite_code || '')
-                .trim()
-                .toUpperCase(),
-            ])
+            await client.query(
+              'SELECT id FROM invite_codes WHERE code=$1 AND redeemed_at IS NULL FOR UPDATE',
+              [
+                String(input.invite_code || '')
+                  .trim()
+                  .toUpperCase(),
+              ],
+            )
           ).rows[0];
           if (!invite) invalid('base', 'Invite code is invalid or has already been used.');
         }
@@ -398,8 +466,12 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
           if (!/^[A-Za-z0-9]+$/.test(username)) invalid('username', 'must contain only letters and numbers.');
           await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['account-identities']);
           if (
-            (await client.query('SELECT id FROM users WHERE lower(username)=lower($1) AND id<>$2', [username, user.id]))
-              .rowCount
+            (
+              await client.query('SELECT id FROM users WHERE lower(username)=lower($1) AND id<>$2', [
+                username,
+                user.id,
+              ])
+            ).rowCount
           )
             invalid('base', `${username} is not available.`);
           previousUsername = user.username;
@@ -424,7 +496,9 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
               [user.id, hashed],
             );
           else {
-            await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['account-identities']);
+            await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+              'account-identities',
+            ]);
             let tombstone;
             do {
               tombstone = user.username.slice(0, 245) + randomBytes(5).toString('hex');
@@ -446,10 +520,10 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         } else if (operation === 'colour') {
           const colour = ['auto', 'light', 'dark'].indexOf(input.colour_preference);
           if (colour < 0) invalid('colour_preference', 'is invalid.');
-          await client.query('UPDATE users SET colour_preference=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
-            user.id,
-            colour,
-          ]);
+          await client.query(
+            'UPDATE users SET colour_preference=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1',
+            [user.id, colour],
+          );
           notificationId = await notification(
             client,
             user,
@@ -458,7 +532,10 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
           );
         } else if (operation === 'mascot') {
           const mascot = { warren: 'taylor', taylor: 'ki', ki: 'warren' }[user.mascot || 'ki'] || user.mascot;
-          await client.query('UPDATE users SET mascot=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [user.id, mascot]);
+          await client.query('UPDATE users SET mascot=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
+            user.id,
+            mascot,
+          ]);
         } else if (operation === 'pervert') {
           await client.query('UPDATE users SET pervert=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
             user.id,
@@ -478,6 +555,7 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
             )
           ).rows[0];
           if (!profile) throw new AccountError(403, 'This profile is not shared.');
+          text(profile.name, 'name', 255);
           const copy = await createProfile(
             client,
             user,
@@ -487,26 +565,43 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
               .join(''),
             profile.id,
           );
+          const css = text(profile.css_source ?? '', 'css', 10000);
+          await client.query('UPDATE profiles SET css_source=$2 WHERE id=$1', [copy.id, css]);
           await selectProfile(client, user, copy.id);
           result.profile_id = copy.id;
         } else if (operation === 'profile-content') {
           if (input.expected_advanced !== user.advanced)
             throw new AccountError(409, 'Profile mode changed. Please reload.');
-          const content = text(input.content, 'content', 200000);
+          const content = text(input.content, 'content', 10000);
+          const hasCSS = Object.hasOwn(input, 'css_source');
+          const css = hasCSS ? text(input.css_source, 'css', 10000) : '';
           if (
             !user.advanced &&
-            (!content.startsWith(MARKER) || Array.from(content.slice(MARKER.length)).length > 50000)
+            (!content.startsWith(MARKER) || Array.from(content.slice(MARKER.length)).length > 10000)
           )
             invalid('content', 'must be prepared as Markdown.');
           let profile;
           if (user.profile_id) {
             profile = await ownedProfile(client, user, user.profile_id);
-            await client.query('UPDATE profiles SET content=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
-              profile.id,
-              content,
-            ]);
+            if (
+              input.profile_id != null &&
+              (String(input.profile_id) !== String(profile.id) ||
+                new Date(input.profile_updated_at).getTime() !== new Date(profile.updated_at).getTime())
+            )
+              throw new AccountError(409, 'Profile changed. Reload before saving.');
+            if (hasCSS)
+              await client.query(
+                'UPDATE profiles SET content=$2,css_source=$3,updated_at=CURRENT_TIMESTAMP WHERE id=$1',
+                [profile.id, content, css],
+              );
+            else
+              await client.query('UPDATE profiles SET content=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
+                profile.id,
+                content,
+              ]);
           } else {
             profile = await createProfile(client, user, content);
+            await client.query('UPDATE profiles SET css_source=$2 WHERE id=$1', [profile.id, css]);
             await selectProfile(client, user, profile.id);
           }
           result.profile_id = profile.id;
@@ -521,10 +616,11 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
               new Date(input.profile_updated_at).getTime() !== new Date(profile.updated_at).getTime()
             )
               throw new AccountError(409, 'Profile changed. Please reload.');
+            text(profile.content, 'content', 10000);
             if (profile.content.startsWith(MARKER))
               await client.query('UPDATE profiles SET content=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
                 profile.id,
-                text(input.html, 'content', 200000),
+                text(input.html, 'content', 10000),
               ]);
           }
           await client.query('UPDATE users SET advanced=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
@@ -539,19 +635,26 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
               profile.id,
               text(input.name, 'name'),
             ]);
-          else if (operation === 'profile-share')
+          else if (operation === 'profile-share') {
+            if (bool(input.public)) {
+              text(profile.content, 'content', 10000);
+              text(profile.name, 'name', 255);
+              text(profile.css_source ?? '', 'css', 10000);
+            }
             await client.query('UPDATE profiles SET public=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
               profile.id,
               bool(input.public),
             ]);
-          else if (operation === 'profile-select') await selectProfile(client, user, profile.id);
+          } else if (operation === 'profile-select') await selectProfile(client, user, profile.id);
           else if (operation === 'profile-delete') {
             await client.query('UPDATE profiles SET origin_id=NULL WHERE origin_id=$1', [profile.id]);
             await client.query('UPDATE users SET profile_id=NULL WHERE profile_id=$1', [profile.id]);
             await client.query('DELETE FROM profiles WHERE id=$1', [profile.id]);
             if (String(user.profile_id) === String(profile.id)) {
               const next = (
-                await client.query('SELECT id FROM profiles WHERE user_id=$1 ORDER BY id DESC LIMIT 1', [user.id])
+                await client.query('SELECT id FROM profiles WHERE user_id=$1 ORDER BY id DESC LIMIT 1', [
+                  user.id,
+                ])
               ).rows[0];
               await selectProfile(client, user, next?.id || null);
             }

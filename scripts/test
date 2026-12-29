@@ -23,8 +23,9 @@ docker build --memory=192m --memory-swap=224m \
   -f apps/database/Dockerfile -t walltaker-migrate .
 docker run --rm --memory=128m --memory-swap=160m --network walltaker-node-tests_default \
   -v "$PWD/apps/database/test:/source/apps/database/test:ro" \
+  -v "$PWD/apps/wallpaper-api/src:/source/apps/wallpaper-api/src:ro" \
   -e TEST_DATABASE_URL=postgres://postgres:test@database:5432/wallpaper_api_test \
-  walltaker-migrate node --test /source/apps/database/test/migrations.test.js
+  walltaker-migrate sh -c 'node --test /source/apps/database/test/*.test.js'
 
 "${router_compose[@]}" up -d node_web wallpaper_api cable e621_media router
 "${router_compose[@]}" run --rm test

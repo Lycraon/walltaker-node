@@ -204,7 +204,7 @@ test('policy scopes sockets and framing exceptions without relaxing script restr
     profile: true,
     ancestors: 'self',
   });
-  assert.match(profile, /frame-src 'self' https: http:/);
+  assert.match(profile, /frame-src 'self';/);
   const embed = contentSecurityPolicy('test', 'https://walltaker.example', { ancestors: 'public' });
   assert.match(embed, /frame-ancestors \*;/);
   for (const value of [policy, profile, embed])

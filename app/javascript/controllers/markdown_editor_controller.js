@@ -1,30 +1,32 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-  static targets = ['input', 'count', 'themeColor'];
+  static targets = ['input', 'count', 'status'];
+  static values = { sourceUrl: String };
 
-  static themeBlockPattern = /<!-- walltaker-theme-start -->[\s\S]*?<!-- walltaker-theme-end -->\n*/;
-
-  connect() {
-    this.originalTheme = new Map(
-      this.allowedThemeVariables.map((variable) => [
-        variable,
-        document.documentElement.style.getPropertyValue(`--${variable}`),
-      ]),
-    );
-    this.loadTheme();
-    this.applyTheme();
-    this.updateCount();
-  }
-
-  disconnect() {
-    for (const [variable, value] of this.originalTheme) {
-      if (value) {
-        document.documentElement.style.setProperty(`--${variable}`, value);
-      } else {
-        document.documentElement.style.removeProperty(`--${variable}`);
-      }
+  async connect() {
+    this.inputTarget.disabled = true;
+    try {
+      const response = await fetch(this.sourceUrlValue, {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+        redirect: 'error',
+      });
+      const source = await response.json();
+      if (!response.ok) throw Error(source.message || 'Unable to load original source.');
+      const marker = '<!-- walltaker:markdown -->\n';
+      this.inputTarget.value = source.content.startsWith(marker)
+        ? source.content.slice(marker.length)
+        : source.content;
+      this.inputTarget.disabled = false;
+      this.statusTarget.textContent = 'Original source loaded.';
+      this.updateCount();
+    } catch (error) {
+      this.statusTarget.textContent = error.message || 'Source could not be loaded.';
     }
+  }
+  prepareFormData(event) {
+    event.formData.set('user[details]', this.inputTarget.value);
   }
 
   bold() {
@@ -59,34 +61,20 @@ export default class extends Controller {
     this.prefixLines('- ', 'List item');
   }
 
-  selectedTextColor(event) {
-    const color = event.currentTarget.value;
-    if (!this.validColor(color)) return;
-
-    this.wrapSelection(`<span style="color: ${color};">`, '</span>', 'colored text');
-  }
-
-  themeColor(event) {
-    const variable = event.currentTarget.dataset.themeVariable;
-    const color = event.currentTarget.value;
-    if (!this.allowedThemeVariables.includes(variable) || !this.validColor(color)) return;
-
-    this.theme.set(variable, color);
-    this.applyThemeVariable(variable, color);
-  }
-
   confirmSave(event) {
+    if (this.inputTarget.disabled) {
+      event.preventDefault();
+      return;
+    }
+    if (Array.from(this.inputTarget.value).length > 10000) {
+      event.preventDefault();
+      this.inputTarget.setCustomValidity('Profile descriptions allow at most 10,000 characters.');
+      this.inputTarget.reportValidity();
+      return;
+    }
     if (!window.confirm('Are you sure you want to save? This will overwrite your current profile.')) {
       event.preventDefault();
     }
-  }
-
-  prepareFormData(event) {
-    const block = this.serializedThemeBlock();
-    const source = this.inputTarget.value.replace(this.constructor.themeBlockPattern, '');
-    const details = block.length > 0 ? `${block}\n\n${source}` : source;
-
-    event.formData.set('user[details]', details);
   }
 
   link() {
@@ -140,55 +128,7 @@ export default class extends Controller {
   }
 
   updateCount() {
-    this.countTarget.textContent = this.inputTarget.value.length.toLocaleString();
-  }
-
-  loadTheme() {
-    this.theme = new Map();
-    const input = this.inputTarget;
-    const match = input.value.match(this.constructor.themeBlockPattern);
-
-    if (match) {
-      for (const variable of this.allowedThemeVariables) {
-        const value = match[0].match(new RegExp(`--${variable}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
-        if (value) this.theme.set(variable, value);
-      }
-
-      input.value = input.value.replace(this.constructor.themeBlockPattern, '');
-    }
-
-    for (const control of this.themeColorTargets) {
-      const value = this.theme.get(control.dataset.themeVariable);
-      if (value) control.value = value;
-    }
-  }
-
-  serializedThemeBlock() {
-    if (this.theme.size === 0) return '';
-
-    const declarations = this.allowedThemeVariables
-      .filter((variable) => this.theme.has(variable))
-      .map((variable) => `  --${variable}: ${this.theme.get(variable)};`)
-      .join('\n');
-
-    return `<!-- walltaker-theme-start -->\n<style>\nbody {\n${declarations}\n}\n</style>\n<!-- walltaker-theme-end -->`;
-  }
-
-  validColor(value) {
-    return /^#[0-9a-f]{6}$/i.test(value);
-  }
-
-  applyTheme() {
-    for (const [variable, color] of this.theme) {
-      this.applyThemeVariable(variable, color);
-    }
-  }
-
-  applyThemeVariable(variable, color) {
-    document.documentElement.style.setProperty(`--${variable}`, color);
-  }
-
-  get allowedThemeVariables() {
-    return ['accent', 'bg', 'accent-bg', 'text'];
+    this.inputTarget.setCustomValidity('');
+    this.countTarget.textContent = Array.from(this.inputTarget.value).length.toLocaleString();
   }
 }
