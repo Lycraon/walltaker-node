@@ -342,7 +342,7 @@ export function userPage(v) {
                         </div>
                       </div>`
                     : empty
-                }${profileFormatting(v)}
+                }${v.profileSurface ? html`<div data-profile-biography-slot></div>` : profileFormatting(v)}
               </div>
               ${pastLinks(v, recent)}${recent.length ? html`<a href="${userPath(u)}/history" class="small see-all-past-wallpapers">See past 50 wallpapers ${icon('arrow-forward')}</a>` : empty}
               ${

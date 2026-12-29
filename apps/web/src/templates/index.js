@@ -5,6 +5,7 @@ import { home } from './home.js';
 import { login } from './login.js';
 import { wallpaperPages, e621Input, e621Results } from './wallpaper.js';
 import { wizard } from './wizard.js';
+import { profileSurface, prepareProfileSurface } from './profile-surface.js';
 import { profilePages } from './profiles.js';
 import { accountPages } from './accounts.js';
 import { socialPages } from './social.js';
@@ -76,7 +77,13 @@ export function createTemplates(secretKeyBase) {
           }[page] || 'Walltaker',
         ),
       );
+    if (page === 'profile-surface-document') return prepareProfileSurface(view, profilePages['profile-user'](view)).document;
     if (profilePages[page]) {
+      if (page === 'profile-user' && !view.editing) {
+        view = { ...view, profileSurface: true };
+        const visual = profilePages[page](view);
+        return String(layout({ ...view, surfaceHost: true, mainClass: 'profile-surface-main' }, profileSurface(view, visual), 'Walltaker ' + view.targetUser.username));
+      }
       const content = profilePages[page](view);
       if (
         page === 'profile-shell' ||

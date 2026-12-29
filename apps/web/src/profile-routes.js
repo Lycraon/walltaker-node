@@ -70,6 +70,7 @@ async function profileValues(ctx, data) {
     orgasmForm,
     details: filtered.content,
     profileCss: css.content,
+    surfaceRefreshUrl: '/users/' + encodeURIComponent(data.targetUser.username) + '/profile-surface',
     renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
     statistics: stats,
   };
@@ -156,6 +157,10 @@ export function addProfileRoutes(router) {
     if (!data.isCurrent) throw new HttpError(403, 'Only the owner may load editor source.');
     const source = await ctx.call('accounts', 'profile-source', actor(ctx));
     ctx.send(200, JSON.stringify(source), { 'content-type': 'application/json; charset=utf-8' });
+  });
+  router.add('GET', '/users/:username/profile-surface', async ctx => {
+    const data = await userData(ctx, ctx.params.username, true);
+    await page(ctx, 'profile-surface-document', { ...(await profileValues(ctx, data)), profileSurface: true, csp: { surface: true } });
   });
   router.add('GET', '/users/:username/profile-document', (ctx) => renderUser(ctx, { document: true }));
   router.add('GET', '/users/:username/edit', (ctx) => renderUser(ctx, { editing: true }));

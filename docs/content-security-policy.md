@@ -29,7 +29,8 @@ JavaScript URLs, unnonced scripts, `eval` and the Function constructor are block
   It is derived from the validated public origin, including its scheme and port.
   It does not permit arbitrary WebSocket hosts. `/e621-media` remains same-origin.
 - Profile CSS, classes/IDs and formatting are confined to a dedicated sandboxed
-  iframe containing no account data or application controls. That document has
+  full-width iframe below the topbar containing the visual profile. Private
+  API-key controls, CSRF tokens, navigation, reports and editors stay outside it. That document has
   no script permission and its own `script-src 'none'` CSP. Forms, executable
   content and nested frames remain removed. Same-origin resource requests are
   limited to immutable `/node-assets/` files and the signed media endpoint below. Other user HTML rendered in trusted
@@ -58,8 +59,9 @@ The trusted profile-document and profile-preview routes use
 does not allow user-controlled frames. Trusted shell/gallery frames and the
 script-disabled formatting iframe remain. Its sandbox permits only same-origin
 access for trusted sizing/appearance inspection; it permits no scripts, forms,
-popups or top navigation. Authored links are rendered as explicit destinations
-outside the styling boundary. Decorative mascot/background frames have an empty
+popups or top navigation. Authored links are rendered as explicit destination captions outside the
+styling boundary. The trusted parent forwards ordinary application interactions
+through fixed markers; the profile never gains script or form permissions. Decorative mascot/background frames have an empty
 sandbox and no script or navigation capability.
 
 Only `/links/:id/embed` permits arbitrary external parents with

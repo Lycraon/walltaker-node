@@ -48,19 +48,25 @@ text alone is not rejected as malicious code. No user content is evaluated.
 
 ## Profile isolation and editors
 
-Profile HTML and CSS render in a dedicated sandboxed formatting iframe. The
-trusted page keeps navigation, authentication controls, API keys, CSRF tokens,
-notifications, reports and editors outside that document. The formatting
+The complete visual profile below the topbar renders in a full-width sandboxed
+iframe: heading, interests, biography, cards, footer and page backgrounds share
+one CSS document and the original page layout. The trusted page keeps navigation, authentication controls, API keys, CSRF tokens,
+notifications, reports and editors outside that document. Private owner tools
+occupy a trusted overlay at their normal layout position; API keys and CSRF
+tokens never enter authored CSS. The editor keeps its separate preview. The authored-formatting
 allowlist retains classes, IDs, inline styles, stylesheets, layout elements,
-images and muted video. Scripts, event attributes, SVG/MathML, forms, active
-controls and nested frames remain excluded.
+images and muted video. Authored scripts, event attributes, SVG/MathML, forms,
+active controls and nested frames remain excluded. Application forms contain
+no tokens in the visual frame and are handled only by trusted parent code.
 
-The formatting iframe permits same-origin access for the trusted parent's size
-observer, but **never** permits scripts. An independent restrictive CSP also
+The formatting iframe permits same-origin access for trusted layout and
+interaction handling, but **never** permits scripts. An independent restrictive CSP also
 sets `script-src 'none'`, `form-action 'none'`, `frame-src 'none'`,
 `connect-src 'none'` and `worker-src 'none'`. It contains no trusted application
-scripts or account data. CSS cannot style another browsing document. Rendering
-and sizing are bounded; existing stored source is left intact.
+scripts or private account data. CSS cannot style another browsing document. Rendering
+stays clipped to the full viewport beneath navigation. The topbar itself is
+not clipped, so notification popovers continue to open normally. Existing
+stored source is left intact.
 
 Resource permissions are derived from the external origins present in the
 profile plus the site's existing font providers. Same-origin resources can
@@ -86,21 +92,24 @@ to the real header. Hiding an original title/mascot to replace it with generated
 text or an image is supported. Navigation labels, hrefs, forms, positioning,
 opacity and visibility remain application-owned. Header text/link contrast is
 checked and unreadable colours receive a readable foreground. Font sizes and
-brand text lengths are bounded; oversized mascots are clipped by the trusted
-header. Editors and their preview frames never apply this appearance transfer.
+brand text lengths are bounded; mascots are confined to fixed decorative
+frames. Notification popovers remain outside that decorative clipping boundary.
+Editors and their preview frames never apply this appearance transfer.
 
-Custom mascots and page backgrounds use separate decorative, script-disabled
-frames with no sandbox permissions or interactive content. They cannot receive
+Custom mascots and a decorative page-background fallback use separate
+script-disabled frames with no sandbox permissions or interactive content.
+Normal profile backgrounds and videos stay inside the full visual surface. They cannot receive
 pointer/focus input. Their resource policy restricts same-host requests to
 immutable assets and signed media, and excludes application actions. Background
 images start below the trusted topbar and are never links.
 
 Every authored anchor in the styling frame is inert. Its destination appears
-in a trusted, highlighted and underlined **Profile links** list outside profile
-CSS, with the actual destination host. Image links and links to an image itself
+in a trusted, highlighted and underlined caption next to its original position,
+with the actual destination host. Captions are overlaid outside authored CSS
+and clipped to the profile surface beneath navigation. Image links and links to an image itself
 are labelled separately. Full-surface/invisible anchors cannot make backgrounds
 clickable or obscure these destination indicators. At most 200 destinations
-are presented, with an explicit notice when that display bound is exceeded.
+are presented. The editor preview retains the explicit destination list.
 
 This preserves supported visual effects, including external stylesheet cascade,
 without promising arbitrary old layout tricks against trusted application UI.
@@ -108,6 +117,16 @@ Gradients/multiple background layers, arbitrary topbar positioning, and custom
 font files available only inside the formatting frame are not copied outward.
 Phishing artwork remains possible inside a user's profile; real navigation,
 account identity, reporting, source inspection and editors remain outside it.
+
+The trusted parent binds navigation and forms only to application-generated
+markers added before authored HTML is inserted. The sanitizer removes authored
+data attributes, so user markup cannot forge bridge controls. Same-origin form
+submissions receive CSRF tokens only in the parent; interest updates refresh the
+visual surface without navigating the outer page. Hidden/full-viewport hit
+areas are rejected. Lazy interests are fetched only from fixed application
+routes; secrets and scripts are stripped before insertion. Only the audited
+user-reference/chart controllers are registered from the parent bundle. No
+profile-authored JavaScript runs or receives permission to run.
 
 Canonical `static1.e621.net/data/` media URLs in profile image/video attributes,
 posters, inline styles, style blocks and the separate CSS field are rewritten

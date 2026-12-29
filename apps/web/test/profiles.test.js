@@ -18,7 +18,7 @@ import {
 } from '../src/profile-content.js';
 
 const formattingDocuments = (body) => DomUtils.findAll(
-  node => node.name === 'iframe' && node.attribs?.class === 'profile-content__frame',
+  node => node.name === 'iframe' && node.attribs?.class?.split(' ').includes('profile-content__frame'),
   parseDocument(body).children,
 ).map(node => node.attribs.srcdoc);
 
@@ -430,7 +430,7 @@ test('shared style previews use the signed-in viewer chart instead of mock-user 
   const response = await get('/profiles/43/preview');
   assert.equal(response.status, 200);
   const body = await response.text(),
-    chart = body.match(/data-dashboard-chart-data-value="([^"]*)"/);
+    chart = formattingDocuments(body)[0].match(/data-dashboard-chart-data-value="([^"]*)"/);
   assert.deepEqual(JSON.parse(chart[1].replaceAll('&quot;', '"')), [
     ['2026-10-24', 2],
     ['2026-10-25', 3],
@@ -496,7 +496,7 @@ test('admin login from a user profile submits a protected POST and rotates the s
   assert.equal(response.status, 200);
   const body = await response.text(),
     form = /<form\b[^>]*method="post"[^>]*action="(\/mod_tools\/users\/assume\/8)"([^>]*)>([\s\S]*?)<\/form>/.exec(
-      body,
+      formattingDocuments(body)[0],
     );
   assert.ok(form);
   assert.match(body, /<base\s+target="_top"\s*\/?>/);
@@ -504,7 +504,8 @@ test('admin login from a user profile submits a protected POST and rotates the s
   assert.match(form[2], /data-turbo="false"/);
   assert.match(form[3], /Log in as Bob/);
   assert.doesNotMatch(body, /<a[^>]*href="\/mod_tools\/users\/assume\//);
-  const csrf = /name="authenticity_token" value="([^"]+)"/.exec(form[3])?.[1];
+  assert.doesNotMatch(form[3], /authenticity_token/);
+  const csrf = /name="csrf-token" content="([^"]+)"/.exec(body)?.[1];
   assert.equal(csrf, 'valid');
   state.calls = [];
   assert.equal((await get(form[1])).status, 405);
@@ -765,11 +766,11 @@ test(
       new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
     );
     await page.goto(base + '/users/Alice');
-    const profile = page.frameLocator('iframe.profile-shell__document');
+    const profile = page.frameLocator('iframe.profile-shell__document').frameLocator('iframe.profile-content__frame');
     await profile.locator('#kink_21').waitFor();
     const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/kinks/21' && r.method() === 'POST');
     await profile.locator('#kink_21 form[action="/kinks/21"] button').click();
-    assert.equal((await request).resourceType(), 'fetch', 'Removal must use Turbo inside the profile document');
+    assert.equal((await request).resourceType(), 'fetch', 'Removal must use the trusted parent bridge');
     await profile.locator('#kink_21').waitFor({ state: 'detached' });
     assert.ok(!state.memberships.some((h) => h.kink_id === 21));
     await profile.locator('#kink_name').fill('new_kink');
@@ -1117,6 +1118,7 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     await profile.locator('header.profile-appearance').waitFor();
     assert.equal((await profile.locator('#title .show-desktop').textContent()).trim(),'Kittytaker');
     assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
+    assert.equal(await profile.locator('a[title="Edit my details"]').evaluate(node=>getComputedStyle(node).color),'rgb(255, 255, 255)');
     const replacement=profile.locator('#title iframe.profile-custom-mascot').first();
     assert.ok((await replacement.getAttribute('srcdoc')).includes(mascot));
     assert.equal(await replacement.getAttribute('sandbox'),'');
@@ -1124,6 +1126,16 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     assert.equal(await profile.locator('header h1 > a').getAttribute('href'),'/');
     assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
     assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+    const bell = profile.locator('[data-notifications-target="trigger"]');
+    await bell.evaluate(node => { node.textContent = 'Notifications'; });
+    await bell.click();
+    const popover = profile.locator('[data-notifications-target="popover"]');
+    await popover.waitFor({state:'visible'});
+    assert.ok(await popover.evaluate(node => {
+      const box=node.getBoundingClientRect();
+      return !!node.ownerDocument.elementFromPoint(box.x+box.width/2,box.bottom-5)?.closest('.notifications__popover');
+    }), 'themed topbar must not clip notification actions');
+    await bell.click();
     const frame=profile.frameLocator('iframe.profile-content__frame');
     assert.equal(await frame.locator('.bio-card').evaluate(node=>getComputedStyle(node).color),'rgb(128, 0, 128)');
     assert.equal(await frame.locator('.user-content a[href]').count(),0);
@@ -1173,11 +1185,65 @@ test('existing stored profile corpus keeps its originals and applies safe appear
       assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
       assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
       const content=profile.frameLocator('iframe.profile-content__frame');
-      assert.equal(await content.locator('script,form,object,embed,.user-content iframe,.user-content a[href]').count(),0);
+      assert.equal(await content.locator('script,object,embed,.user-content iframe,.user-content a[href],input[name=authenticity_token]').count(),0);
       if ((original.content+original.css_source).includes('--accent: #800e5a'))
         assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
+      if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){
+        const {mkdir}=await import('node:fs/promises'); await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});
+        await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/profile-surface-'+original.id+'.png',fullPage:true});
+      }
       assert.equal(state.profiles[0].content, original.content);
       assert.equal(state.profiles[0].css_source, original.css_source || '');
     }
     assert.deepEqual(errors,[]);
+  });
+
+test('the complete visual profile fills the surface below navigation and retains full-page CSS and fixed backgrounds',
+  {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t=>{
+    const {chromium}=await import('playwright-core');
+    const {state,get}=await fixture(t);
+    state.users[0].advanced=true;
+    state.profiles[0].content='<div class="details">Full-page design</div><video id="background-video" muted></video><a data-profile-navigation href="/logout">forged action</a>';
+    state.profiles[0].css_source='body{grid-template-columns:1fr;background-color:rgb(31,21,41)}body>*{grid-column:1/-1}main{grid-column:1/-1;width:100%;max-width:none;padding:0}.details__container{width:100%}h2{font-size:50px}.kinks{border:7px dashed red}#background-video{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}';
+    const base=new URL((await get('/users/Alice')).url).origin;
+    const response=await get('/users/Alice/profile-surface');
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-security-policy'),/sandbox allow-same-origin/);
+    assert.match(response.headers.get('content-security-policy'),/script-src 'none'/);
+    const raw=await response.text();
+    assert.doesNotMatch(raw,/OWNER-KEY-SENTINEL|name="authenticity_token"|name="csrf-token"/);
+    const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:1440,height:1000}});
+    await page.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
+    await page.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
+    await page.goto(base+'/users/Alice');
+    const host=page.frameLocator('iframe.profile-shell__document');
+    const surface=host.locator('iframe.profile-surface__frame');
+    const visual=host.frameLocator('iframe.profile-surface__frame');
+    await visual.locator('#kink_21').waitFor();
+    const geometry=await surface.evaluate(node=>({frame:node.getBoundingClientRect().toJSON(),header:node.ownerDocument.querySelector('body>header').getBoundingClientRect().toJSON(),width:node.ownerDocument.defaultView.innerWidth}));
+    assert.equal(geometry.frame.width,geometry.width,'sandbox spans the complete viewport width');
+    assert.ok(geometry.frame.y>=geometry.header.bottom-1,'profile pixels stay below trusted navigation');
+    assert.ok(geometry.frame.height>600,'visual surface is not a biography-sized box');
+    assert.equal(await host.locator('header').evaluate(node=>getComputedStyle(node).overflow),'visible');
+    assert.equal(await visual.locator('.details__container').evaluate(node=>Math.round(node.getBoundingClientRect().width)),1440);
+    assert.equal(await visual.locator('h2.one-line').evaluate(node=>getComputedStyle(node).fontSize),'50px');
+    assert.equal(await visual.locator('.kinks').evaluate(node=>getComputedStyle(node).borderTopWidth),'7px');
+    const background=await visual.locator('#background-video').evaluate(node=>({box:node.getBoundingClientRect().toJSON(),contain:getComputedStyle(node.closest('.user-content')).contain,viewport:innerWidth}));
+    assert.equal(background.box.x,0);assert.equal(background.box.y,0);assert.equal(background.box.width,background.viewport);assert.equal(background.contain,'none');
+    assert.equal(await visual.locator('.user-content [data-profile-navigation],input[name=authenticity_token]').count(),0);
+    assert.equal(await visual.locator('#api_key_form').count(),0);
+    assert.equal(await host.locator('#api_key_form').count(),1,'private key controls remain in the trusted document');
+    await visual.locator('[data-profile-protected-slot="owner-tools"]').scrollIntoViewIfNeeded();
+    await host.locator('#api_key_form').waitFor({state:'visible'});
+    assert.ok((await host.locator('#api_key_form').textContent()).includes('OWNER-KEY-SENTINEL'));
+    await visual.locator('.details').scrollIntoViewIfNeeded();
+    assert.equal(await visual.locator('iframe.profile-content__frame').count(),0,'there is no nested biography box');
+    const before=page.url();
+    await visual.locator('.user-content a').evaluate(node=>{node.style.cssText='position:fixed;inset:0;opacity:0';});
+    const box=await surface.boundingBox();await page.mouse.click(box.x+10,box.y+box.height-10);
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    assert.equal(page.url(),before);assert.equal(state.requests.filter(path=>path==='/logout').length,0);
+    if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){const{mkdir}=await import('node:fs/promises');await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/full-width-profile.png',fullPage:true});}
   });

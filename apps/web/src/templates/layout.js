@@ -150,7 +150,7 @@ export function layout(view, content, pageTitle) {
         <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
         <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
       </head>
-      <body ${view.profileDocument ? html`data-turbo="false"` : empty}>
+      <body ${view.surfaceHost ? html`class="profile-surface-host"` : empty} ${view.profileDocument ? html`data-turbo="false"` : empty}>
         <div data-controller="age">
           <dialog class="modal" data-age-target="modal"><h4>This is an adult website</h4><p>Minors cannot use this website. Are you over the age of 18?</p>
             <div class="modal__buttons">
@@ -167,6 +167,7 @@ export function layout(view, content, pageTitle) {
             <div class="user-tools">
               ${user ? html`<a class="username" href="${userPath(user)}">${user.username}</a>` : empty}
               <span class="user-tools__browse">
+                ${view.surfaceHost && view.isCurrent && !view.preview ? html`<a href="${userPath(view.targetUser)}/edit" data-turbo="false" title="Edit my details">Edit profile</a>` : empty}
                 <a href="/browse">${icon('sparkles')} Browse</a>
                 ${controller ? button('Return to ' + controller.username, '/surrenders/return_to_controller', csrf, { className: 'return-from-surrender', turbo: false }) : empty}
               </span>
@@ -228,7 +229,7 @@ export function layout(view, content, pageTitle) {
             : empty
         }
         <main ${view.mainClass ? html`class="${view.mainClass}"` : empty}>${content}</main>
-        <footer>
+        <footer${view.surfaceHost ? html` class="profile-host-footer"` : empty}>
           Horny lizards Warren, Taylor, and Ki conceived of and drawn by <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br>
           <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
           <small>

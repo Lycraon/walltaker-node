@@ -1,8 +1,9 @@
 import { Controller } from '@hotwired/stimulus';
+import ProfileSurface from '../../../apps/web/frontend/profile-surface.js';
 import { readAppearance, applyAppearance } from '../../../apps/web/frontend/profile-appearance.js';
 
 export default class extends Controller {
-  static values = { appearance: Boolean };
+  static values = { appearance: Boolean, surface: Boolean, destinations: Array, refreshUrl: String };
   connect() {
     // The frame may finish loading before Stimulus attaches its load listener.
     if (this.element.contentDocument?.readyState === 'complete') this.loaded();
@@ -20,6 +21,12 @@ export default class extends Controller {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(body);
     this.resize();
+    this.surface?.disconnect();
+    if (this.surfaceValue) {
+      this.surface = new ProfileSurface(this.element, this.destinationsValue, this.refreshUrlValue);
+      const restored = Number(this.element.dataset.profileRestoreScroll || 0);
+      this.element.contentWindow.scrollTo(0, restored);
+    }
     this.refreshAppearance();
     this.element.contentDocument.fonts?.ready.then(() => {
       if (this.element.isConnected) this.refreshAppearance();
@@ -38,7 +45,14 @@ export default class extends Controller {
       this.element.ownerDocument.location.href,
     );
   }
+  positionOverlays() {
+    this.surface?.position();
+  }
   resize() {
+    if (this.surfaceValue) {
+      this.surface?.position();
+      return;
+    }
     const body = this.element.contentDocument?.body;
     if (!body) return;
     const height = Math.min(16000, Math.max(48, Math.ceil(body.scrollHeight)));
@@ -48,6 +62,7 @@ export default class extends Controller {
     }
   }
   disconnect() {
+    this.surface?.disconnect();
     this.observer?.disconnect();
     this.clearAppearance?.();
   }

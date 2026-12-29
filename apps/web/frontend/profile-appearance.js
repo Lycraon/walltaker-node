@@ -116,6 +116,8 @@ export function readAppearance(doc, baseUrl) {
   const computed = (node, pseudo) => win.getComputedStyle(node, pseudo);
   const colours = {},
     swatch = doc.createElement('span');
+  swatch.style.setProperty('transition', 'none', 'important');
+  swatch.style.setProperty('animation', 'none', 'important');
   probe.append(swatch);
   for (const name of colourNames) {
     if (!computed(probe).getPropertyValue(name).trim()) continue;
@@ -175,6 +177,8 @@ export function readAppearance(doc, baseUrl) {
     headingStyle = textStyle || computed(desktop || heading);
   return {
     colours,
+    bodyFont: font(computed(doc.documentElement).fontFamily),
+    linkColour: computed(probe.querySelector('.user-tools__browse a')).color,
     text,
     mobileText: mobile ? generated(mobile)?.text || null : null,
     mascot,
@@ -207,18 +211,34 @@ export function applyAppearance(doc, appearance, baseUrl) {
       if (colours[name]) colours[name] = readable(colours[name], background);
   }
   for (const [name, value] of Object.entries(colours)) set(doc.documentElement, name, value);
+  set(doc.documentElement, 'font-family', appearance.bodyFont);
+  const linkColour = appearance.linkColour || colours['--link-color'] || colours['--accent'];
+  if (rgb(linkColour) && rgb(background))
+    set(doc.documentElement, '--profile-link-colour', readable(linkColour, background));
+  doc.body.classList.add('profile-theme');
+  restore.push(() => doc.body.classList.remove('profile-theme'));
   const headerBackground = appearance.headerBackground || colours['--accent-bg'] || background;
+  const surface = (node, fallback) => {
+    for (let current = node; current && header.contains(current); current = current.parentElement) {
+      const colour = doc.defaultView.getComputedStyle(current).backgroundColor;
+      if (rgb(colour)) return colour;
+    }
+    return fallback;
+  };
   if (rgb(headerBackground)) {
     set(header, 'background-color', headerBackground);
     set(header, 'color', readable(colours['--text'] || 'rgb(255, 255, 255)', headerBackground));
-    for (const node of header.querySelectorAll('a,button'))
+    for (const node of header.querySelectorAll('a,button,.notification,.notifications__empty'))
       set(
         node,
         'color',
-        readable(colours['--link-color'] || colours['--accent'] || 'rgb(255, 255, 255)', headerBackground),
+        readable(
+          colours['--link-color'] || colours['--accent'] || 'rgb(255, 255, 255)',
+          surface(node, headerBackground),
+        ),
       );
   }
-  for (const node of doc.querySelectorAll('.profile-destination-links a'))
+  for (const node of doc.querySelectorAll('.profile-destination-links a,.profile-destination-label'))
     set(
       node,
       'color',
@@ -251,7 +271,7 @@ export function applyAppearance(doc, appearance, baseUrl) {
       title,
       'color',
       rgb(headerBackground)
-        ? readable(appearance.headingColour || colours['--accent'], headerBackground)
+        ? readable(appearance.headingColour || colours['--accent'], surface(title, headerBackground))
         : null,
     );
     if (appearance.mascot)
