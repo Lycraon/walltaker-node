@@ -30,6 +30,7 @@ RUN set -eu; \
 
 # run build
 RUN set -eu; \
+    export GOMEMLIMIT=192MiB; \
     set -- npm run build; \
     if [ -n "$WORKSPACE" ]; then \
         cd /source; \
