@@ -20,6 +20,7 @@ export function mergeGraphs(...graphs) {
   return result;
 }
 const mediaIssuers = new Map();
+const profileMediaIssuers = new Map();
 export async function viewModel(ctx, { graph = {}, ...values } = {}) {
   const assets = await nativeAssets(ctx.config),
     merged = mergeGraphs(ctx.auth.graph, graph);
@@ -43,6 +44,11 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
     issue = createTokenIssuer(ctx.config.secretKeyBase);
     mediaIssuers.set(ctx.config.secretKeyBase, issue);
   }
+  let profileIssue = profileMediaIssuers.get(ctx.config.secretKeyBase);
+  if (!profileIssue) {
+    profileIssue = createTokenIssuer(ctx.config.secretKeyBase, { allowThumbnails: true });
+    profileMediaIssuers.set(ctx.config.secretKeyBase, profileIssue);
+  }
   return {
     user: ctx.auth.user,
     surrender: ctx.auth.surrender,
@@ -65,6 +71,10 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
     media: (source) => {
       const token = issue(source);
       return token ? '/e621-media?token=' + encodeURIComponent(token) : safeUrl(source);
+    },
+    profileMedia: (source) => {
+      const token = profileIssue(source);
+      return token ? '/e621-media?token=' + encodeURIComponent(token) : source;
     },
     ...values,
     cspNonce: ctx.cspNonce,

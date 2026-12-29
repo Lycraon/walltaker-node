@@ -62,6 +62,7 @@ export function sanitizeProfileHTML(value, { isolated = false } = {}) {
               'width',
               'height',
               'preload',
+              'crossorigin',
             ],
             source: ['src', 'type', 'media'],
           }
@@ -90,7 +91,9 @@ export function sanitizeProfileHTML(value, { isolated = false } = {}) {
           ...(attributes.media ? { media: attributes.media } : {}),
         },
       }),
-      video: sanitize.simpleTransform('video', { muted: '' }),
+      // Anonymous CORS avoids credentialed/no-CORS media requests rejected by
+      // hosts such as e621. Profile markup cannot opt into remote credentials.
+      video: sanitize.simpleTransform('video', { muted: '', crossorigin: 'anonymous' }),
     },
   });
 }

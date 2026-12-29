@@ -1,17 +1,19 @@
 import { html, escape } from './html.js';
 import { renderedProfile } from '../profile-content.js';
 import { contentPolicy } from '../user-content.js';
+import { profileMedia } from '../profile-media.js';
 
 // This document contains user-authored formatting only: no session, CSRF token,
 // API key, account controls, trusted script, or live application fragments.
 export function profileFormatting(v) {
-  const source = renderedProfile(v.details, v.targetUser?.advanced, { isolated: true });
-  const css = contentPolicy.inspect(String(v.profileCss || ''), 'css', {
+  let source = renderedProfile(v.details, v.targetUser?.advanced, { isolated: true });
+  let css = contentPolicy.inspect(String(v.profileCss || ''), 'css', {
     maxCharacters: 100000,
     maxBytes: 400000,
   }).valid
     ? String(v.profileCss || '')
     : '';
+  ({ source, css } = profileMedia(source, css, v.profileMedia));
   // CSS raw-text must never be able to terminate its style element.
   const stylesheet = css.replaceAll('<', '\\3c ');
   const origin = new URL(v.baseUrl).origin;
@@ -26,10 +28,13 @@ export function profileFormatting(v) {
     } catch {}
   }
   const sources = [...resources].join(' ');
+  // Linked stylesheets can reference e621 media hosts absent from the HTML.
+  // Permit those HTTPS resources without granting scripts, frames or fetches.
+  const mediaSources = `${sources} ${origin}/e621-media https://e621.net https://*.e621.net`;
   const theme =
     { 1: 'force-light', 2: 'force-dark', light: 'force-light', dark: 'force-dark' }[v.user?.colour_preference] || '';
   const document = `<!doctype html><html class="${theme}"><head><meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; worker-src 'none'; style-src 'unsafe-inline' ${sources} https://fonts.googleapis.com; img-src ${sources} data:; font-src ${sources} https://fonts.gstatic.com data:; media-src ${sources};">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; worker-src 'none'; style-src 'unsafe-inline' ${sources} https://fonts.googleapis.com; img-src ${mediaSources} data:; font-src ${sources} https://fonts.gstatic.com data:; media-src ${mediaSources};">
     <meta name="referrer" content="no-referrer">
     <link rel="stylesheet" href="${escape(new URL(v.asset('application.css'), v.baseUrl).href)}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&amp;family=Lacquer&amp;family=Mrs+Saint+Delafield&amp;family=Vibur&amp;display=swap">

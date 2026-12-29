@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTokenResolver } from '../src/token.js';
+import { createTokenIssuer, createTokenResolver } from '../src/token.js';
 import { fixture, sign } from './helpers.js';
 
 const resolve = createTokenResolver(fixture.secretKeyBase);
@@ -45,7 +45,7 @@ test('valid signatures cannot turn this into an open proxy', () => {
     fixture.source.replace('/data/', '/other/../data/'),
     fixture.source.replace('/data/', '/%64ata/'),
     fixture.source.replace('.jpg', '.svg'),
-    fixture.source.replace('/ab/cd/', '/preview/ab/cd/'),
+    fixture.source.replace('/data/', '/data/sample/../'),
     'https://static1.e621.net/posts.json',
     `${fixture.source}?x=1`,
     `${fixture.source}#fragment`,
@@ -60,4 +60,20 @@ test('supports the existing media extensions and explicit TLS port', () => {
     assert.equal(resolve(sign(source))?.href, source);
   }
   assert.equal(resolve(sign(fixture.source.replace('.net/', '.net:443/')))?.href, fixture.source);
+});
+
+test('profile issuers support only canonical sample and preview media paths', () => {
+  const issue = createTokenIssuer(fixture.secretKeyBase, { allowThumbnails: true });
+  const originalIssue = createTokenIssuer(fixture.secretKeyBase);
+  for (const folder of ['sample', 'preview']) {
+    const source = fixture.source.replace('/data/', `/data/${folder}/`);
+    const token = issue(source);
+    assert.ok(token);
+    assert.equal(resolve(token)?.href, source);
+    assert.equal(originalIssue(source), null, 'ordinary thumbnail routing stays unchanged');
+    for (const invalid of [source + '?url=http://localhost', source.replace(folder, folder + '/../sample'), source.replace('.jpg', '.html')]) {
+      assert.equal(issue(invalid), null);
+      assert.equal(resolve(sign(invalid)), null);
+    }
+  }
 });

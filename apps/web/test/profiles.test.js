@@ -271,6 +271,7 @@ async function fixture(t, { anonymous = false } = {}) {
   );
   return {
     state,
+    router,
     get: (path, options = {}) =>
       fetch('http://localhost:' + server.address().port + path, { redirect: 'manual', ...options }),
   };
@@ -935,6 +936,137 @@ test('restored CSS renders in a sandbox, cannot hide trusted controls or request
     }
   });
 
+
+test('profile CSP allows HTTPS e621 images and media without executable permissions', async () => {
+  const { profileFormatting } = await import('../src/templates/profile-formatting.js');
+  const body = String(profileFormatting({
+    baseUrl: 'https://example.test', asset: name => '/node-assets/' + name,
+    targetUser: {username:'Alice',advanced:true}, details:'<p>Safe content</p>',
+  }));
+  const doc = parseDocument(formattingDocuments(body)[0]);
+  const policy = DomUtils.findOne(node => node.name === 'meta' && node.attribs['http-equiv'] === 'Content-Security-Policy',doc.children).attribs.content;
+  const directives = new Map(policy.split(';').map(value => {
+    const [name, ...sources] = value.trim().split(/\s+/);
+    return [name, sources];
+  }));
+  for (const directive of ['img-src', 'media-src']) {
+    assert.ok(directives.get(directive).includes('https://e621.net'));
+    assert.ok(directives.get(directive).includes('https://*.e621.net'));
+  }
+  for (const directive of ['script-src', 'frame-src', 'connect-src', 'worker-src'])
+    assert.deepEqual(directives.get(directive), ["'none'"]);
+  for (const directive of ['style-src', 'font-src'])
+    assert.ok(!directives.get(directive).some(source => source.includes('e621.net')));
+});
+
+test('profile images, CSS and muted background video load through the signed streaming proxy',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { readFile } = await import('node:fs/promises');
+    const { createMediaServer } = await import('../../e621-media/src/server.js');
+    const videoBytes = await readFile(new URL('./fixtures/profile-video.webm', import.meta.url));
+    const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZKZkAAAAASUVORK5CYII=','base64');
+    const upstreamRequests = [];
+    const upstream = http.createServer((req, res) => {
+      upstreamRequests.push({path:req.url,headers:req.headers});
+      const video = req.url.endsWith('.webm');
+      const bytes = video ? videoBytes : imageBytes;
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+      const start = range ? Number(range[1]) : 0;
+      const end = range && range[2] ? Math.min(Number(range[2]),bytes.length-1) : bytes.length-1;
+      res.writeHead(range ? 206 : 200, {
+        'content-type': video ? 'video/webm' : 'image/png',
+        'content-length':end-start+1, 'accept-ranges':'bytes',
+        ...(range ? {'content-range':`bytes ${start}-${end}/${bytes.length}`} : {}),
+      });
+      res.end(bytes.subarray(start,end+1));
+    });
+    await new Promise(resolve => upstream.listen(0,'127.0.0.1',resolve));
+    t.after(() => new Promise(resolve => {upstream.close(resolve);upstream.closeAllConnections();}));
+    const mediaProxy = createMediaServer({
+      secretKeyBase:'profile-tests', userAgent:'Walltaker-test (by test on e621)', logger:{warn(){}},
+      upstreamRequest:(source,options,callback)=>http.request(new URL(source.pathname,`http://127.0.0.1:${upstream.address().port}`),options,callback),
+    });
+    const { state, get, router } = await fixture(t);
+    router.add('GET','/e621-media',ctx => {ctx.handled=true;mediaProxy.emit('request',ctx.req,ctx.res);},{public:true});
+    const image = 'https://static1.e621.net/data/sample/ab/cd/abcdef0123456789abcdef0123456789.jpg';
+    const preview = image.replace('/sample/','/preview/');
+    const video = image.replace('/sample/','/').replace('.jpg','.webm');
+    const source = `<div class="bio-card" style="background-image:url(${image})">Profile</div><img src="${preview}"><video autoplay loop muted playsinline crossorigin="use-credentials" poster="${image}"><source src="${video}"></video>`;
+    const css = `.bio-card{min-height:40px;background-image:url("${image}")}`;
+    state.users[0].advanced = true;
+    state.profiles[0].content = source;
+    state.profiles[0].css_source = css;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('age','true'));
+    const directE621 = [];
+    await page.route('**/*',async route => {
+      if(route.request().url().startsWith(base)) {
+        // Exercise a formatting frame that finishes before Stimulus connects.
+        if (new URL(route.request().url()).pathname.includes('/application-'))
+          await new Promise(resolve => setTimeout(resolve,200));
+        return route.continue();
+      }
+      if(new URL(route.request().url()).hostname.endsWith('.e621.net'))directE621.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto(base+'/users/Alice',{waitUntil:'networkidle'});
+    await page.waitForFunction(() => {
+      const doc = document.querySelector('iframe.profile-shell__document')?.contentDocument?.querySelector('iframe.profile-content__frame')?.contentDocument;
+      const video = doc?.querySelector('video');
+      return video && video.readyState >= 2 && !video.paused && video.currentTime > 0;
+    },null,{timeout:15000});
+    const content = page.frameLocator('iframe.profile-shell__document').frameLocator('iframe.profile-content__frame');
+    assert.ok(await content.locator('img').evaluate(img=>img.complete && img.naturalWidth===1));
+    assert.ok((await content.locator('.bio-card').evaluate(node=>getComputedStyle(node).backgroundImage)).includes('/e621-media?token='));
+    assert.equal(await content.locator('video').getAttribute('crossorigin'),'anonymous');
+    assert.equal(await content.locator('script').count(),0);
+    assert.doesNotMatch(await page.frameLocator('iframe.profile-shell__document').locator('iframe.profile-content__frame').getAttribute('sandbox'),/allow-scripts/);
+    assert.deepEqual(directE621,[]);
+    assert.ok(upstreamRequests.some(req=>req.path.includes('/data/sample/')));
+    assert.ok(upstreamRequests.some(req=>req.path.includes('/data/preview/')));
+    assert.ok(upstreamRequests.some(req=>req.path.endsWith('.webm') && req.headers.range));
+    for(const req of upstreamRequests){
+      assert.equal(req.headers.referer,'https://e621.net/');
+      assert.equal(req.headers.cookie,undefined);
+      assert.equal(req.headers.authorization,undefined);
+    }
+    const original = await (await get('/users/Alice/profile-source')).json();
+    assert.equal(original.content,source);
+    assert.equal(original.css_source,css);
+  });
+
+test('profile CSS can load e621 images referenced only inside an external stylesheet',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content = '<link rel="stylesheet" href="https://styles.example.org/profile.css"><div class="bio-card">Profile</div>';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args:['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('age','true'));
+    const mediaRequests = [];
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      if (url.startsWith(base)) return route.continue();
+      if (url === 'https://styles.example.org/profile.css')
+        return route.fulfill({contentType:'text/css',body:'.bio-card{background-image:url(https://static1.e621.net/fixture.png);min-height:40px}'});
+      if (url === 'https://static1.e621.net/fixture.png') {
+        mediaRequests.push(url);
+        return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZKZkAAAAASUVORK5CYII=','base64')});
+      }
+      return route.abort();
+    });
+    await page.goto(base + '/users/Alice', {waitUntil:'networkidle'});
+    const content = page.frameLocator('iframe.profile-shell__document').frameLocator('iframe.profile-content__frame');
+    assert.equal(await content.locator('.bio-card').evaluate(node => getComputedStyle(node).backgroundImage),'url("https://static1.e621.net/fixture.png")');
+    assert.deepEqual(mediaRequests,['https://static1.e621.net/fixture.png']);
+  });
 
 test('CSS source cannot terminate its style element or expose trusted account data', async () => {
   const { profileFormatting } = await import('../src/templates/profile-formatting.js');

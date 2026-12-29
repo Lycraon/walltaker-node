@@ -64,10 +64,27 @@ and sizing are bounded; existing stored source is left intact.
 
 Resource permissions are derived from the external origins present in the
 profile plus the site's existing font providers. Same-origin resources can
-load only from `/node-assets/`, so a CSS URL or image cannot call account actions
+load only from `/node-assets/` and the signed media endpoint below, so a CSS URL or image cannot call account actions
 such as `/logout`. URLs to blocked domains are filtered in both HTML and the
 separately saved CSS. Unsupported or malformed resource URLs fail closed.
 Arbitrary CSS cannot customize the surrounding trusted site interface.
+
+Canonical `static1.e621.net/data/` media URLs in profile image/video attributes,
+posters, inline styles, style blocks and the separate CSS field are rewritten
+to signed `/e621-media` URLs during rendering. Original editor/database source
+is unchanged. The proxy also accepts canonical `sample/` and `preview/` paths;
+other hosts, paths, queries and redirects remain forbidden. Domain moderation
+runs before rewriting. Media CSP permits only the exact local `/e621-media`
+endpoint in addition to immutable assets; other authenticated actions stay blocked.
+External linked stylesheets are not fetched or rewritten on the server.
+
+The existing media service supplies its configured user agent and e621 referrer,
+strips browser credentials, streams bytes with backpressure and forwards byte
+ranges. It does not decode or transcode media. Deterministic signed URLs and
+immutable browser cache headers allow repeat visits to reuse cached media.
+This keeps CPU and memory use low, but uncached media still uses VPS bandwidth.
+The trusted parent starts only muted videos explicitly marked `autoplay`;
+the profile iframe retains its script-disabled sandbox.
 
 The HTML editor retains its original toolbar, preview, two dark HTML/CSS code
 panels, hints and save shortcut. Monaco is pinned and bundled locally, loaded

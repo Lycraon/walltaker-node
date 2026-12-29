@@ -32,8 +32,17 @@ JavaScript URLs, unnonced scripts, `eval` and the Function constructor are block
   iframe containing no account data or application controls. That document has
   no script permission and its own `script-src 'none'` CSP. Forms, executable
   content and nested frames remain removed. Same-origin resource requests are
-  limited to immutable `/node-assets/` files. Other user HTML rendered in trusted
+  limited to immutable `/node-assets/` files and the signed media endpoint below. Other user HTML rendered in trusted
   documents retains the strict sanitizer. See [profile isolation](user-content-security.md).
+  The profile's `img-src` and `media-src` explicitly allow `https://e621.net`
+  and `https://*.e621.net`, including media referenced by linked stylesheets.
+  This grants no additional script, frame or API connection permissions.
+  Profile HTML and authored CSS rewrite valid e621 media URLs to the existing
+  signed `/e621-media` proxy, which supplies the e621 referrer. Only `img-src`
+  and `media-src` permit that local endpoint; account action URLs stay blocked.
+  Profile videos use anonymous CORS; the trusted parent starts muted videos
+  marked `autoplay`, since the script-disabled sandbox suppresses native
+  autoplay. A CSP allowance alone does not address media request mode or playback.
 - Ordinary documents keep `worker-src 'none'`. The advanced editor alone permits
   `worker-src 'self'` for its locally bundled Monaco module worker. The worker
   asset has a limited worker policy; editor scripts retain the nonce policy
