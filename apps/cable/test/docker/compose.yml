@@ -7,10 +7,7 @@ services:
   test:
     build:
       context: ../../../../
-      dockerfile: apps/cable/Dockerfile
-      args:
-        APP_DIR: apps/cable
-        WORKSPACE: "@walltaker/cable"
+      dockerfile: apps/cable/test/docker/Dockerfile
     command: ["npm", "test", "--workspace=@walltaker/cable"]
     mem_limit: 160m
     memswap_limit: 192m

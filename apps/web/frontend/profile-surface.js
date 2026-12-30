@@ -1,6 +1,7 @@
 import { Application } from '@hotwired/stimulus';
 import UserReference from '../../../app/javascript/controllers/user_reference_controller.js';
 import DashboardChart from './dashboard-chart.js';
+import ApiKeyForm from '../../../app/javascript/controllers/api_key_form_controller.js';
 
 const safeURL = (value, base, local = false) => {
   try {
@@ -17,6 +18,16 @@ const safeURL = (value, base, local = false) => {
 };
 
 const iconCache = new Map();
+// Match the component's drawing rules without running scripts in the profile.
+// A passive shadow root also keeps profile-wide SVG rules out of these icons.
+const staticIconStyle = `
+  :host { display:inline-block; width:1em; height:1em; contain:strict; fill:currentColor; box-sizing:content-box!important; }
+  svg { display:block; width:100%; height:100%; }
+  :host(ion-icon) svg { stroke:currentColor; }
+  .ionicon-fill-none { fill:none; }
+  .ionicon-stroke-width { stroke-width:var(--ionicon-stroke-width,32px); }
+  :host(.flip-rtl) svg { transform:scaleX(-1); }
+`;
 const query = (root, selector) => [
   ...(root.matches?.(selector) ? [root] : []),
   ...root.querySelectorAll(selector),
@@ -114,28 +125,33 @@ export default class ProfileSurface {
     // child has no script permission and authored data-* attributes are removed.
     this.application.register('user-reference', UserReference);
     this.application.register('dashboard-chart', DashboardChart);
+    this.application.register('api-key-form', ApiKeyForm);
     this.sync = () => this.position();
+    this.chrome = [...this.host.querySelectorAll('body > header, body > .hang')];
+    this.chromeSpace = this.doc.querySelector('[data-profile-chrome-space]');
+    this.chromeObserver = new ResizeObserver(this.sync);
+    for (const node of this.chrome) this.chromeObserver.observe(node);
     this.doc.defaultView.addEventListener('scroll', this.sync, { passive: true });
+    // Wheel events over trusted chrome cannot bubble into its sibling iframe.
+    // Send those deltas to the same native scroller as the profile beneath it.
+    this.wheel = event => {
+      if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument) return;
+      if (!this.chrome.some(node => node.contains(event.target))) return;
+      if (this.container.classList.contains('profile-editor-fallback')) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.frame.clientHeight : 1;
+      event.preventDefault();
+      this.doc.defaultView.scrollBy({ left: event.deltaX * unit, top: event.deltaY * unit, behavior: 'instant' });
+    };
+    this.host.addEventListener('wheel', this.wheel, { passive: false });
+    this.doc.documentElement.style.setProperty('overflow-y', 'auto', 'important');
+    this.doc.body.style.setProperty('overflow', 'visible', 'important');
     this.observer = new ResizeObserver(this.sync);
     this.observer.observe(this.doc.body);
-    this.privatePanel = this.container.querySelector('[data-profile-protected-tools]');
     this.editorPanels = [...this.container.querySelectorAll('[data-profile-panel]')];
-    if (this.privatePanel || this.editorPanels.length) {
+    if (this.editorPanels.length) {
       this.panelObserver = new ResizeObserver(this.sync);
-      if (this.privatePanel) this.panelObserver.observe(this.privatePanel);
       for (const panel of this.editorPanels) this.panelObserver.observe(panel);
     }
-    this.wheel = (event) => {
-      if (
-        !event.target.closest('[data-profile-panel]') ||
-        event.target.closest('.monaco-editor,input,textarea,select,dialog[open]') ||
-        this.container.classList.contains('profile-editor-fallback')
-      )
-        return;
-      event.preventDefault();
-      this.doc.defaultView.scrollBy(event.deltaX, event.deltaY);
-    };
-    this.container.addEventListener('wheel', this.wheel, { passive: false });
     this.position();
   }
   bind(root) {
@@ -205,7 +221,10 @@ export default class ProfileSurface {
       const key = icon.localName + ':' + (icon.getAttribute('name') || icon.getAttribute('icon'));
       const copy = (svg) => {
         if (this.disposed || !icon.isConnected) return;
-        icon.replaceChildren(this.doc.importNode(svg, true));
+        const shadow = icon.shadowRoot || icon.attachShadow({ mode: 'open' });
+        const style = this.doc.createElement('style');
+        style.textContent = staticIconStyle;
+        shadow.replaceChildren(style, this.doc.importNode(svg, true));
       };
       if (iconCache.has(key)) {
         copy(iconCache.get(key));
@@ -258,6 +277,7 @@ export default class ProfileSurface {
         ]);
         const attrs = new Set([
           'viewbox',
+          'class',
           'width',
           'height',
           'd',
@@ -482,6 +502,15 @@ export default class ProfileSurface {
     await refreshProfileSurface(this.frame, this.refreshURL);
   }
   position() {
+    if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument) return;
+    // Never resize this iframe to its content: authored viewport units and
+    // absolute decorations would then resize that content again indefinitely.
+    const chromeHeight = Math.max(0, ...this.chrome.map(node => node.getBoundingClientRect().bottom + (this.chromeOffset || 0)));
+    if (this.chromeHeight !== chromeHeight) {
+      this.chromeHeight = chromeHeight;
+      this.chromeSpace.style.height = chromeHeight + 'px';
+      this.container.style.setProperty('--profile-chrome-height', chromeHeight + 'px');
+    }
     const bounds = this.frame.getBoundingClientRect();
     const place = (node, slot, heightLimit = 48) => {
       if (!slot) {
@@ -503,19 +532,6 @@ export default class ProfileSurface {
       node.style.maxWidth = Math.min(480, Math.max(100, bounds.width - box.left)) + 'px';
       node.style.maxHeight = heightLimit + 'px';
     };
-    if (this.privatePanel) {
-      const slot = this.doc.querySelector('[data-profile-protected-slot="owner-tools"]');
-      if (slot) {
-        const width = slot.getBoundingClientRect().width;
-        this.privatePanel.style.width = width + 'px';
-        this.privatePanel.style.maxWidth = width + 'px';
-        const measured = this.privatePanel.scrollHeight;
-        if (measured > 0) this.panelHeight = measured;
-        slot.style.minHeight = Math.ceil(this.panelHeight || 440) + 'px';
-        place(this.privatePanel, slot, 10000);
-        this.privatePanel.style.maxWidth = width + 'px';
-      }
-    }
     let fallback = false;
     for (const panel of this.editorPanels) {
       const slot = this.doc.querySelector(`[data-profile-protected-slot="${panel.dataset.profilePanel}"]`);
@@ -531,6 +547,11 @@ export default class ProfileSurface {
       }
     }
     this.container.classList.toggle('profile-editor-fallback', fallback);
+    const scroll = fallback ? 0 : this.doc.defaultView.scrollY;
+    if (this.chromeOffset !== scroll) {
+      this.chromeOffset = scroll;
+      for (const node of this.chrome) node.style.translate = `0 ${-scroll}px`;
+    }
     for (const panel of this.editorPanels) {
       if (fallback) {
         panel.hidden = false;
@@ -557,12 +578,14 @@ export default class ProfileSurface {
     this.disposed = true;
     this.host.removeEventListener('turbo:before-stream-render', this.streamHandler);
     this.iconObserver?.disconnect();
-    this.application?.unload('user-reference', 'dashboard-chart');
+    this.application?.unload('user-reference', 'dashboard-chart', 'api-key-form');
     this.application?.stop();
     this.observer?.disconnect();
     this.panelObserver?.disconnect();
-    this.container.removeEventListener('wheel', this.wheel);
+    this.chromeObserver?.disconnect();
     this.doc.defaultView?.removeEventListener('scroll', this.sync);
+    this.host.removeEventListener('wheel', this.wheel);
+    for (const node of this.chrome) node.style.removeProperty('translate');
     for (const cleanup of this.cleanups) cleanup();
   }
 }

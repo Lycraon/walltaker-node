@@ -1146,7 +1146,6 @@ export function embed(v) {
       </head>
       <body>
         <main>${content}</main>
-        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
       </body>
     </html>`;
 }

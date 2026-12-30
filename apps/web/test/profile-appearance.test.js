@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contentText, contentURL, decorativeDocument } from '../frontend/profile-appearance.js';
+import { contentText, contentURL, decorativeDocument, replacementText } from '../frontend/profile-appearance.js';
 import { profileLinks, profileFormatting } from '../src/templates/profile-formatting.js';
 import { parseDocument, DomUtils } from 'htmlparser2';
 
@@ -18,6 +18,13 @@ test('legacy generated headings become bounded plain text, including CSS escapes
     '"' + 'a'.repeat(101) + '"',
   ])
     assert.equal(contentText(value), null, value);
+});
+test('generated labels combine only bounded text and emoji with the original trusted label', () => {
+  assert.equal(replacementText({ replacement: '🔞 Hello 🐱' }, 'Original'), '🔞 Hello 🐱');
+  assert.equal(replacementText({ prefix: '🐱', suffix: '~', includeOriginal: true }, 'Alice'), '🐱 Alice ~');
+  assert.equal(replacementText({ replacement: '<a href="/logout">Browse</a>' }, 'Logout'), '<a href="/logout">Browse</a>');
+  assert.equal(replacementText({ replacement: 'x'.repeat(101) }, 'Original'), null);
+  assert.equal(replacementText({ replacement: '\u202eHidden' }, 'Original'), null);
 });
 test('decorative media accepts ordinary HTTPS and signed media but cannot call application actions', () => {
   const base = 'https://walltaker.test';

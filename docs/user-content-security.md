@@ -50,10 +50,12 @@ text alone is not rejected as malicious code. No user content is evaluated.
 
 The complete visual profile below the topbar renders in a full-width sandboxed
 iframe: heading, interests, biography, cards, footer and page backgrounds share
-one CSS document and the original page layout. The trusted page keeps navigation, authentication controls, API keys, CSRF tokens,
-notifications, reports and editors outside that document. Private owner tools
-occupy a trusted overlay at their normal layout position; API keys and CSRF
-tokens never enter authored CSS. The editor keeps its separate preview. The authored-formatting
+one CSS document and the original page layout. The trusted page keeps navigation, authentication controls, CSRF tokens,
+notifications, reports and editors outside that document. The owner-only orgasm
+and API key cards remain in the visual profile's normal layout, so the owner's
+CSS can style them. They are omitted for other viewers and community previews.
+This deliberately allows owner-applied styles to affect the displayed API key;
+the cards no longer use scroll-synchronized overlays. The editor keeps its separate preview. The authored-formatting
 allowlist retains classes, IDs, inline styles, stylesheets, layout elements,
 images and muted video. Authored scripts, event attributes, SVG/MathML, forms,
 active controls and nested frames remain excluded. Application forms contain
@@ -63,8 +65,14 @@ The formatting iframe permits same-origin access for trusted layout and
 interaction handling, but **never** permits scripts. An independent restrictive CSP also
 sets `script-src 'none'`, `form-action 'none'`, `frame-src 'none'`,
 `connect-src 'none'` and `worker-src 'none'`. It contains no trusted application
-scripts or private account data. CSS cannot style another browsing document. Rendering
-stays clipped to the full viewport beneath navigation. The topbar itself is
+scripts or CSRF tokens. The owner's API key appears only in their own visual
+surface. CSS cannot style another browsing document. The visual document keeps
+a browser-sized viewport and supplies the single native profile scrollbar.
+Trusted navigation follows that scroll offset, so the topbar scrolls out of
+view with the rest of the page. A measured spacer preserves its original place
+in the profile layout; the background continues behind the transparent hanging
+controls. Viewport units, fixed backgrounds and absolute decorations retain
+their original dimensions without recursively growing the iframe. The topbar itself is
 not clipped, so notification popovers continue to open normally. Existing
 stored source is left intact.
 
@@ -81,19 +89,33 @@ appearance interpreter below transfers only validated decorative values.
 All existing HTML/style blocks, linked stylesheets and separate CSS enter the
 same render-time compatibility path. No source is rewritten in the database.
 A static, hidden header inside the script-disabled formatting frame mirrors the
-legacy title/mascot selectors. It contains no live account controls or secrets.
+legacy warning, title, mascot and navigation selectors. Its account label is a
+placeholder; it contains no current account name, live forms, tokens or secrets.
 The browser resolves the CSS cascade, variables, responsive rules and generated
 text there. Trusted parent code reads the probe directly; there is no message
 bridge accepting selectors, HTML, scripts or arbitrary DOM instructions.
 
-Only bounded plain-text branding (including replacing “Walltaker”), font family,
-font size, opaque palette colours and validated decorative media URLs transfer
-to the real header. Hiding an original title/mascot to replace it with generated
-text or an image is supported. Navigation labels, hrefs, forms, positioning,
-opacity and visibility remain application-owned. Application CSS retains semantic
-colors for ordinary links, account identity and empty/unread notification bells.
-Default responsive typography is preserved. Custom font sizes and
-brand text lengths are bounded; mascots are confined to fixed decorative
+Only bounded plain text/emoji, font families, computed RGB/RGBA colours and
+validated decorative media URLs transfer to the real header. The warning can
+replace its complete text and change its colour, background, font and size
+(10–28px, at most five rem of bar height). It receives a text node, never authored
+HTML, links, buttons or media. Generated CSS strings are limited to 100 Unicode
+code points and reject hidden control characters and functional `url()`/`attr()`
+content. A URL written as ordinary text remains ordinary text.
+
+Branding text (including “Walltaker”), banner colours, and navigation text,
+colours and fonts can change. Brand/navigation sizes and placement remain the
+site's: a non-interactive text overlay paints inside a box measured in the
+original site font. Long labels are clipped with an ellipsis. Navigation order,
+destinations, native actions, forms, icons, positioning, opacity and visibility
+stay application-owned. Labels and translucent colours can deliberately change
+how an action looks; the user accepted that cosmetic tradeoff. No authored
+selectors, layout declarations or event handlers are applied to the parent.
+Translucent palette values are scoped to the header; the surrounding trusted
+page and source editor retain the existing opaque palette compatibility rules.
+Trusted title replacements reapply branding after mascot/toolbar updates.
+
+Existing decorative mascot replacements remain confined to fixed sandboxed
 frames. Notification popovers remain outside that decorative clipping boundary.
 The advanced editor uses this same complete visual surface, including profile-wide
 CSS, headings, interests and fixed backgrounds. Its source fields, save controls,
@@ -131,7 +153,7 @@ submissions receive CSRF tokens only in the parent; interest updates refresh the
 visual surface without navigating the outer page. Hidden/full-viewport hit
 areas are rejected. Lazy interests are fetched only from fixed application
 routes; secrets and scripts are stripped before insertion. Only the audited
-user-reference/chart controllers are registered from the parent bundle. No
+user-reference/chart/API-key-selection controllers are registered from the parent bundle. No
 profile-authored JavaScript runs or receives permission to run. Signed live
 stream subscriptions stay in the parent. Card updates are routed only to
 application-marked targets, with scripts, CSRF fields and subscription elements

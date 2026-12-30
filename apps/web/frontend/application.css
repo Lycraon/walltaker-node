@@ -55,26 +55,34 @@ h2.owned-links-heading {
 
 /* Authored CSS never reaches these trusted appearance/navigation components. */
 body > header.profile-appearance { isolation: isolate; position: relative; z-index: 20; }
+/* The metric keeps the site's original type and dimensions. Authored labels
+   paint only inside that box, so a new name or font cannot move a control. */
+body > header .profile-appearance-label { display:inline-grid; position:relative; vertical-align:baseline; }
+body > header .profile-appearance-label > .profile-appearance-metric { visibility:hidden; font:inherit; line-height:inherit; }
+body > header .profile-appearance-metric::before { content:'M'; }
+body > header .profile-appearance-label > .profile-appearance-text { position:absolute; inset:0; display:block; box-sizing:border-box; overflow:hidden; white-space:pre; text-overflow:ellipsis; pointer-events:none; font-size:inherit; line-height:inherit; }
+.profile-appearance .header__age-warning { overflow:hidden; overflow-wrap:anywhere; max-height:5rem; }
 .profile-custom-mascot { width: 190px; height: 190px; max-width: 190px; border: 0; pointer-events: none; }
 .profile-decorative-background { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; z-index: -1; }
 body:has(> .profile-decorative-background) { isolation: isolate; }
 
-/* The entire visual profile occupies the viewport BELOW the trusted topbar. */
-body.profile-surface-host { display:flex; flex-direction:column; height:100dvh; min-height:0; overflow:hidden; }
-.profile-surface-host > header { flex:none; width:100%; z-index:20; }
-.profile-surface-main { display:flex; flex:1; min-height:0; width:100%; max-width:none; margin:0; padding:0; }
-.profile-surface-container { position:relative; display:flex; flex:1; min-height:0; width:100%; overflow:hidden; }
-.profile-surface__frame { width:100%; height:100%; min-height:0; flex:1; border:0; }
-.profile-protected-tools { position:absolute; pointer-events:auto; overflow:auto; z-index:3; background:var(--bg); }
-.profile-protected-tools[hidden] { display:none; }
+/* A fixed viewport keeps authored vh units stable. Its native document scroll
+   carries the profile; trusted navigation follows that same scroll offset. */
+html:has(> body.profile-surface-host) { height:100%; overflow:hidden; }
+body.profile-surface-host { display:block; height:100dvh; overflow:hidden; }
+.profile-surface-host > header { width:100%; z-index:20; }
+.profile-surface-main { position:fixed; inset:0; width:100%; max-width:none; margin:0; padding:0; }
+.profile-surface-container { position:relative; width:100%; height:100%; overflow:hidden; }
+.profile-surface__frame { width:100%; height:100%; min-height:0; border:0; }
 .profile-surface-status { position:absolute; left:1rem; bottom:0; z-index:5; background:var(--bg); color:var(--text); }
 .profile-surface-status:empty { display:none; }
-.profile-surface-host > .hang { flex:none; align-self:center; width:min(45rem,90%); }
+/* Keep hanging controls above the profile but below header popovers. */
+.profile-surface-host > .hang { position:relative; z-index:10; width:min(45rem,90%); margin-inline:auto; background:transparent; }
 .profile-surface-host > .profile-host-footer { display:none; }
 
 .profile-editor-panel { position:absolute; z-index:3; box-sizing:border-box; }
 .profile-editor-panel[data-profile-panel="editor-controls"] { background:var(--bg); }
 .profile-editor-panel.editors { transform:none; margin:0; }
-.profile-editor-fallback { overflow:auto; display:block; }
+.profile-editor-fallback { overflow:auto; display:block; box-sizing:border-box; padding-top:var(--profile-chrome-height); }
 .profile-editor-fallback > .profile-surface__frame { display:none; }
 .profile-editor-fallback > .profile-editor-panel { position:static; width:95%; max-width:none; max-height:none; margin:1rem auto; transform:none; }

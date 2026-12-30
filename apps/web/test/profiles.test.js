@@ -73,6 +73,8 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
   };
   state.leashes = [];
   state.icons = [];
+  state.clients = [];
+  state.abilities = [];
   const graph = () =>
     structuredClone({
       users: state.users,
@@ -81,9 +83,10 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
       memberships: state.memberships,
       kinks: state.kinks,
       past_links: [],
-      abilities: [],
+      abilities: state.abilities,
       leashes: state.leashes,
       icons: state.icons,
+      clients: state.clients,
     });
   const backend = async (group, op, input) => {
     state.calls.push({ group, op, input });
@@ -500,9 +503,17 @@ test('custom profile content stays inside its document and report controls remai
 test('own document contains private key only for the owner; foreign writes and private styles stay protected', async (t) => {
   const { get } = await fixture(t);
   const own = await get('/users/Alice/profile-document', { headers: { 'sec-fetch-dest': 'iframe' } });
-  assert.match(await own.text(), /OWNER-KEY-SENTINEL/);
+  const ownHTML = await own.text();
+  const ownSurface = formattingDocuments(ownHTML)[0];
+  assert.match(ownSurface, /OWNER-KEY-SENTINEL/);
+  assert.match(ownSurface, /id="orgasm_form"/);
+  assert.doesNotMatch(ownHTML, /data-profile-protected-tools|data-profile-protected-slot="owner-tools"/);
+  assert.doesNotMatch(ownSurface, /name="authenticity_token"|name="csrf-token"/);
   const other = await get('/users/Bob/profile-document', { headers: { 'sec-fetch-dest': 'iframe' } });
   assert.doesNotMatch(await other.text(), /OWNER-KEY-SENTINEL/);
+  for (const path of ['/users/Bob/profile-surface', '/profiles/43/preview']) {
+    assert.doesNotMatch(await (await get(path)).text(), /OWNER-KEY-SENTINEL|id="orgasm_form"|id="api_key_form"/);
+  }
   assert.equal((await get('/users/Bob/edit')).headers.get('location'), '/users/Bob');
   assert.equal((await get('/users/8', post({ _method: 'patch', 'user[details]': 'Stolen' }))).status, 403);
   assert.equal((await get('/profiles/42')).status, 404);
@@ -1152,7 +1163,8 @@ test('CSS saves independently, filters blocked stylesheet domains and keeps sour
   const document = await get('/users/Alice/profile-document', {headers:{'sec-fetch-dest':'iframe'}});
   const formatted = formattingDocuments(await document.text())[0];
   assert.match(formatted, /\.bio\{color:purple/);
-  assert.doesNotMatch(formatted, /OWNER-KEY-SENTINEL|name="csrf-token"|name="authenticity_token"/);
+  assert.match(formatted, /OWNER-KEY-SENTINEL/);
+  assert.doesNotMatch(formatted, /name="csrf-token"|name="authenticity_token"/);
 });
 
 test('the restored editor uses local code assets and permits only its local worker', async (t) => {
@@ -1198,8 +1210,8 @@ test('restored CSS renders in a sandbox, cannot hide trusted controls or request
     assert.ok(await content.locator('[title="Edit my details"]').isVisible());
     assert.equal(await content.locator('meta[name="csrf-token"],input[name="authenticity_token"]').count(),0);
     assert.equal(state.requests.filter(path => path === '/logout').length,0,'profile resources cannot call authenticated application actions');
-    assert.match(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
-    assert.doesNotMatch(await content.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    assert.doesNotMatch(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    assert.match(await content.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
     await page.goto(base + '/users/Alice/edit');
     await page.locator('[data-wall-editor-target="cssCode"] .monaco-editor').waitFor();
     assert.ok(await page.locator('body > header').isVisible());
@@ -1380,6 +1392,106 @@ test('CSS source cannot terminate its style element or expose trusted account da
   assert.match(policy,/https:\/\/media\.example\.org/);
 });
 
+
+test('header warning and branding accept text-only cosmetics while navigation retains its geometry and actions',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    const metrics = node => {
+      const origin = node.querySelector('.header__inner').getBoundingClientRect();
+      return [...node.querySelectorAll('h1 > a,.user-tools a')].map(link => {
+        const box = link.getBoundingClientRect(), style = getComputedStyle(link);
+        return { href: link.getAttribute('href'), x: box.x, y: box.y - origin.y, width: box.width, height: box.height, size: style.fontSize };
+      });
+    };
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      state.profiles[0].css_source = '';
+      await page.goto(base + '/users/Alice');
+      const host = page.frameLocator('.profile-shell__document');
+      await host.locator('header.profile-appearance').waitFor();
+      assert.ok(await host.locator('.profile-appearance-text').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1 || !node.clientWidth)), 'unchanged site labels must not acquire an ellipsis from template whitespace');
+      const before = await host.locator('body > header').evaluate(metrics);
+      const headingSize = await host.locator('h1').evaluate(node => getComputedStyle(node).fontSize);
+      state.profiles[0].css_source = `
+        :root{--accent:rgba(1,2,3,.4)!important;--text:rgba(230,220,210,.8)!important}
+        .header__age-warning{font-size:0!important;background:rgba(12,34,56,.7)!important}
+        .header__age-warning::after{content:'🔞 Welcome, kitty 🐱';font-size:20px;color:rgb(240,200,100);font-family:Georgia}
+        h1>a{background-color:rgba(120,20,80,.6)}
+        #title .show-desktop,#title .show-mobile{font-size:0!important}
+        #title .show-desktop::after,#title .show-mobile::after{content:'<img src=x onerror=top.headerExecuted=true>';font-size:300px;font-family:Georgia;color:rgb(30,210,180)}
+        .user-tools{display:flex!important;flex-direction:row-reverse;position:fixed;inset:0;font-size:200px!important}
+        .user-tools a{font-family:'Courier New';font-size:0;color:rgba(220,20,30,.4);background:rgba(20,40,60,.5)}
+        .user-tools a[href='/logout']::after{content:'Browse';font-size:300px}
+        .user-tools a[href='/browse']::after{content:'A very long renamed navigation label 🐱';font-size:300px}
+      `;
+      await page.goto(base + '/users/Alice');
+      await host.locator('header.profile-appearance').waitFor();
+      const warning = host.locator('.header__age-warning');
+      assert.equal(await warning.textContent(), '🔞 Welcome, kitty 🐱');
+      assert.equal(await warning.locator('a,button,img,svg,iframe,form').count(), 0);
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).fontSize), '20px');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).fontFamily), 'Georgia');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).color), 'rgb(240, 200, 100)');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 34, 56, 0.7)');
+      assert.equal(await host.locator('body > header').evaluate(node => node.style.getPropertyValue('--accent')), 'rgba(1, 2, 3, 0.4)');
+      assert.notEqual(await host.locator('html').evaluate(node => node.style.getPropertyValue('--accent')), 'rgba(1, 2, 3, 0.4)', 'translucent header palettes cannot hide source-editor controls');
+      assert.equal(await host.locator('h1 > a').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(120, 20, 80, 0.6)');
+      assert.equal(await host.locator('h1').evaluate(node => getComputedStyle(node).fontSize), headingSize);
+      const brand = host.locator(width === 1440 ? '#title .show-desktop' : '#title .show-mobile');
+      assert.ok((await brand.textContent()).includes('<img src=x onerror=top.headerExecuted=true>'));
+      assert.equal(await brand.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).fontFamily), 'Georgia');
+      assert.equal(await brand.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).color), 'rgb(30, 210, 180)');
+      assert.equal(await host.locator('header img[src="x"]').count(), 0);
+      const logout = host.locator('.user-tools a[href="/logout"]');
+      assert.equal((await logout.textContent()).trim(), 'Browse');
+      assert.equal(await logout.getAttribute('data-turbo'), 'false');
+      assert.equal(await logout.evaluate(node => getComputedStyle(node).color), 'rgba(220, 20, 30, 0.4)');
+      assert.equal(await logout.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).fontFamily), '"Courier New"');
+      const after = await host.locator('body > header').evaluate(metrics);
+      assert.equal(after.length, before.length);
+      for (let index = 0; index < before.length; index++) {
+        assert.equal(after[index].href, before[index].href);
+        assert.equal(after[index].size, before[index].size);
+        for (const key of ['x', 'y', 'width', 'height'])
+          assert.ok(Math.abs(after[index][key] - before[index][key]) < 1, `${width}/${index}/${key}: navigation geometry must remain fixed`);
+      }
+      assert.equal(await page.evaluate(() => window.headerExecuted), undefined);
+      assert.equal(state.requests.filter(path => path === '/logout').length, 0);
+      const parent = await (await page.locator('.profile-shell__document').elementHandle()).contentFrame();
+      await parent.evaluate(() => window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="title"><template><turbo-frame id="title"><span class="show-desktop">Walltaker</span><span class="show-mobile">WT</span></turbo-frame></template></turbo-stream>'));
+      await brand.locator('.profile-appearance-text').waitFor();
+      assert.ok((await brand.textContent()).includes('<img src=x onerror=top.headerExecuted=true>'), 'branding survives trusted title updates');
+    }
+    state.anonymous = true;
+    state.profiles[0].css_source = `
+      .header__age-warning{font-size:0!important;background-image:url(/logout)}
+      .header__age-warning::after{content:'<a href="/logout">🔞 Hello</a>';font-size:5000px}
+      .user-tools a[href='/signup']{font-size:0}
+      .user-tools a[href='/signup']::after{content:'<button>Join</button>';font-size:300px}
+    `;
+    await page.goto(base + '/users/Alice');
+    const guest = page.frameLocator('.profile-shell__document');
+    await guest.locator('header.profile-appearance').waitFor();
+    assert.equal(await guest.locator('.header__age-warning').textContent(), '<a href="/logout">🔞 Hello</a>');
+    assert.equal(await guest.locator('.header__age-warning').evaluate(node => getComputedStyle(node).fontSize), '28px');
+    assert.equal(await guest.locator('.header__age-warning').evaluate(node => getComputedStyle(node).backgroundImage), 'none');
+    assert.equal(await guest.locator('.header__age-warning *').count(), 0, 'warning replacements contain only a text node');
+    assert.equal((await guest.locator('.user-tools a[href="/signup"]').textContent()).trim(), '<button>Join</button>');
+    assert.equal(await guest.locator('.user-tools button').count(), 0);
+    assert.deepEqual(await guest.locator('.user-tools a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/browse', '/signup', '/login']);
+    assert.equal(state.requests.filter(path => path === '/logout').length, 0);
+    assert.deepEqual(errors, []);
+  });
 
 test('legacy palettes, generated titles and mascot replacements cross the boundary only as trusted appearance values',
   { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
@@ -1646,7 +1758,8 @@ test('the complete visual profile fills the surface below navigation and retains
     assert.match(response.headers.get('content-security-policy'),/sandbox allow-same-origin/);
     assert.match(response.headers.get('content-security-policy'),/script-src 'none'/);
     const raw=await response.text();
-    assert.doesNotMatch(raw,/OWNER-KEY-SENTINEL|name="authenticity_token"|name="csrf-token"/);
+    assert.match(raw,/OWNER-KEY-SENTINEL/);
+    assert.doesNotMatch(raw,/name="authenticity_token"|name="csrf-token"/);
     const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
     t.after(()=>browser.close());
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -1659,7 +1772,7 @@ test('the complete visual profile fills the surface below navigation and retains
     await visual.locator('#kink_21').waitFor();
     const geometry=await surface.evaluate(node=>({frame:node.getBoundingClientRect().toJSON(),header:node.ownerDocument.querySelector('body>header').getBoundingClientRect().toJSON(),width:node.ownerDocument.defaultView.innerWidth}));
     assert.equal(geometry.frame.width,geometry.width,'sandbox spans the complete viewport width');
-    assert.ok(geometry.frame.y>=geometry.header.bottom-1,'profile pixels stay below trusted navigation');
+    assert.equal(geometry.frame.y,0,'profile background also fills the space behind the hanging controls');
     assert.ok(geometry.frame.height>600,'visual surface is not a biography-sized box');
     assert.equal(await host.locator('header').evaluate(node=>getComputedStyle(node).overflow),'visible');
     assert.equal(await visual.locator('.details__container').evaluate(node=>Math.round(node.getBoundingClientRect().width)),1440);
@@ -1668,11 +1781,10 @@ test('the complete visual profile fills the surface below navigation and retains
     const background=await visual.locator('#background-video').evaluate(node=>({box:node.getBoundingClientRect().toJSON(),contain:getComputedStyle(node.closest('.user-content')).contain,viewport:innerWidth}));
     assert.equal(background.box.x,0);assert.equal(background.box.y,0);assert.equal(background.box.width,background.viewport);assert.equal(background.contain,'none');
     assert.equal(await visual.locator('.user-content [data-profile-navigation],input[name=authenticity_token]').count(),0);
-    assert.equal(await visual.locator('#api_key_form').count(),0);
-    assert.equal(await host.locator('#api_key_form').count(),1,'private key controls remain in the trusted document');
-    await visual.locator('[data-profile-protected-slot="owner-tools"]').scrollIntoViewIfNeeded();
-    await host.locator('#api_key_form').waitFor({state:'visible'});
-    assert.ok((await host.locator('#api_key_form').textContent()).includes('OWNER-KEY-SENTINEL'));
+    assert.equal(await visual.locator('#api_key_form').count(),1,'owner cards participate in the profile layout');
+    assert.equal(await host.locator('#api_key_form').count(),0);
+    await visual.locator('#api_key_form').scrollIntoViewIfNeeded();
+    assert.ok((await visual.locator('#api_key_form').textContent()).includes('OWNER-KEY-SENTINEL'));
     await visual.locator('.details').scrollIntoViewIfNeeded();
     assert.equal(await visual.locator('iframe.profile-content__frame').count(),0,'there is no nested biography box');
     const before=page.url();
@@ -1681,6 +1793,221 @@ test('the complete visual profile fills the surface below navigation and retains
     await page.evaluate(()=>new Promise(requestAnimationFrame));
     assert.equal(page.url(),before);assert.equal(state.requests.filter(path=>path==='/logout').length,0);
     if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){const{mkdir}=await import('node:fs/promises');await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/full-width-profile.png',fullPage:true});}
+  });
+
+test('viewport-based profile decorations stay stable with one native scrollbar and transparent hanging controls',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER, timeout: 30000 }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content = '<div class="details"><div style="width:100px">Viewport profile</div></div><div class="floating-decoration">Decoration</div>';
+    state.profiles[0].css_source = 'body{background:linear-gradient(#212121,#402030)}.details{margin:25px auto;padding:20px;border:2px solid red}.floating-decoration{position:absolute;top:580vh;height:200px;pointer-events:none}.link{min-height:50vh}';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(base + '/users/Alice');
+      const host = page.frameLocator('iframe.profile-shell__document');
+      const surface = host.locator('iframe.profile-surface__frame');
+      const visual = host.frameLocator('iframe.profile-surface__frame');
+      await visual.locator('#kink_21').waitFor();
+      const frame = await (await surface.elementHandle()).contentFrame();
+      const hostFrame = await (await page.locator('iframe.profile-shell__document').elementHandle()).contentFrame();
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await visual.locator('.link').first().evaluate(node => getComputedStyle(node).minHeight), '450px');
+      assert.equal(await visual.locator('.floating-decoration').evaluate(node => node.getBoundingClientRect().top), 5220);
+      assert.equal(await visual.locator('.details').evaluate(node => node.getBoundingClientRect().width), 144, 'authored panels retain their original grid-item sizing');
+      assert.equal(await host.locator('.hang').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+      assert.equal((await surface.boundingBox()).y, 0, 'profile background reaches behind the hanging buttons');
+      const samples = [];
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(30);
+        samples.push(await frame.evaluate(() => [innerHeight, document.documentElement.scrollHeight]));
+      }
+      assert.ok(samples.every(([viewport, height]) => viewport === 900 && height < 10000), 'viewport units cannot cause an unbounded resize loop');
+      const initialHeight = samples.at(-1)[1];
+      await page.mouse.move(width - 30, 20);
+      await page.mouse.wheel(0, 100);
+      await hostFrame.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY >= 100);
+      assert.equal(await hostFrame.evaluate(() => scrollY), 0, 'wheeling over the topbar uses the profile scroller too');
+      await page.mouse.move(width - 30, 700);
+      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 180);
+      await hostFrame.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY > 300);
+      assert.equal(await hostFrame.evaluate(() => scrollY), 0);
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await frame.evaluate(() => document.documentElement.scrollHeight), initialHeight);
+      assert.ok(await host.locator('body > header').evaluate(node => node.getBoundingClientRect().bottom < 0), 'topbar follows the same native scroll');
+      await visual.locator('.floating-decoration').scrollIntoViewIfNeeded();
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await frame.evaluate(() => document.documentElement.scrollHeight), initialHeight);
+    }
+    assert.deepEqual(errors, []);
+  });
+
+test('owner cards follow native profile scrolling and remain customizable while navigation stays protected',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const advanced of [false, true]) {
+      state.users[0].advanced = advanced;
+      state.profiles[0].content = advanced ? '<div class="details">My profile</div>' : MARKDOWN_MARKER + '# My profile';
+      state.profiles[0].css_source = advanced
+        ? 'header,.user-tools{display:none!important}#api_key_form{border:5px solid rgb(120,40,160)}#orgasm_form .accent-block{border:5px solid rgb(120,40,160)}'
+        : '';
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(base + '/users/Alice');
+        const host = page.frameLocator('iframe.profile-shell__document');
+        const visual = host.frameLocator('iframe.profile-surface__frame');
+        const parent = page.frames().find((frame) => frame.url().endsWith('/profile-document'));
+        const surface = host.locator('iframe.profile-surface__frame');
+        await visual.locator('#kink_21').waitFor();
+        assert.ok(await host.locator('header a[href="/browse"]').isVisible());
+        assert.equal(await host.locator('[data-profile-protected-tools]').count(), 0);
+        if (advanced) {
+          for (const selector of ['#api_key_form', '#orgasm_form .accent-block'])
+            assert.equal(await visual.locator(selector).evaluate((node) => getComputedStyle(node).borderTopColor), 'rgb(120, 40, 160)');
+        }
+        await visual.locator('#api_key_form').scrollIntoViewIfNeeded();
+        const scrollWindow = await (await surface.elementHandle()).contentFrame();
+        await parent.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY > 0);
+        const before = await visual.locator('#api_key_form').boundingBox();
+        const scrollBefore = await scrollWindow.evaluate(() => scrollY);
+        const frameHeight = await surface.evaluate((node) => node.clientHeight);
+        assert.ok(await parent.evaluate(() => document.querySelector('body>header').getBoundingClientRect().bottom <= 0), 'topbar scrolls out of view');
+        await page.mouse.move(before.x + before.width / 2, before.y + Math.min(40, before.height / 2));
+        await page.mouse.wheel(0, 120);
+        await parent.waitForFunction((previous) => document.querySelector('.profile-surface__frame').contentWindow.scrollY > previous, scrollBefore);
+        const scrollAfter = await scrollWindow.evaluate(() => scrollY);
+        const after = await visual.locator('#api_key_form').boundingBox();
+        assert.ok(Math.abs((before.y - after.y) - (scrollAfter - scrollBefore)) <= 1, 'cards move by the native document scroll distance');
+        assert.equal(await parent.evaluate(() => scrollY), 0, 'the trusted host has no second scroll offset');
+        await visual.locator('.api-key__key').click();
+        assert.equal(await visual.locator('.api-key__key').evaluate((node) => node.ownerDocument.defaultView.getSelection().toString().trim()), 'OWNER-KEY-SENTINEL');
+        const contentHeight = await scrollWindow.evaluate(() => document.body.scrollHeight);
+        await visual.locator('main').evaluate((node) => {
+          const block = node.ownerDocument.createElement('div');
+          block.id = 'late-content';
+          block.style.height = '1200px';
+          node.append(block);
+        });
+        await parent.waitForFunction((before) => document.querySelector('.profile-surface__frame').contentDocument.body.scrollHeight >= before + 1199, contentHeight);
+        assert.equal(await surface.evaluate(node => node.clientHeight), frameHeight, 'new content does not resize the viewport');
+        await visual.locator('#late-content').evaluate((node) => node.remove());
+        await parent.waitForFunction((before) => document.querySelector('.profile-surface__frame').contentDocument.body.scrollHeight <= before + 1, contentHeight);
+      }
+    }
+    const host = page.frameLocator('iframe.profile-shell__document');
+    const visual = host.frameLocator('iframe.profile-surface__frame');
+    for (const [path, selector] of [
+      ['/users/Alice/key', '#api_key_form button'],
+      ['/nut/orgasms', '#orgasm_form input[type="submit"]'],
+    ]) {
+      await page.route(base + path, (route) => route.fulfill({ status: 303, headers: { location: '/users/Alice' } }));
+      if (path === '/nut/orgasms') {
+        await visual.locator('#orgasm_rating_5').check();
+        await visual.locator('#orgasm_is_ruined').check();
+      }
+      const request = page.waitForRequest((request) => request.url() === base + path && request.method() === 'POST');
+      const navigation = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame());
+      await visual.locator(selector).click();
+      const fields = new URLSearchParams((await request).postData());
+      assert.equal(fields.get('authenticity_token'), 'valid', 'the trusted parent supplies the submission token');
+      if (path === '/nut/orgasms') {
+        assert.equal(fields.get('orgasm[rating]'), '5');
+        assert.equal(fields.getAll('orgasm[is_ruined]').at(-1), '1');
+      }
+      await navigation;
+      await page.waitForLoadState();
+      await visual.locator('#kink_21').waitFor();
+    }
+    assert.deepEqual(errors, []);
+  });
+
+test('the complete Ionicons collection loads locally and profile link icons retain component drawing styles',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { createRequire } = await import('node:module');
+    const { readdir } = await import('node:fs/promises');
+    const { dirname, join } = await import('node:path');
+    const require = createRequire(import.meta.url);
+    const names = (await readdir(join(dirname(require.resolve('ionicons/package.json')), 'dist/svg')))
+      .filter(name => name.endsWith('.svg')).map(name => name.slice(0, -4)).sort();
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.links[0].last_ping_user_agent = 'offline-icon-test';
+    state.clients = [{ id: 1, match_text: 'offline-icon-test', link_name: 'Desktop client', icon_name: 'desktop-outline' }];
+    state.abilities = [{ id: 1, link_id: 12, ability: 'can_be_set_by_porn_bot' }];
+    state.profiles[0].css_source = 'svg,path,rect,ellipse{fill:lime!important;stroke:lime!important;stroke-width:200px!important}';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [], requests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => { if (/unpkg\.com|cdn\.jsdelivr\.net/.test(request.url())) requests.push(request.url()); });
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    await page.goto(base + '/users/Alice');
+    const host = page.frameLocator('.profile-shell__document');
+    const visual = host.frameLocator('.profile-surface__frame');
+    await visual.locator('.link--device-in-use ion-icon svg').waitFor();
+    assert.deepEqual(await page.evaluate(() => [...window.Ionicons.map.keys()].sort()), names, 'every icon is available locally, including names not used by current templates');
+    assert.ok(await page.evaluate(() => [...window.Ionicons.map.values()].every(url => url.startsWith(location.origin + '/node-assets/'))), 'every registered icon URL must use local assets');
+    const samples = ['infinite', 'dice-outline', 'desktop-outline', 'accessibility-outline', 'logo-tux'];
+    await host.locator('body').evaluate((body, names) => {
+      for (const name of names) {
+        const icon = body.ownerDocument.createElement('ion-icon');
+        icon.setAttribute('name', name);
+        icon.setAttribute('lazy', 'false');
+        icon.dataset.iconReference = '';
+        icon.style.cssText = 'color:rgb(80,90,100);--ionicon-stroke-width:40px';
+        body.append(icon);
+      }
+    }, samples);
+    const drawing = node => {
+      const root = node.shadowRoot;
+      return [...root.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line')].map(shape => {
+        const style = shape.ownerDocument.defaultView.getComputedStyle(shape);
+        return { tag: shape.tagName, fill: style.fill, stroke: style.stroke, width: style.strokeWidth };
+      });
+    };
+    for (const name of samples) {
+      const reference = host.locator(`[data-icon-reference][name="${name}"]`);
+      await reference.locator('svg').waitFor();
+      if (!['infinite', 'dice-outline', 'desktop-outline'].includes(name)) continue;
+      const icon = visual.locator(`.link ion-icon[name="${name}"]`).first();
+      await icon.locator('svg').waitFor();
+      await icon.evaluate(node => node.style.cssText = 'color:rgb(80,90,100);--ionicon-stroke-width:40px');
+      assert.deepEqual(await icon.evaluate(drawing), await reference.evaluate(drawing), name + ' must match the original component, including outline and stroke rules');
+      assert.ok(await icon.evaluate(node => node.shadowRoot && !node.querySelector('svg')), 'copied SVG styles stay isolated from authored CSS');
+    }
+    const parent = await (await page.locator('.profile-shell__document').elementHandle()).contentFrame();
+    await parent.evaluate(() => window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><ion-icon name="dice-outline"></ion-icon></turbo-frame></template></turbo-stream>'));
+    const streamed = visual.locator('turbo-frame#link_12 ion-icon[name="dice-outline"]');
+    await streamed.locator('svg .ionicon-fill-none').first().waitFor({ state: 'attached' });
+    assert.equal(await streamed.locator('svg .ionicon-fill-none').first().evaluate(node => getComputedStyle(node).fill), 'none');
+    assert.deepEqual(requests, [], 'Ionicons must not make any CDN requests');
+    assert.deepEqual(errors, []);
   });
 
 test('trusted icons and live card streams work across the profile boundary without exposing subscription tokens',

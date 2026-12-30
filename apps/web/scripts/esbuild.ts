@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { BuildOptions } from 'esbuild';
 import SharedFrontendSourcePlugin from './esbuild-plugins/shared-frontend-source.ts';
 import RegularCssPlugin from './esbuild-plugins/regularCss.ts';
+import IoniconsAssetsPlugin from './esbuild-plugins/ionicons.ts';
 
 export default function getEsBuildConfig(webRoot:string, sourceRoot: string, outputRoot = join(webRoot, 'dist')) : BuildOptions
 {
@@ -41,6 +42,7 @@ export default function getEsBuildConfig(webRoot:string, sourceRoot: string, out
     nodePaths: [join(webRoot, 'node_modules')],
     plugins: [
       SharedFrontendSourcePlugin(sourceRoot),
+      IoniconsAssetsPlugin(),
       RegularCssPlugin(webRoot)
     ],
     loader: {

@@ -12,7 +12,7 @@ export default class ApiKeyFormController extends Controller {
 
   copyKey() {
     if (this.hasKeyTarget) {
-      getSelection().selectAllChildren(this.keyTarget);
+      this.keyTarget.ownerDocument.defaultView.getSelection().selectAllChildren(this.keyTarget);
     }
   }
 }

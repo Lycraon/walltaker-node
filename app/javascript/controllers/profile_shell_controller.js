@@ -4,11 +4,13 @@ export default class extends Controller {
   static targets = ['frame', 'report'];
 
   connect() {
-    this.headerObserver = new ResizeObserver(() => this.syncReportPosition());
+    this.syncPosition = () => this.syncReportPosition();
+    this.headerObserver = new ResizeObserver(this.syncPosition);
   }
 
   disconnect() {
     this.headerObserver.disconnect();
+    this.scrollWindow?.removeEventListener('scroll', this.syncPosition);
   }
 
   syncReportPosition() {
@@ -21,6 +23,13 @@ export default class extends Controller {
       this.headerObserver.disconnect();
       this.headerObserver.observe(header);
       this.observedHeader = header;
+    }
+
+    const scrollWindow = this.frameTarget.contentDocument.querySelector('.profile-surface__frame')?.contentWindow || header.ownerDocument.defaultView;
+    if (this.scrollWindow !== scrollWindow) {
+      this.scrollWindow?.removeEventListener('scroll', this.syncPosition);
+      this.scrollWindow = scrollWindow;
+      scrollWindow.addEventListener('scroll', this.syncPosition, { passive: true });
     }
 
     const gap = window.matchMedia('(max-width: 600px)').matches ? 8 : 12;

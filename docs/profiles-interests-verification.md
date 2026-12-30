@@ -100,3 +100,31 @@ frame. Verify desktop/mobile CSS changes after Save, unchanged source bytes,
 and recovery after saving a stylesheet that hid the preview. Source inputs,
 private style names, code editors and CSRF tokens must stay outside that surface.
 Simple mode must show no successful-source-load status paragraph.
+
+On desktop and mobile, the owner-only orgasm and API key cards must remain
+inside the visual profile and accept its custom CSS. They must not appear in
+visitor, signed-out or community preview views. Check key text selection,
+key generation and orgasm submission. CSRF tokens stay in the trusted parent
+and are supplied only when submitting application-generated forms.
+
+Scroll over the profile and its cards: the topbar must scroll out of view, with
+one document scroll offset and no separately positioned owner-card overlays.
+Late-loading content must increase the scrollable content height, and removing
+content must reduce it, while the profile viewport stays the browser's height.
+Check styles with `top:580vh` decorations and `min-height:50vh` link cards:
+dimensions must remain stable through repeated scrolling and resizing. The
+profile background must continue behind the transparent hanging-control row.
+Wheeling over the topbar must use the same scroller as wheeling over the profile.
+Profile layout/visibility rules must still be unable to hide navigation, and
+profile CSS must not hide the source editor.
+
+Header appearance: compare GGtheKitty's `header__age-warning::after` text and
+RGB/RGBA theme colours with its original style. The warning permits plain text
+and emoji, font/size, text colour and a solid/transparent background colour.
+It must never gain authored elements, links, buttons or images. Branding and
+navigation may change their visual text, font and colours, while their original
+font sizes, control widths, order and destinations remain fixed. Check long
+labels, mobile resizing, signed-out navigation and a trusted `#title` update.
+Source strings resembling HTML must display literally and CSS images/URLs must
+not become header resources. Navigation relabeling and low-contrast/translucent
+colours are intentional cosmetic permissions; actions always come from the site.
