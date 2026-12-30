@@ -1,3 +1,4 @@
+import { displayText } from '../user-content.js';
 import { sanitizeProfileHTML } from '../profile-content.js';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -71,7 +72,7 @@ const textStyles = {
 const sanitizedText = (value, formatted = false) => {
   sanitizer ||= require('sanitize-html');
   return new Fragment(
-    sanitizer(String(value ?? ''), {
+    sanitizer(String(value ?? '').length > 100000 ? '[Content withheld for safety; contact a moderator.]' : String(value ?? ''), {
       allowedTags: formatted
         ? sanitizer.defaults.allowedTags
         : [
@@ -101,9 +102,9 @@ const sanitizedText = (value, formatted = false) => {
     }),
   );
 };
-export const richText = (value) => sanitizedText(value);
+export const richText = (value) => sanitizedText(displayText(value));
 const formatParagraphs = (value) =>
-  String(value ?? '')
+  displayText(value)
     .replace(/\r\n/g, '\n')
     .split(/\n{2,}/)
     .map((text) => '<p>' + text.replaceAll('\n', '<br>') + '</p>')
@@ -136,4 +137,4 @@ export function button(
 }
 
 // Only the dedicated profile sanitizer can produce this HTML fragment.
-export const profileMarkup = (value) => new Fragment(sanitizeProfileHTML(value));
+export const profileMarkup = (value) => new Fragment('<div class="user-content">' + sanitizeProfileHTML(value) + '</div>');

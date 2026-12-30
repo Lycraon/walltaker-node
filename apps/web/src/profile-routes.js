@@ -31,20 +31,30 @@ async function userData(ctx, value = ctx.params.username || ctx.params.id, priva
     targetUser: user,
     profile,
     details: (profile || fallback)?.content ?? user.details ?? '',
+    cssSource: (profile || fallback)?.css_source ?? '',
     isCurrent: same(user.id, ctx.auth.user?.id),
   };
 }
-async function domains(ctx, content, record = false) {
+async function domains(ctx, content, record = false, options = {}) {
   const { rules } = await ctx.call('moderation', 'domain-rules', {}),
-    result = filterProfileDomains(content, rules);
+    result = filterProfileDomains(content, rules, options);
   if (record && result.domains.length) await ctx.call('moderation', 'domain-seen', { domains: result.domains });
   return result;
 }
 async function profileValues(ctx, data) {
-  const stats = await ctx.call('tracker', 'statistics', { ...actor(ctx), username: data.targetUser.username });
+  const stats = await ctx.call('tracker', 'statistics', {
+    ...actor(ctx),
+    username: data.targetUser.username,
+  });
   const filtered = await domains(ctx, data.details);
-  if (stats.current?.past_link_id && !data.graph.past_links.some((p) => same(p.id, stats.current.past_link_id))) {
-    const loaded = await ctx.call('browser', 'hydrate', { ids: { past_links: [stats.current.past_link_id] } });
+  const css = await domains(ctx, data.cssSource, false, { stylesheet: true });
+  if (
+    stats.current?.past_link_id &&
+    !data.graph.past_links.some((p) => same(p.id, stats.current.past_link_id))
+  ) {
+    const loaded = await ctx.call('browser', 'hydrate', {
+      ids: { past_links: [stats.current.past_link_id] },
+    });
     data = { ...data, graph: mergeGraphs(data.graph, loaded.graph) };
   }
   let orgasmForm = null;
@@ -59,8 +69,11 @@ async function profileValues(ctx, data) {
     ...data,
     orgasmForm,
     details: filtered.content,
+    profileCss: css.content,
+    surfaceRefreshUrl:
+      '/users/' + encodeURIComponent(data.targetUser.username) + '/profile-surface' +
+      (data.editing && data.targetUser.advanced ? '?editing=1' : ''),
     renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
-    editorHTML: sanitizeProfileHTML(filtered.content),
     statistics: stats,
   };
 }
@@ -72,9 +85,11 @@ async function renderUser(ctx, { editing = false, document = false } = {}) {
   if (editing && !data.isCurrent) return ctx.redirect(userPath(data.targetUser));
   ctx.visit = await startVisit(ctx);
   await page(ctx, 'profile-user', {
-    ...(await profileValues(ctx, data)),
+    ...(await profileValues(ctx, { ...data, editing })),
     editing,
     profileDocument: document,
+    ...(editing && data.targetUser.advanced ? { stylesheets: ['profile-code-editor.css'] } : {}),
+    csp: { profile: true, ancestors: document ? 'self' : 'none', codeEditor: editing && data.targetUser.advanced },
     ...(document ? { headers: { 'x-robots-tag': 'noindex, nofollow' } } : {}),
   });
   if (!document) await track(ctx, 'visit:' + ctx.path, { _url: ctx.originalUrl });
@@ -138,13 +153,33 @@ async function kinkMutation(ctx, operation) {
   });
 }
 export function addProfileRoutes(router) {
+  router.add('GET', '/users/:username/profile-source', async (ctx) => {
+    if (!(await signed(ctx))) return;
+    const data = await userData(ctx, ctx.params.username, true);
+    if (!data.isCurrent) throw new HttpError(403, 'Only the owner may load editor source.');
+    const source = await ctx.call('accounts', 'profile-source', actor(ctx));
+    ctx.send(200, JSON.stringify(source), { 'content-type': 'application/json; charset=utf-8' });
+  });
+  router.add('GET', '/users/:username/profile-surface', async (ctx) => {
+    const data = await userData(ctx, ctx.params.username, true);
+    const editing = ctx.query.editing === '1';
+    if (editing && !data.isCurrent) throw new HttpError(403, 'Only the owner may preview the editor.');
+    await page(ctx, 'profile-surface-document', {
+      ...(await profileValues(ctx, { ...data, editing })),
+      profileSurface: true,
+      csp: { surface: true },
+    });
+  });
   router.add('GET', '/users/:username/profile-document', (ctx) => renderUser(ctx, { document: true }));
   router.add('GET', '/users/:username/edit', (ctx) => renderUser(ctx, { editing: true }));
   router.add('GET', '/users/:id/details', async (ctx) => {
     const data = await userData(ctx, ctx.params.id);
     const filtered = await domains(ctx, data.details);
+    const css = await domains(ctx, data.cssSource, false, { stylesheet: true });
     return page(ctx, 'profile-details', {
       ...data,
+      details: filtered.content,
+      profileCss: css.content,
       renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
     });
   });
@@ -183,12 +218,25 @@ export function addProfileRoutes(router) {
       if (!data.isCurrent) throw new HttpError(403, 'Not Authorized.');
       const submitted = ctx.body.user?.details;
       if (typeof submitted !== 'string') throw new HttpError(422, 'Profile description is required.');
-      if (Array.from(submitted).length > (data.targetUser.advanced ? 200000 : 50000))
+      if (Array.from(submitted).length > 10000 || Buffer.byteLength(submitted, 'utf8') > 40000)
         throw new HttpError(422, 'Profile description is too long.');
-      const prepared = await domains(ctx, data.targetUser.advanced ? submitted : dumpMarkdown(submitted), true);
+      const prepared = await domains(
+        ctx,
+        data.targetUser.advanced ? submitted : dumpMarkdown(submitted),
+        true,
+      );
+      let css;
+      if (Object.hasOwn(ctx.body.user || {}, 'css_source')) {
+        if (typeof ctx.body.user.css_source !== 'string') throw new HttpError(422, 'CSS source must be text.');
+        css = await domains(ctx, ctx.body.user.css_source, true, { stylesheet: true });
+      }
       try {
         await mutation(ctx, 'profile-content', {
           content: prepared.content,
+          ...(css ? { css_source: css.content } : {}),
+          ...(ctx.body.profile_id
+            ? { profile_id: ctx.body.profile_id, profile_updated_at: ctx.body.profile_updated_at }
+            : {}),
           expected_advanced: data.targetUser.advanced,
         });
         ctx.flash.set(
@@ -198,8 +246,11 @@ export function addProfileRoutes(router) {
               ? ` Links to blocked ${prepared.blocked_domains.length === 1 ? 'domain' : 'domains'} were removed.`
               : ''),
         );
+        if (ctx.req.headers.accept?.includes('application/json'))
+          return ctx.send(200, JSON.stringify({ saved: true }), { 'content-type': 'application/json' });
         return ctx.redirect(userPath(data.targetUser));
       } catch (error) {
+        if (ctx.req.headers.accept?.includes('application/json')) throw error;
         return profileFailure(ctx, error, userPath(data.targetUser) + '/edit');
       }
     });
@@ -248,14 +299,20 @@ export function addProfileRoutes(router) {
       profile_id: profile.id,
     };
     const filtered = await domains(ctx, profile.content);
-    const statistics = await ctx.call('tracker', 'statistics', { ...actor(ctx), username: ctx.auth.user.username });
+    const css = await domains(ctx, profile.css_source || '', false, { stylesheet: true });
+    const statistics = await ctx.call('tracker', 'statistics', {
+      ...actor(ctx),
+      username: ctx.auth.user.username,
+    });
     return page(ctx, 'profile-user', {
       ...data,
       profile,
       targetUser,
       details: filtered.content,
+      profileCss: css.content,
       renderedDetails: renderedProfile(filtered.content, true),
       preview: true,
+      csp: { profile: true, ancestors: 'self' },
       isCurrent: true,
       interestUsername: data.graph.users.find((u) => same(u.id, data.preview_user_id))?.username,
       statistics: {
@@ -286,7 +343,10 @@ export function addProfileRoutes(router) {
       if (!(await signed(ctx))) return;
       try {
         if (ctx.body.profile_rename_form)
-          await mutation(ctx, 'profile-rename', { profile_id: ctx.params.id, name: ctx.body.profile_rename_form.name });
+          await mutation(ctx, 'profile-rename', {
+            profile_id: ctx.params.id,
+            name: ctx.body.profile_rename_form.name,
+          });
         else if (ctx.body.profile_adder_form) {
           await mutation(ctx, 'profile-copy', { profile_id: ctx.params.id });
           return ctx.redirect(userPath(ctx.auth.user));
@@ -296,7 +356,10 @@ export function addProfileRoutes(router) {
             !['0', '1', 0, 1, true, false, 'true', 'false', 'on', 'off'].includes(ctx.body.profile.public)
           )
             throw new HttpError(400, 'Profile visibility is required.');
-          await mutation(ctx, 'profile-share', { profile_id: ctx.params.id, public: ctx.body.profile?.public });
+          await mutation(ctx, 'profile-share', {
+            profile_id: ctx.params.id,
+            public: ctx.body.profile?.public,
+          });
           const data = await userData(ctx, ctx.auth.user.username, true);
           return page(ctx, 'profile-sharing', {
             ...data,

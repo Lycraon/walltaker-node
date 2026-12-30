@@ -1,13 +1,15 @@
 import { createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto';
 
 const SOURCE =
-  /^https:\/\/static1\.e621\.net(?::443)?\/data\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}\.(?:png|jpe?g|gif|webp|webm|mp4|bmp)$/i;
+  /^https:\/\/static1\.e621\.net(?::443)?\/data\/(?:sample\/|preview\/)?[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}\.(?:png|jpe?g|gif|webp|webm|mp4|bmp)$/i;
 
-export function createTokenIssuer(secretKeyBase) {
+export function createTokenIssuer(secretKeyBase, { allowThumbnails = false } = {}) {
   if (!secretKeyBase) throw new Error('SECRET_KEY_BASE is required');
   const key = pbkdf2Sync(secretKeyBase, 'e621_media', 1000, 64, 'sha256');
   return (source) => {
     if (typeof source !== 'string' || SOURCE.exec(source)?.[0] !== source) return null;
+    // Existing wallpaper thumbnails remain direct; profiles explicitly opt in.
+    if (!allowThumbnails && /\/data\/(?:sample|preview)\//i.test(source)) return null;
     // Match Rails' exact host restriction before URL normalizes host case.
     if (!/^https:\/\/static1\.e621\.net(?::443)?\//.test(source)) return null;
     const data = Buffer.from(new URL(source).href);

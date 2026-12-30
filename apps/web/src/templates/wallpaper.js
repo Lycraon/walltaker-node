@@ -1,3 +1,4 @@
+import { LIMITS } from '../../../shared/user-content.mjs';
 import {
   html,
   empty,
@@ -579,7 +580,7 @@ export function form(v) {
         <p>Tell people about yourself! What do you like, what do you not like? Customize your link to fit you.</p>
         <div>
           <label for="link_terms" style="display: block">Description (Basic HTML supported)</label>
-          <textarea id="link_terms" name="link[terms]" cols="70" rows="5">${l.terms}</textarea>
+          <textarea id="link_terms" name="link[terms]" cols="70" rows="5" maxlength="${LIMITS.terms}">${l.terms}</textarea>
         </div>
         <div class="accent-block spaced">
           <div class="accent-block__charm">
@@ -1135,16 +1136,17 @@ export function embed(v) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="csp-nonce" content="${v.cspNonce}" />
         <meta name="csrf-token" content="${v.csrf}" />
         <meta name="action-cable-url" content="/cable" />
         <meta name="walltaker-base-url" content="${v.baseUrl}" />
         <title>Walltaker #${l.id}</title>
         <link rel="stylesheet" href="${v.asset('application.css')}" />
-        <script type="module" src="${v.asset('application.js')}"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="${v.asset('application.js')}"></script>
       </head>
       <body>
         <main>${content}</main>
-        <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
       </body>
     </html>`;
 }

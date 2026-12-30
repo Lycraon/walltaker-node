@@ -1,3 +1,4 @@
+import './content-security-policy.js';
 import '@hotwired/turbo-rails';
 import '@github/relative-time-element';
 import 'iconify-icon';
@@ -55,6 +56,8 @@ import markdown_editor from 'controllers/markdown_editor_controller';
 application.register('markdown-editor', markdown_editor);
 import profile_shell from 'controllers/profile_shell_controller';
 application.register('profile-shell', profile_shell);
+import profile_content from 'controllers/profile_content_controller';
+application.register('profile-content', profile_content);
 import hotkeys from 'controllers/hotkeys_controller';
 application.register('hotkeys', hotkeys);
 import wall_editor from 'controllers/wall_editor_controller';
@@ -73,24 +76,11 @@ application.register('friendship', Friendship);
 application.register('master', Master);
 application.register('message', Message);
 application.register('audio', Audio);
-import {
-  BlazerEditor,
-  BlazerRunner,
-  BlazerBoard,
-  BlazerChart,
-  BlazerList,
-  BlazerTable,
-  BlazerDashboard,
-  ActivityChart,
-} from './blazer.js';
-for (const [name, controller] of Object.entries({
-  'blazer-editor': BlazerEditor,
-  'blazer-runner': BlazerRunner,
-  'blazer-board': BlazerBoard,
-  'blazer-chart': BlazerChart,
-  'blazer-list': BlazerList,
-  'blazer-table': BlazerTable,
-  'blazer-dashboard': BlazerDashboard,
-  'activity-chart': ActivityChart,
-}))
-  application.register(name, controller);
+import ActivityChart from './activity-chart.js';
+application.register('activity-chart', ActivityChart);
+
+import CodeHighlight from './code-highlight.js';
+application.register('code-highlight', CodeHighlight);
+
+import ContentSource from './content-source.js';
+application.register('content-source', ContentSource);

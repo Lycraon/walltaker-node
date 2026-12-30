@@ -9,11 +9,11 @@ import {
   timeAgo,
   plural,
   safeUrl,
-  profileMarkup,
   json,
 } from './html.js';
 import { card, kinkList } from './wallpaper.js';
 import { markdownEditor, advancedEditor } from './profile-editors.js';
+import { profileFormatting } from './profile-formatting.js';
 import { orgasmForm, pledgePanel } from './tracker.js';
 const same = (a, b) => a != null && b != null && String(a) === String(b);
 const csrf = (v) => hidden('authenticity_token', v.csrf);
@@ -342,7 +342,7 @@ export function userPage(v) {
                         </div>
                       </div>`
                     : empty
-                }${profileMarkup(v.renderedDetails)}
+                }${v.profileSurface ? html`<div data-profile-biography-slot></div>` : profileFormatting(v)}
               </div>
               ${pastLinks(v, recent)}${recent.length ? html`<a href="${userPath(u)}/history" class="small see-all-past-wallpapers">See past 50 wallpapers ${icon('arrow-forward')}</a>` : empty}
               ${
@@ -497,9 +497,10 @@ export function shell(v) {
         <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1" />
         <meta name="rating" content="adult" />
         <meta name="turbo-visit-control" content="reload" />
+        <meta name="csp-nonce" content="${v.cspNonce}" />
         <meta name="csrf-token" content="${v.csrf}" />
         <link rel="stylesheet" href="${v.asset('application.css')}" />
-        <script type="module" src="${v.asset('application.js')}"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="${v.asset('application.js')}"></script>
         <style>
           html:has(> body.profile-shell),
           body.profile-shell {
@@ -619,7 +620,7 @@ export function shell(v) {
 export const profilePages = {
   'profile-shell': shell,
   'profile-user': userPage,
-  'profile-details': (v) => html`<turbo-frame id="wall">${profileMarkup(v.renderedDetails)}</turbo-frame>`,
+  'profile-details': (v) => html`<turbo-frame id="wall">${profileFormatting(v)}</turbo-frame>`,
   'profile-styles': styles,
   'profile-style': style,
   'profile-sharing': (v) =>

@@ -1,23 +1,40 @@
 {
   "accounts": {
-    "dockerfile": "apps/accounts/Dockerfile"
+    "dockerfile": "apps/accounts/Dockerfile",
+    "prune": [
+      "apps/shared"
+    ]
   },
   "cable": {
-    "dockerfile": "apps/cable/Dockerfile"
+    "dockerfile": "apps/cable/Dockerfile",
+    "prune": ["apps/shared"]
   },
   "database": {
     "dockerfile": "apps/database/Dockerfile",
-    "prune": ["db", "scripts"]
+    "prune": [
+      "db",
+      "scripts",
+      "apps/shared"
+    ]
   },
   "e621-media": {
     "dockerfile": "apps/e621-media/Dockerfile"
   },
   "wallpaper-api": {
     "dockerfile": "apps/wallpaper-api/Dockerfile",
-    "prune": ["apps/e621-media/src/token.js"]
+    "prune": [
+      "apps/e621-media/src/token.js",
+      "apps/shared"
+    ]
   },
   "web": {
     "dockerfile": "apps/web/Dockerfile",
-    "prune": ["app", "public", "apps/wallpaper-api/src/browser-cookies.js", "apps/e621-media/src/token.js"]
+    "prune": [
+      "app",
+      "public",
+      "apps/wallpaper-api/src/browser-cookies.js",
+      "apps/e621-media/src/token.js",
+      "apps/shared"
+    ]
   }
 }

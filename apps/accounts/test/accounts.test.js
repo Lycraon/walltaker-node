@@ -73,7 +73,7 @@ test(
       username_changed_at timestamptz,admin boolean DEFAULT false,system_account boolean DEFAULT false,profile_id bigint,advanced boolean DEFAULT false,
       colour_preference integer DEFAULT 0,mascot text,pervert boolean,api_key varchar(8),set_count integer DEFAULT 0,
       password_reset_token text,password_reset_sent_at timestamptz);
-      CREATE TABLE profiles(id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES users(id),name varchar(255),content text NOT NULL DEFAULT '',
+      CREATE TABLE profiles(id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES users(id),name varchar(255),content text NOT NULL DEFAULT '',css_source text NOT NULL DEFAULT '',
         public boolean DEFAULT false,origin_id bigint REFERENCES profiles(id),created_at timestamptz NOT NULL,updated_at timestamptz NOT NULL);
       ALTER TABLE users ADD FOREIGN KEY(profile_id) REFERENCES profiles(id);
       CREATE TABLE site_settings(key text,value text);
@@ -257,6 +257,22 @@ test(
             assert.equal(publicUser[field], undefined);
         },
       );
+      await t.test('authenticated editor source stays exact, CSS is separate, and alternate profile writes validate original content', async () => {
+        const source = await manage('profile-source', { actor_id: alice });
+        assert.equal(source.profile_id, profile);
+        assert.equal(source.content, '<!-- walltaker:markdown -->\n# Hello');
+        await assert.rejects(manage('profile-source', { actor_id: bob, target_id: alice }), { status: 403 });
+        await command('profile-content', { actor_id: alice, expected_advanced: false, content: source.content, css_source: 'body{display:none}' });
+        const stored = await manage('profile-source', { actor_id: alice });
+        assert.equal(stored.content, source.content);
+        assert.equal(stored.css_source, 'body{display:none}');
+        for (const content of ['x'.repeat(10001), 'hidden\u{e0061}', '<p>&#xE0061;</p>'])
+          await assert.rejects(command('profile-content', { actor_id: alice, expected_advanced: false, content }), { status: 422 });
+        assert.equal((await manage('profile-source', { actor_id: alice })).content, source.content);
+        await admin.query('UPDATE profiles SET content=$2 WHERE id=$1', [profile, 'legacy\u{e0061}']);
+        await assert.rejects(command('profile-copy', { actor_id: bob, profile_id: profile }), { status: 422 });
+        await admin.query('UPDATE profiles SET content=$2 WHERE id=$1', [profile, source.content]);
+      });
       await t.test('private profile ownership is enforced on every crafted selection/edit/delete action', async () => {
         for (const op of ['profile-select', 'profile-delete', 'profile-rename', 'profile-share'])
           await assert.rejects(command(op, { actor_id: bob, profile_id: profile, name: 'bad', public: true }), {

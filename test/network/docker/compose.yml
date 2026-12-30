@@ -1,0 +1,70 @@
+# Disposable networks deliberately use Cloudflare source addresses to exercise
+# the actual Nginx/Traefik peer checks. No ports or external networks are exposed.
+services:
+  backend:
+    image: node:24-alpine
+    command: [node, /tests/echo.mjs]
+    volumes:
+      - ./echo.mjs:/tests/echo.mjs:ro
+      - ../../../apps/shared/client-ip.mjs:/tests/client-ip.mjs:ro
+    networks:
+      origin:
+        ipv6_address: fd00:192:2::5
+        aliases: [node_web, wallpaper_api, cable, e621_media]
+  router:
+    image: nginx:stable-alpine
+    environment:
+      WALLTAKER_INGRESS_PROXY_CIDRS: 192.0.2.3/32
+    volumes:
+      - ../../../infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../../infrastructure/network/nginx:/etc/nginx/walltaker:ro
+      - ../../../infrastructure/network/nginx/15-trusted-proxies.sh:/docker-entrypoint.d/15-trusted-proxies.sh:ro
+    depends_on: [backend]
+    networks:
+      origin:
+        ipv4_address: 192.0.2.2
+        ipv6_address: fd00:192:2::4
+      edge:
+        ipv4_address: 173.245.48.4
+        ipv6_address: 2606:4700:ffff::4
+  traefik:
+    image: traefik:v3.7.19
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./routes.yml:/etc/traefik/routes.yml:ro
+    depends_on: [router]
+    networks:
+      origin:
+        ipv4_address: 192.0.2.3
+      edge:
+        ipv4_address: 173.245.48.3
+        ipv6_address: 2606:4700:ffff::3
+  test:
+    image: node:24-alpine
+    command: [node, --test, /tests/proxy.test.js]
+    volumes:
+      - ./proxy.test.js:/tests/proxy.test.js:ro
+    depends_on: [router, traefik]
+    networks:
+      origin:
+        ipv4_address: 192.0.2.6
+        ipv6_address: fd00:192:2::6
+      edge:
+        ipv4_address: 173.245.48.7
+        ipv6_address: 2606:4700:ffff::7
+networks:
+  origin:
+    internal: true
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/28
+          ip_range: 192.0.2.8/29
+        - subnet: fd00:192:2::/64
+  edge:
+    internal: true
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 173.245.48.0/28
+        - subnet: 2606:4700:ffff::/64

@@ -15,6 +15,8 @@ def action_for(path):
         # scripts/compose refreshes the preview's mounted metadata file before
         # this recreation, so a new commit needs no frontend image rebuild.
         return 'restart_node_web'
+    if path.startswith('apps/shared/'):
+        return 'recreate'
     if path in {'.env','.env.example','walltaker.env','docker-compose.yml','docker-compose-devenv.yml'}:
         return 'recreate'
     for folder,action in [('e621-media','build_media'),('wallpaper-api','build_api'),('accounts','build_accounts'),('web','build_node_web'),('database','build_database'),('cable','build_cable')]:
@@ -56,7 +58,8 @@ def apply_changes(paths):
             'build_cable':('apps/cable/Dockerfile','walltaker-cable','apps/cable',192)}
     for action,(dockerfile,tag,context,memory) in builds.items():
         if action in actions:
-            subprocess.run(['docker','build',f'--memory={memory}m',f'--memory-swap={memory}m','--cpu-period=100000','--cpu-quota=50000','-f',dockerfile,'-t',tag,context],cwd=ROOT,check=True,timeout=1800)
+            folder={'build_media':'e621-media','build_api':'wallpaper-api','build_accounts':'accounts','build_node_web':'web','build_database':'database','build_cable':'cable'}[action]
+            subprocess.run(['docker','build',f'--memory={memory}m',f'--memory-swap={memory}m','--cpu-period=100000','--cpu-quota=50000','--build-arg',f'APP_DIR=apps/{folder}','--build-arg',f'WORKSPACE=@walltaker/{folder}','-f',dockerfile,'-t',tag,'.'],cwd=ROOT,check=True,timeout=1800)
     if actions & {'migrate','build_database','recreate'}:
         run('run','--rm','--no-deps','migrate')
     if 'recreate' in actions:

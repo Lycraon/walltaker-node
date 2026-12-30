@@ -190,7 +190,6 @@ export function provision(env = process.env) {
       'activity',
       'browser',
       'delivery',
-      'blazer',
     ];
   const pgEnv = {
     ...env,

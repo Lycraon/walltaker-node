@@ -6,6 +6,7 @@ ARG WORKSPACE=
 ENV NODE_OPTIONS=--max-old-space-size=64
 
 WORKDIR /source
+COPY apps/shared ./apps/shared
 
 # copy files
 COPY package.json package-lock.json ./
@@ -29,6 +30,7 @@ RUN set -eu; \
 
 # run build
 RUN set -eu; \
+    export GOMEMLIMIT=192MiB; \
     set -- npm run build; \
     if [ -n "$WORKSPACE" ]; then \
         cd /source; \
@@ -60,6 +62,7 @@ ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=64 NODE_WEB_ASSET_DIR=
 ENV WALLTAKER_SOURCE_ROOT=/app/source
 
 WORKDIR /app/web
+COPY apps/shared /app/shared
 
 # copy files
 COPY --from=frontend /source/apps/web/ ./

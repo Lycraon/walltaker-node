@@ -111,6 +111,12 @@ test('link terms keep plain text paragraphs while rejecting executable markup an
     /attack\(|<script|<style|<iframe|onclick|onmouseover|position:|behavior:|background-image:/,
   );
   assert.match(output, /<a href="https:\/\/example.test" target="_blank" rel="noopener noreferrer">Safe<\/a>/);
+  const formatting = '<b>Bold</b> <strong>Strong</strong> <i>Italic</i> <em>Emphasis</em> <u>Underline</u> <s>Strike</s><ul><li>List item</li></ul><span style="color:red;text-decoration:underline">Styled text</span>';
+  const formatted = parseDocument(String(card(view(), { ...link, terms: formatting })));
+  const description = elements(formatted, node => node.attribs.class === 'link--terms')[0];
+  for (const tag of ['b', 'strong', 'i', 'em', 'u', 's', 'ul', 'li'])
+    assert.ok(elements(description, node => node.name === tag).length, `${tag} formatting is preserved`);
+  assert.equal(elements(description, node => node.name === 'span')[0].attribs.style, 'color:red;text-decoration:underline');
 });
 
 test('browse, search and detail cards agree on WebSocket presence and the configured client label', () => {
@@ -173,6 +179,7 @@ test('native new/edit forms retain the original paragraphs and CSS-targeted cont
     assert.match(label.attribs.style, /display:\s*block/);
     assert.equal(byId(dom, 'link_blacklist').attribs.type, 'text');
     assert.equal(byId(dom, 'link_terms').attribs.rows, '5');
+    assert.equal(byId(dom, 'link_terms').attribs.maxlength, '4000');
     assert.equal(byId(dom, 'link_custom_url').attribs.type, 'text');
     assert.equal(byId(dom, 'link_theme').attribs.type, 'text');
     const row = elements(dom, (node) => node.attribs.class === 'link--form--submit-row')[0];

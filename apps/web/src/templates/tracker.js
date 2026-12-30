@@ -286,9 +286,10 @@ export function trackerLayout(v, content) {
         <meta property="og:image" content="${v.baseUrl}${v.asset('images/mascot/KiHead.png')}" />
         <meta name="theme-color" content="#ffb300" />
         <meta name="csrf-param" content="authenticity_token" />
+        <meta name="csp-nonce" content="${v.cspNonce}" />
         <meta name="csrf-token" content="${v.csrf}" />
         <meta name="action-cable-url" content="/cable" />
-        <script type="module" src="${v.asset('application.js')}"></script>
+        <script nonce="${v.cspNonce}" data-turbo-eval="false" type="module" src="${v.asset('application.js')}"></script>
       </head>
       <body>
         ${content}

@@ -1,7 +1,10 @@
-import { html, profileMarkup, userPath, hidden } from './html.js';
-import { markdownSource } from '../profile-content.js';
+import { html, userPath, hidden } from './html.js';
 export function markdownEditor(v) {
-  return html`<div class="details__container markdown-editor" data-controller="markdown-editor">
+  return html`<div
+    class="details__container markdown-editor"
+    data-controller="markdown-editor"
+    data-markdown-editor-source-url-value="${userPath(v.targetUser) + '/profile-source'}"
+  >
     <form
       method="post"
       action="/users/${v.targetUser.id}"
@@ -62,75 +65,23 @@ export function markdownEditor(v) {
             <ion-icon role="presentation" name="list-outline"></ion-icon>
           </button>
           <span class="markdown-editor__divider" aria-hidden="true"></span>
-          <label class="markdown-editor__color-control" title="Selected text color">
-            <ion-icon role="presentation" name="text-outline"></ion-icon>
-            <input
-              type="color"
-              value="#ffb300"
-              aria-label="Selected text color"
-              data-action="change->markdown-editor#selectedTextColor"
-            />
-          </label>
-          <label class="markdown-editor__color-control" title="Profile accent color">
-            <ion-icon role="presentation" name="color-palette-outline"></ion-icon>
-            <input
-              type="color"
-              value="#ffb300"
-              aria-label="Profile accent color"
-              data-markdown-editor-target="themeColor"
-              data-theme-variable="accent"
-              data-action="input->markdown-editor#themeColor"
-            />
-          </label>
-          <label class="markdown-editor__color-control" title="Profile page background">
-            <ion-icon role="presentation" name="browsers-outline"></ion-icon>
-            <input
-              type="color"
-              value="#212121"
-              aria-label="Profile page background"
-              data-markdown-editor-target="themeColor"
-              data-theme-variable="bg"
-              data-action="input->markdown-editor#themeColor"
-            />
-          </label>
-          <label class="markdown-editor__color-control" title="Profile header and panel background">
-            <ion-icon role="presentation" name="albums-outline"></ion-icon>
-            <input
-              type="color"
-              value="#2b2b2b"
-              aria-label="Profile header and panel background"
-              data-markdown-editor-target="themeColor"
-              data-theme-variable="accent-bg"
-              data-action="input->markdown-editor#themeColor"
-            />
-          </label>
-          <label class="markdown-editor__color-control" title="Profile text color">
-            <ion-icon role="presentation" name="document-text-outline"></ion-icon>
-            <input
-              type="color"
-              value="#dcdcdc"
-              aria-label="Profile text color"
-              data-markdown-editor-target="themeColor"
-              data-theme-variable="text"
-              data-action="input->markdown-editor#themeColor"
-            />
-          </label>
         </div>
 
         <textarea
+          disabled
           name="user[details]"
           id="user_details"
-          maxlength="50000"
+          maxlength="20000"
           data-markdown-editor-target="input"
           data-action="input->markdown-editor#updateCount"
           spellcheck="true"
           aria-label="Profile description in Markdown"
-        >
-${markdownSource(v.details)}</textarea>
+        ></textarea>
+        <p role="status" data-markdown-editor-target="status" hidden></p>
 
         <div class="markdown-editor__footer">
           <span>Markdown formatting supported.</span>
-          <span><span data-markdown-editor-target="count">0</span> / 50000</span>
+          <span><span data-markdown-editor-target="count">0</span> / 10000</span>
         </div>
       </div>
     </form>
@@ -140,11 +91,12 @@ export function advancedEditor(v) {
   return html`<div
     data-controller="hotkeys wall-editor"
     data-hotkeys-bindings-value='{"ctrl+s, command+s": "wall-editor#save:prevent"}'
-    data-wall-editor-source-value="${v.details}"
+    data-wall-editor-source-url-value="${userPath(v.targetUser) + '/profile-source'}"
+    data-wall-editor-worker-url-value="${v.asset('monaco-worker.js')}"
     data-wall-editor-save-url-value="${'/users/' + v.targetUser.id}"
     class="wall_editor"
   >
-    <template data-wall-editor-target="template">${profileMarkup(v.editorHTML)}</template>
+    <p role="status" data-wall-editor-target="status">Loading original source…</p>
 
     <div class="task-tools small">
       <div class="left">
@@ -174,7 +126,14 @@ export function advancedEditor(v) {
             <a href="https://www.htmldog.com/guides/html/beginner/tags/" target="_blank" rel="noopener">Learn HTML</a>
           </div>
         </div>
-        <hey-monaco-editor class="editor" data-wall-editor-target="editor" language="html"></hey-monaco-editor>
+        <textarea
+          class="editor"
+          data-wall-editor-target="editor"
+          aria-label="HTML source"
+          spellcheck="false"
+          disabled
+        ></textarea>
+        <div class="editor" data-wall-editor-target="htmlCode" hidden aria-label="HTML code editor"></div>
         <details class="editor-hints">
           <summary>Hints</summary>
           <ul>
@@ -207,7 +166,14 @@ export function advancedEditor(v) {
             >
           </div>
         </div>
-        <hey-monaco-editor class="editor" data-wall-editor-target="csseditor" language="css"></hey-monaco-editor>
+        <textarea
+          class="editor"
+          data-wall-editor-target="csseditor"
+          aria-label="CSS source"
+          spellcheck="false"
+          disabled
+        ></textarea>
+        <div class="editor" data-wall-editor-target="cssCode" hidden aria-label="CSS code editor"></div>
         <details class="editor-hints">
           <summary>Hints</summary>
           <ul>
@@ -224,10 +190,10 @@ export function advancedEditor(v) {
               <code>body { --bg: #ff0000; --accent-bg: #ff0000; }</code>
             </li>
             <li>
-              Change heading: <br />
+              Style your profile content: <br />
               <code
-                >.header__age-warning { font-size: 0; }<br />
-                .header__age-warning::after { content: 'Your Text'; font-size: 0.9rem; }</code
+                >.profile-heading { font-size: 1.5rem; }<br />
+                .profile-heading { color: var(--accent); }</code
               >
             </li>
           </ul>

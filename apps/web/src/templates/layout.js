@@ -126,6 +126,7 @@ export function layout(view, content, pageTitle) {
       <head>
         <meta charset="utf-8">
         <title>${pageTitle}</title>
+        ${view.editing && view.targetUser?.advanced ? html`<meta name="turbo-visit-control" content="reload" />` : empty}
         ${view.profileDocument ? html`<base target="_top" />
         <meta name="robots" content="noindex, nofollow" />` : empty}
         <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1">
@@ -137,6 +138,7 @@ export function layout(view, content, pageTitle) {
         <meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}">
         <meta name="theme-color" content="#ffb300">
         <meta name="walltaker-base-url" content="${view.baseUrl}">
+        <meta name="csp-nonce" content="${view.cspNonce}" />
         <meta name="csrf-param" content="authenticity_token">
         <meta name="csrf-token" content="${csrf}">
         <meta name="action-cable-url" content="/cable">
@@ -146,9 +148,9 @@ export function layout(view, content, pageTitle) {
         ${(view.stylesheets || []).map((name) => html`<link rel="stylesheet" href="${asset(name)}" data-turbo-track="dynamic" />`)}
         <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&family=Lacquer&family=Mrs+Saint+Delafield&family=Vibur&display=swap" rel="stylesheet">
-        <script type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="${asset('application.js')}" data-turbo-track="reload"></script>
       </head>
-      <body ${view.profileDocument ? html`data-turbo="false"` : empty}>
+      <body ${view.surfaceHost ? html`class="profile-surface-host"` : empty} ${view.profileDocument ? html`data-turbo="false"` : empty}>
         <div data-controller="age">
           <dialog class="modal" data-age-target="modal"><h4>This is an adult website</h4><p>Minors cannot use this website. Are you over the age of 18?</p>
             <div class="modal__buttons">
@@ -226,17 +228,17 @@ export function layout(view, content, pageTitle) {
             : empty
         }
         <main ${view.mainClass ? html`class="${view.mainClass}"` : empty}>${content}</main>
-        <footer>
+        <footer${view.surfaceHost ? html` class="profile-host-footer"` : empty}>
           Horny lizards Warren, Taylor, and Ki conceived of and drawn by <a href="https://www.furaffinity.net/user/cherryzbun/" target="_blank" rel="noopener">CherryzBun</a><br>
           <a href="/help">Need help with Walltaker?</a> &nbsp; <a href="/help/faq">FAQs</a> &nbsp; <a href="/help/client_guide" target="_top">Client Building Guide</a></p>
           <small>
             © walltaker.com ${copyrightYear} / Commit ${commitHash ? html`<a href="${commitLink}">#${commitHash.slice(0, 9)} ${hasReleaseDate ? timeAgo(view.env.RELEASE_CREATED_AT) + ' ago' : ''}</a>` : 'unavailable'}
-            ${user?.admin ? html`<a href="/blazer">${icon('stats-chart')} Stats</a> <a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
+            ${user?.admin ? html`<a href="/mod_tools">${icon('nuclear')} Mod Tools</a>` : empty}
             ${user && (user.admin || ['PornLizardWarren', 'PornLizardKi', 'PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
           </small>
         </footer>
-        <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-        <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+        <script nonce="${view.cspNonce}" data-turbo-eval="false" nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
       </body>
     </html>`;
 }

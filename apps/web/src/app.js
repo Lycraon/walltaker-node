@@ -1,6 +1,6 @@
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
-import { isIP } from 'node:net';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { ClientIpError, createClientIpResolver } from '../../shared/client-ip.mjs';
 import { createBackend } from './backend.js';
 import { Cookies, Flash, createFlashCodec } from './cookies.js';
 import { HttpError, errorResponse } from './errors.js';
@@ -10,28 +10,26 @@ import { createRoutes } from './routes.js';
 import { createBroadcastHandler } from './broadcasts.js';
 import { createTemplates } from './templates/index.js';
 import { serveAsset } from './native-assets.js';
+import { createCspCollector } from './csp-reports.js';
+import { contentSecurityPolicy, reportingHeaders } from './content-security-policy.js';
 
-export function clientIp(req, hops = 0) {
-  const chain = [
-    ...String(req.headers['x-forwarded-for'] || '')
-      .split(',')
-      .map((v) => v.trim())
-      .filter(Boolean),
-    req.socket.remoteAddress,
-  ];
-  const value = chain[Math.max(0, chain.length - 1 - hops)]?.replace(/^::ffff:/, '');
-  if (!isIP(value || '')) throw new HttpError(400, 'Invalid client address.');
-  return value;
+export function clientIp(req, trustedProxyCidrs = []) {
+  try {
+    return createClientIpResolver(trustedProxyCidrs)(req);
+  } catch (error) {
+    if (error instanceof ClientIpError) throw new HttpError(400, error.message);
+    throw error;
+  }
 }
 
-export function publicBaseUrl(req, configuredBaseUrl, allowedHosts = []) {
+export function publicBaseUrl(req, configuredBaseUrl, allowedHosts = [], trustForwardedHeaders = false) {
   const configured = new URL(configuredBaseUrl);
   if (!allowedHosts.length) return configured.origin;
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+  const forwardedProto = String((trustForwardedHeaders && req.headers['x-forwarded-proto']) || '')
     .split(',')[0]
     .trim()
     .toLowerCase();
-  const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+  const forwardedHost = String((trustForwardedHeaders && req.headers['x-forwarded-host']) || '')
     .split(',')[0]
     .trim();
   const hostHeader =
@@ -73,29 +71,44 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
   const base = new URL(config.baseUrl);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)
     throw new Error('Invalid public URL');
-  const trustedHops = config.trustProxyHops ?? 0;
-  if (!config.secretKeyBase || !Number.isInteger(trustedHops) || trustedHops < 0 || trustedHops > 8)
+  if (!config.secretKeyBase || (config.trustProxyHops != null && config.trustProxyHops !== 0))
     throw new Error('Invalid web configuration');
+  const resolveClientIp = createClientIpResolver(config.trustedProxyCidrs);
   const call =
     backend ||
     createBackend({ secretKeyBase: config.secretKeyBase, baseUrl: config.backendUrl, accountsUrl: config.accountsUrl });
   const templates = createTemplates(config.secretKeyBase);
   const broadcasts = createBroadcastHandler(config);
   const codec = createFlashCodec(config.secretKeyBase);
+  const cspCollector = createCspCollector({
+    secretKeyBase: config.secretKeyBase,
+    logger,
+    collect: input => call('moderation', 'csp-report', input, {}),
+  });
   return async (req, res) => {
     const requestId = randomUUID();
+    const cspNonce = randomBytes(32).toString('base64');
+    res.setHeader('content-security-policy', contentSecurityPolicy(cspNonce, base.origin));
     let ctx;
+    let ip;
     res.setHeader('x-request-id', requestId);
     res.setHeader('x-walltaker-web', 'node');
     res.setHeader('x-content-type-options', 'nosniff');
     try {
+      try {
+        ip = resolveClientIp(req);
+      } catch (error) {
+        if (error instanceof ClientIpError) throw new HttpError(400, error.message);
+        throw error;
+      }
       if (req.url === '/_internal/broadcasts/render') return await broadcasts(req, res);
       const path = requestPath(req.url);
       if (await serveAsset(req, res, path, config)) return;
       if (req.method === 'CONNECT' || req.method === 'TRACE') throw new HttpError(405, 'Unsupported request method.');
       // Unknown URLs fail locally, before forms or sessions are read.
       let route;
-      if (req.method === 'POST') {
+      if (path === '/csp-reports') route = { cspReport: true };
+      else if (req.method === 'POST') {
         try {
           route = router.match('POST', path);
         } catch (error) {
@@ -134,11 +147,17 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         )
           throw new HttpError(400, 'Invalid host.');
       }
-      const effectiveBaseUrl = publicBaseUrl(req, base.origin, config.allowedHosts);
+      const effectiveBaseUrl = publicBaseUrl(req, base.origin, config.allowedHosts, resolveClientIp.isTrustedPeer(req));
       const requestConfig = {
         ...config,
         baseUrl: effectiveBaseUrl,
       };
+      if (route.cspReport) {
+        await cspCollector(req, { baseUrl: effectiveBaseUrl, ip, release: config.publicEnv?.COMMIT_HASH || '' });
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+        return;
+      }
       ctx = {
         req,
         res,
@@ -146,8 +165,9 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         path,
         params: route.params || {},
         requestId,
+        cspNonce,
         originalUrl: effectiveBaseUrl + req.url,
-        ip: clientIp(req, trustedHops),
+        ip,
         prefetch: /prefetch/i.test(
           [req.headers.purpose, req.headers['sec-purpose'], req.headers['x-purpose']].join(' '),
         ),
@@ -230,19 +250,23 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
 
       if (!ctx.response) await route.handler(ctx);
 
+      if (ctx.handled) return;
       if (!ctx.response) throw new Error('Route did not produce a response');
 
       ctx.flash.commit();
       const { status, body, headers } = ctx.response;
       const responseHeaders = {
+        ...reportingHeaders(effectiveBaseUrl),
         'cache-control': 'no-store',
-        'x-frame-options': 'SAMEORIGIN',
+        'x-frame-options': ctx.csp?.ancestors === 'self' ? 'SAMEORIGIN' : 'DENY',
         'referrer-policy': 'strict-origin-when-cross-origin',
         ...headers,
+        'content-security-policy': contentSecurityPolicy(cspNonce, effectiveBaseUrl, ctx.csp),
         ...(ctx.cookies.headers().length ? { 'set-cookie': ctx.cookies.headers() } : {}),
       };
 
-      if (headers['x-frame-options'] === null) delete responseHeaders['x-frame-options'];
+      if (ctx.csp?.ancestors === 'public' || headers['x-frame-options'] === null)
+        delete responseHeaders['x-frame-options'];
 
       res.writeHead(status, responseHeaders);
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -258,6 +282,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
           JSON.stringify({
             event: 'node-web-error',
             request_id: requestId,
+            ip,
             status: result.status,
             error: error?.name,
             message: error?.message,
@@ -265,9 +290,11 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         );
       // Failed submissions never serialize the submitted form or exception.
       res.writeHead(result.status, {
+        ...reportingHeaders(base.origin),
         'content-type': result.type,
         'cache-control': 'no-store',
         ...(error instanceof HttpError ? error.headers : {}),
+        'content-security-policy': contentSecurityPolicy(cspNonce, base.origin),
         ...(ctx?.cookies.headers().length ? { 'set-cookie': ctx.cookies.headers() } : {}),
       });
       res.end(req.method === 'HEAD' ? undefined : result.body);

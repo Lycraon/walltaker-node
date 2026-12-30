@@ -58,6 +58,7 @@ const types = {
   ico: 'image/x-icon',
   mp3: 'audio/mpeg',
   mp4: 'video/mp4',
+  ttf: 'font/ttf',
 };
 
 function isInsideDirectory(directory, file) {
@@ -92,6 +93,8 @@ export async function serveAsset(req, res, path, config) {
   if (!info.isFile())
     throw new HttpError(404, 'Asset not found.');
   const etag = '"' + name + '"';
+  if (name === manifest.assets['monaco-worker.js'])
+    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; connect-src 'self'");
   res.setHeader('x-walltaker-assets', 'node');
   res.setHeader('cache-control', alias ? 'public, max-age=3600' : 'public, max-age=31536000, immutable');
   res.setHeader('etag', etag);

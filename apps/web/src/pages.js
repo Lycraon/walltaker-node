@@ -1,3 +1,4 @@
+import { displayText } from './user-content.js';
 import { nativeAssets, assetUrl } from './native-assets.js';
 import { safeUrl } from './templates/html.js';
 import { createTokenIssuer } from '../../e621-media/src/token.js';
@@ -19,9 +20,17 @@ export function mergeGraphs(...graphs) {
   return result;
 }
 const mediaIssuers = new Map();
+const profileMediaIssuers = new Map();
 export async function viewModel(ctx, { graph = {}, ...values } = {}) {
   const assets = await nativeAssets(ctx.config),
     merged = mergeGraphs(ctx.auth.graph, graph);
+  for (const [kind, records] of Object.entries(merged)) {
+    for (const record of records) {
+      if (!record || typeof record !== 'object') continue;
+      if (typeof record.flair === 'string') record.flair = displayText(record.flair, 'flair');
+      if (typeof record.name === 'string') record.name = displayText(record.name, 'label');
+    }
+  }
   const users = new Map((merged.users || []).map((user) => [String(user.id), user]));
   const input = { actor_id: ctx.auth.user?.id, surrender_id: ctx.auth.surrender?.id || null };
   const [friends, notes] = ctx.auth.user
@@ -34,6 +43,11 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
   if (!issue) {
     issue = createTokenIssuer(ctx.config.secretKeyBase);
     mediaIssuers.set(ctx.config.secretKeyBase, issue);
+  }
+  let profileIssue = profileMediaIssuers.get(ctx.config.secretKeyBase);
+  if (!profileIssue) {
+    profileIssue = createTokenIssuer(ctx.config.secretKeyBase, { allowThumbnails: true });
+    profileMediaIssuers.set(ctx.config.secretKeyBase, profileIssue);
   }
   return {
     user: ctx.auth.user,
@@ -58,13 +72,19 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
       const token = issue(source);
       return token ? '/e621-media?token=' + encodeURIComponent(token) : safeUrl(source);
     },
+    profileMedia: (source) => {
+      const token = profileIssue(source);
+      return token ? '/e621-media?token=' + encodeURIComponent(token) : source;
+    },
     ...values,
+    cspNonce: ctx.cspNonce,
   };
 }
 export async function renderPage(
   ctx,
-  { template, assigns = {}, graph = {}, status = 200, parameters = {}, ...values },
+  { template, assigns = {}, graph = {}, status = 200, parameters = {}, csp, ...values },
 ) {
+  ctx.csp = csp;
   const page = template === 'dashboard/index' ? 'home' : template === 'session/new' ? 'login' : template;
   const view = await viewModel(ctx, {
     ...values,

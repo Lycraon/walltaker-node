@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compose=(docker compose -p walltaker-client-ip-tests -f test/network/docker/compose.yml)
+cleanup() { "${compose[@]}" down --volumes; }
+trap cleanup EXIT
+"${compose[@]}" up --abort-on-container-exit --exit-code-from test --attach test
+logs=$("${compose[@]}" logs --no-color --no-log-prefix router)
+if [[ "$logs" == *'"198.51.100.99'* ]]; then
+  echo 'Nginx recorded the untrusted forwarding header in an inherited access log' >&2
+  exit 1
+fi
+if [[ "$logs" != *'198.51.100.77 - '*'peer='* ]]; then
+  echo 'Nginx did not record the normalized address and original socket peer' >&2
+  exit 1
+fi

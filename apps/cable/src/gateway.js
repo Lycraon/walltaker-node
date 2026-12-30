@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocketServer, WebSocket } from 'ws';
+import { createClientIpResolver } from '../../shared/client-ip.mjs';
 
 const credentialHeaders = ['authorization', 'x-api-key'];
 const forwardedHeaders = [
@@ -38,8 +39,10 @@ export function createGateway({
   maxBufferedBytes = 4 * 1024 * 1024,
   maxPayload = 65536,
   closeTimeout = 1000,
+  trustedProxyCidrs = [],
 } = {}) {
   if (typeof rpc !== 'function') throw Error('Realtime RPC is required');
+  const resolveClientIp = createClientIpResolver(trustedProxyCidrs);
   const connections = new Set(),
     streams = new Map(),
     cleanups = new Set(),
@@ -132,7 +135,7 @@ export function createGateway({
         if (attempt < 2) await delay(100 * (attempt + 1));
       }
     }
-    logger.warn(JSON.stringify({ event: 'cable-disconnect-cleanup-failed' }));
+    logger.warn(JSON.stringify({ event: 'cable-disconnect-cleanup-failed', ip: session.headers['x-forwarded-for'] }));
   }
   function ended(session) {
     if (session.closed) return;
@@ -271,6 +274,7 @@ export function createGateway({
     const headers = Object.fromEntries(
       forwardedHeaders.filter((name) => typeof req.headers[name] === 'string').map((name) => [name, req.headers[name]]),
     );
+    headers['x-forwarded-for'] = req.clientIp;
     const time = now(),
       session = {
         ws,
@@ -336,9 +340,16 @@ export function createGateway({
       .map((p) => p.trim())
       .filter(Boolean);
     let status = 0;
-    if (!['/cable', '/cable/'].includes(path)) status = 404;
-    else if (stopping || !isReady() || connections.size >= maxConnections) status = 503;
-    else if (protocols.length && !protocols.includes('actioncable-v1-json')) status = 400;
+    try {
+      req.clientIp = resolveClientIp(req);
+    } catch {
+      status = 400;
+    }
+    if (!status) {
+      if (!['/cable', '/cable/'].includes(path)) status = 404;
+      else if (stopping || !isReady() || connections.size >= maxConnections) status = 503;
+      else if (protocols.length && !protocols.includes('actioncable-v1-json')) status = 400;
+    }
     if (status) {
       socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;

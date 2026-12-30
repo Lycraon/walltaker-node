@@ -1,3 +1,4 @@
+import { contentPolicy } from './user-content.js';
 import { createRequire } from 'node:module';
 import { domainToASCII } from 'node:url';
 import { isIP } from 'node:net';
@@ -5,47 +6,104 @@ const require = createRequire(import.meta.url);
 export const MARKDOWN_MARKER = '<!-- walltaker:markdown -->\n';
 export const markdownSource = (value) =>
   String(value ?? '').startsWith(MARKDOWN_MARKER) ? String(value).slice(MARKDOWN_MARKER.length) : String(value ?? '');
-export const dumpMarkdown = (value) => MARKDOWN_MARKER + Array.from(markdownSource(value)).slice(0, 50000).join('');
+export const dumpMarkdown = (value) => MARKDOWN_MARKER + markdownSource(value);
 export const isMarkdown = (value) => String(value ?? '').startsWith(MARKDOWN_MARKER);
 export function markdown(value) {
   return require('marked').marked.parse(markdownSource(value), { gfm: true, breaks: true });
 }
+// The default policy is for trusted application documents. Rich profile markup
+// is permitted only inside a separate, script-disabled sandbox document.
 const tags =
-  'table th picture nav header footer ins kbd main marquee section map time area figure figcaption hgroup thead tbody tfoot details summary caption colgroup td tr link a abbr acronym address b big blockquote br cite code dd del dfn div dl dt em h1 h2 h3 h4 h5 h6 hr i img ins kbd li ol p pre samp small span strong sub sup time tt ul var style video audio source iframe relative-time sparkly-text'.split(
+  'p br strong b em i u s del blockquote ul ol li dl dt dd h1 h2 h3 h4 h5 h6 hr pre code small span div table thead tbody tfoot tr th td caption a img'.split(
     ' ',
   );
-const attributes =
-  'behavior bgcolor direction hspace datetime scrollamount scrolldelay truespeed align valign vspace style src href class id width height alt lang title rel colspan rowspan controls autoplay loop preload muted shape coords target'.split(
-    ' ',
-  );
-// Match the legacy executable property, not ordinary properties such as
-// scroll-behavior. A false positive here removes the entire custom stylesheet.
-const unsafeCss = (value) =>
-  /(?:expression\s*\(|(?:java|vb)script\s*:|@(?:-moz-)?document|(?<![\w-])behavior\s*:|-moz-binding\s*:)/i.test(value);
-export function sanitizeProfileHTML(value, { advanced = true } = {}) {
+export function sanitizeProfileHTML(value, { isolated = false } = {}) {
   const sanitize = require('sanitize-html');
-  return sanitize(String(value ?? ''), {
-    allowedTags: advanced ? tags : [...sanitize.defaults.allowedTags, 'img', 'style', 'ins'],
-    allowedAttributes: { '*': attributes },
-    allowedSchemes: ['http', 'https', 'ftp', 'mailto', 'tel'],
-    allowedSchemesByTag: { img: ['http', 'https', 'data'] },
-    allowVulnerableTags: true,
-    parseStyleAttributes: false,
-    exclusiveFilter: (frame) => frame.tag === 'style' && unsafeCss(frame.text),
+  const source = contentPolicy.inspect(String(value ?? ''), 'profile', {
+    maxCharacters: 100000,
+    maxBytes: 400000,
+  }).valid
+    ? String(value ?? '')
+    : '[Content withheld for safety; contact a moderator.]';
+  return sanitize(source, {
+    allowedTags: isolated
+      ? [
+          ...tags,
+          'style',
+          'link',
+          'section',
+          'article',
+          'header',
+          'footer',
+          'aside',
+          'nav',
+          'figure',
+          'figcaption',
+          'details',
+          'summary',
+          'video',
+          'source',
+        ]
+      : tags,
+    ...(isolated ? { allowVulnerableTags: true } : {}),
+    allowedAttributes: {
+      ...(isolated
+        ? {
+            '*': ['class', 'id', 'style', 'title', 'lang', 'dir'],
+            link: ['href', 'rel', 'media'],
+            video: [
+              'src',
+              'poster',
+              'autoplay',
+              'muted',
+              'loop',
+              'playsinline',
+              'controls',
+              'width',
+              'height',
+              'preload',
+              'crossorigin',
+            ],
+            source: ['src', 'type', 'media'],
+          }
+        : {}),
+      a: ['href', 'title', 'rel', 'target'],
+      img: ['src', 'alt', 'title', 'width', 'height'],
+      th: ['colspan', 'rowspan'],
+      td: ['colspan', 'rowspan'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemesByTag: {
+      img: ['http', 'https'],
+      video: ['http', 'https'],
+      source: ['http', 'https'],
+      link: ['http', 'https'],
+    },
+    allowProtocolRelative: false,
+    nonTextTags: ['style', 'script', 'textarea', 'option', 'iframe', 'svg', 'math', 'object', 'template', 'noscript'],
     transformTags: {
-      '*': (tagName, attribs) => {
-        if (attribs.style && unsafeCss(attribs.style)) delete attribs.style;
-        return { tagName, attribs };
-      },
+      a: sanitize.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }),
+      link: (tagName, attributes) => ({
+        tagName,
+        attribs: {
+          href: attributes.href || '',
+          rel: 'stylesheet',
+          ...(attributes.media ? { media: attributes.media } : {}),
+        },
+      }),
+      // Anonymous CORS avoids credentialed/no-CORS media requests rejected by
+      // hosts such as e621. Profile markup cannot opt into remote credentials.
+      video: sanitize.simpleTransform('video', { muted: '', crossorigin: 'anonymous' }),
     },
   });
 }
-export function renderedProfile(content, advanced) {
+export function renderedProfile(content, advanced, options = {}) {
   if (!String(content || '').trim()) return '<blockquote><small>No profile description... yet!</small></blockquote>';
-  if (isMarkdown(content))
-    return '<blockquote>' + sanitizeProfileHTML(markdown(content), { advanced: false }) + '</blockquote>';
-  if (advanced) return sanitizeProfileHTML(content);
-  const sanitized = sanitizeProfileHTML(content, { advanced: false });
+  if (!contentPolicy.inspect(String(content || ''), 'profile', { maxCharacters: 100000, maxBytes: 400000 }).valid)
+    return '<p>Content withheld for safety; contact a moderator.</p>';
+  if (isMarkdown(content)) return '<blockquote>' + sanitizeProfileHTML(markdown(content), options) + '</blockquote>';
+  if (advanced) return sanitizeProfileHTML(content, options);
+  const sanitized = sanitizeProfileHTML(content, options);
   return (
     '<blockquote>' +
     sanitized
@@ -84,7 +142,7 @@ function hostname(value) {
     return null;
   }
 }
-export function filterProfileDomains(content, rules = []) {
+export function filterProfileDomains(content, rules = [], { stylesheet = false } = {}) {
   const domains = new Set(),
     blockedDomains = new Set();
   function blocked(value) {
@@ -128,7 +186,8 @@ export function filterProfileDomains(content, rules = []) {
     return serialize(document);
   }
   let filtered = String(content ?? '');
-  if (isMarkdown(filtered)) {
+  if (stylesheet) filtered = css(filtered);
+  else if (isMarkdown(filtered)) {
     let source = markdownSource(filtered);
     const marked = require('marked').marked,
       tokens = marked.lexer(source, { gfm: true, breaks: true }),

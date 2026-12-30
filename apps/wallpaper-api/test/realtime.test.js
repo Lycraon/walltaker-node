@@ -29,7 +29,7 @@ function fixture({ keyRequired = false } = {}) {
       },
     ]),
   );
-  const rpc = createRealtimeRpc({
+  const rawRpc = createRealtimeRpc({
     repository,
     presence,
     publisher: { linkPayload: async () => ({ success: true, id: 1, online: true }) },
@@ -43,6 +43,10 @@ function fixture({ keyRequired = false } = {}) {
     secretKeyBase: secret,
     baseUrl,
   });
+  // Emulate the gateway's authenticated RPC envelope, including its verified IP.
+  const rpc = (method, payload) => rawRpc(method, method === 'connect' ? {
+    ...payload, env: { ...payload.env, headers: { 'x-forwarded-for': '198.51.100.24', ...payload.env?.headers } },
+  } : payload);
   return { calls, rpc };
 }
 test('Turbo subscriptions verify Rails-compatible signatures and reject tampering and non-string payloads', () => {
@@ -298,7 +302,9 @@ test('client identity headers retain compatibility and cap database string lengt
     'Agent Joi Extra Wallpaper-Engine-Client/1',
   );
   assert.equal(clientIdentity({ userAgent: 'App' }), 'App');
-  assert.equal(clientIdentity({ client: 'x'.repeat(1000) }).length, 255);
+  assert.throws(() => clientIdentity({ client: 'x'.repeat(1000) }), { status: 422 });
+  assert.throws(() => clientIdentity({ client: 'hidden\u{e0061}' }), { status: 422 });
+  assert.equal(headerIdentity({ 'user-agent': 'x'.repeat(1000) }).length, 255);
 });
 
 test('heartbeat renews only socket-owned memberships and viewer identity from authenticated RPC state', async () => {
@@ -325,4 +331,26 @@ test('heartbeat renews only socket-owned memberships and viewer identity from au
     data: JSON.stringify({ action: 'heartbeat' }),
   });
   assert.equal(calls.filter((call) => call[0] === 'heartbeat').length, 2);
+});
+
+test('gateway IP is canonicalized before WebSocket authentication, bans and connection limits', async () => {
+  const seen = [];
+  const rpc = createRealtimeRpc({
+    secretKeyBase: secret, baseUrl,
+    isBanned: async (cookie, ip) => { seen.push(['ban', ip]); return ip === '198.51.100.99'; },
+    limitConnection: async (kind, ip) => { seen.push(['limit', ip]); },
+    sessionViewer: async (headers) => { seen.push(['auth', headers['x-forwarded-for']]); return null; },
+  });
+  const result = await rpc('connect', { env: { headers: { 'x-forwarded-for': '2001:0DB8:0:0::77' } } });
+  assert.equal(result.status, 1);
+  assert.equal(result.env.cstate.node_client_ip, '2001:db8::77');
+  assert.deepEqual(seen, [['ban', '2001:db8::77'], ['limit', '2001:db8::77'], ['auth', '2001:db8::77']]);
+  seen.length = 0;
+  assert.equal((await rpc('connect', { env: { headers: { 'x-forwarded-for': '198.51.100.99' } } })).status, 2);
+  assert.deepEqual(seen, [['ban', '198.51.100.99']]);
+  seen.length = 0;
+  for (const value of [undefined, '', 'bad', '198.51.100.1, 104.16.0.1']) {
+    assert.equal((await rpc('connect', { env: { headers: { 'x-forwarded-for': value } } })).status, 2);
+  }
+  assert.equal(seen.length, 0);
 });

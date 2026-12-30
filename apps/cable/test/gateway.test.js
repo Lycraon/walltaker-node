@@ -757,3 +757,38 @@ test('actual authenticated HTTP RPC transport preserves the protocol and gracefu
   assert.equal(leaves, 1);
   assert.ok(messages.some((m) => m.type === 'disconnect' && m.reconnect));
 });
+
+test('WebSocket authentication and later RPC commands use only the verified connection IP', async (t) => {
+  for (const [trustedProxyCidrs, header, expected] of [
+    [[], '198.51.100.77', '127.0.0.1'],
+    [['127.0.0.1/32'], '198.51.100.77', '198.51.100.77'],
+    [['127.0.0.1/32'], '2001:0DB8:0:0::77', '2001:db8::77'],
+  ]) {
+    const { state, client } = await setup(t, { gateway: { trustedProxyCidrs } });
+    const ws = await client({ headers: { 'x-forwarded-for': header, 'cf-connecting-ip': '198.51.100.99' } });
+    assert.equal((await ws.next()).type, 'welcome');
+    const id = identifier('WebPresenceChannel');
+    ws.send('subscribe', id);
+    await ws.next((m) => m.type === 'confirm_subscription');
+    for (const call of state.calls) assert.equal(call.input.env.headers['x-forwarded-for'], expected);
+    assert.equal(state.calls.find((c) => c.method === 'command').input.env.cstate.node_client_ip, expected);
+    assert.equal(state.calls[0].input.env.headers['cf-connecting-ip'], undefined);
+  }
+});
+
+test('invalid normalized WebSocket headers are rejected before authentication', async (t) => {
+  const { state, address } = await setup(t, { gateway: { trustedProxyCidrs: ['127.0.0.1/32'] } });
+  for (const value of ['invalid', '198.51.100.1, 104.16.0.1', '[2001:db8::1]', '']) {
+    const status = await new Promise((resolve, reject) => {
+      const ws = new WebSocket(address, { headers: { 'x-forwarded-for': value } });
+      ws.on('error', reject);
+      ws.on('unexpected-response', (request, response) => {
+        resolve(response.statusCode);
+        response.resume();
+        ws.terminate();
+      });
+    });
+    assert.equal(status, 400);
+  }
+  assert.equal(state.calls.length, 0);
+});

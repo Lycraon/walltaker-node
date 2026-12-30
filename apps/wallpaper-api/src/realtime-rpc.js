@@ -1,5 +1,6 @@
 import { createHash, createHmac, pbkdf2Sync, randomUUID, timingSafeEqual } from 'node:crypto';
 import { clientIdentity, headerIdentity } from './realtime-presence.js';
+import { normalizeIp } from '../../shared/client-ip.mjs';
 
 export const rpcToken = (secret) => createHmac('sha256', secret).update('rpc-cable').digest('hex');
 export function createStreamVerifier(secret) {
@@ -37,12 +38,31 @@ export function createRealtimeRpc({
   authorizeStream,
   secretKeyBase,
   baseUrl,
+  isBanned,
+  limitConnection,
 }) {
   const verifyStream = createStreamVerifier(secretKeyBase);
   return async (method, payload) => {
     const env = payload.env || {};
     const headers = headersFor(env);
     if (method === 'connect') {
+      // Only the authenticated gateway RPC can supply this single verified IP.
+      let ip;
+      try {
+        ip = normalizeIp(headers['x-forwarded-for']);
+      } catch {
+        return {
+          status: 2,
+          transmissions: [JSON.stringify({ type: 'disconnect', reason: 'invalid_request', reconnect: false })],
+        };
+      }
+      if (await isBanned?.(headers.cookie, ip))
+        return {
+          status: 2,
+          transmissions: [JSON.stringify({ type: 'disconnect', reason: 'unauthorized', reconnect: false })],
+        };
+      await limitConnection?.('request', ip);
+      headers['x-forwarded-for'] = ip;
       // Public native/extension clients can supply their own origin. Browser
       // cookies are accepted only from this site's origin (or native clients).
       if (headers.cookie && headers.origin && headers.origin !== 'null' && headers.origin !== new URL(baseUrl).origin) {
@@ -66,6 +86,7 @@ export function createRealtimeRpc({
         env: {
           cstate: {
             node_connection: randomUUID(),
+            node_client_ip: ip,
             node_user: JSON.stringify(userId),
             node_api_user: JSON.stringify(apiUserId),
             node_links: '{}',

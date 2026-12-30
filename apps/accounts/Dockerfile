@@ -3,6 +3,7 @@ ARG APP_DIR=.
 ARG WORKSPACE=
 ENV NODE_ENV=production TZ=UTC NODE_OPTIONS=--max-old-space-size=64
 WORKDIR /app
+COPY apps/shared ./apps/shared
 COPY package.json package-lock.json ./
 COPY ${APP_DIR}/ ./apps/accounts/
 

@@ -26,7 +26,7 @@ export default class UserReferenceController extends Controller {
 
   connect() {
     const username = this.element.childNodes[0].textContent;
-    this.flairEl = this.element.querySelector('.flair') ?? document.createElement('span');
+    this.flairEl = this.element.querySelector('.flair') ?? this.element.ownerDocument.createElement('span');
     this.flairEl.className = 'flair';
     this.element.appendChild(this.flairEl);
     if (username) {
@@ -58,24 +58,23 @@ export default class UserReferenceController extends Controller {
       this.detachCharm('online');
     }
     if (this.isReporter) {
-      const reporterCharm = document.createElement('div');
+      const reporterCharm = this.element.ownerDocument.createElement('div');
       reporterCharm.className = `text-charm text-charm__reporter`;
       reporterCharm.title = `WTN Official Reporter`;
-      reporterCharm.innerHTML = `
-                <ion-icon
-                    aria-label="WTN Reporter Icon"
-                    title="User is a Reporter"
-                    name="earth"></ion-icon>
-            `;
+      const reporterIcon = this.element.ownerDocument.createElement('ion-icon');
+      reporterIcon.setAttribute('aria-label', 'WTN Reporter Icon');
+      reporterIcon.title = 'User is a Reporter';
+      reporterIcon.setAttribute('name', 'earth');
+      reporterCharm.append(reporterIcon);
       if (!this.element.querySelector(`.text-charm__reporter`)) {
         this.element.appendChild(reporterCharm);
       }
     }
     this.setMedal();
-    this.flairEl.innerHTML = this.flair;
+    this.flairEl.textContent = String(this.flair ?? '');
 
     if (this.isCutie) {
-      const wrapper = document.createElement('sparkly-text');
+      const wrapper = this.element.ownerDocument.createElement('sparkly-text');
       wrapper.setAttribute('number-of-sparkles', '5');
       wrapper.setAttribute('style', '--sparkly-text-color: var(--code)');
       this.wrapSelfWith(wrapper);
@@ -91,7 +90,7 @@ export default class UserReferenceController extends Controller {
   }
 
   attachCharm(type) {
-    const charm = document.createElement('div');
+    const charm = this.element.ownerDocument.createElement('div');
     charm.className = `text-charm text-charm__${type}`;
 
     if (this.element.querySelector(`.text-charm__${type}`)) return;
@@ -102,14 +101,13 @@ export default class UserReferenceController extends Controller {
       if (medal) {
         charm.className = `text-charm text-charm__medal text-charm__${type}`;
         charm.title = `The ${type.replace('medal-', '')} medal`;
-        charm.innerHTML = `
-                    <ion-icon
-                        aria-label="The ${type.replace('medal-', '')} medal"
-                        title="The ${type.replace('medal-', '')} medal"
-                        name="trophy-sharp">
-                    </ion-icon>
-                    <small>${medal.over}</small>
-                `;
+        const icon = this.element.ownerDocument.createElement('ion-icon');
+        icon.setAttribute('aria-label', charm.title);
+        icon.title = charm.title;
+        icon.setAttribute('name', 'trophy-sharp');
+        const threshold = this.element.ownerDocument.createElement('small');
+        threshold.textContent = String(medal.over);
+        charm.append(icon, threshold);
       }
     }
 

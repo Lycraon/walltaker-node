@@ -2,7 +2,11 @@
 
 !package.json
 !package-lock.json
+!src/
+!src/**
 !apps/
+!apps/shared/
+!apps/shared/**
 !apps/wallpaper-api/
 !apps/wallpaper-api/**
 !apps/e621-media/

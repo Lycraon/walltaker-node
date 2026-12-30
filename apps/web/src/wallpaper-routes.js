@@ -438,7 +438,7 @@ export function addWallpaperRoutes(router) {
     return page(ctx, 'wallpaper-embed', {
       ...data,
       embed: pick(ctx.query, ['type', 'fit', 'background', 'hide_text']),
-      headers: { 'x-frame-options': null, 'content-security-policy': 'frame-ancestors *' },
+      csp: { ancestors: 'public' },
     });
   });
   router.add('GET', '/links/:id/edit', async (ctx) => {

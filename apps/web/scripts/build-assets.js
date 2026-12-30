@@ -60,6 +60,9 @@ export async function buildAssets() {
       const logicalName = entry.split('/').pop();
 
       assets[logicalName] = filename;
+      if (info.cssBundle && entry.endsWith('/application.js')) {
+        assets['profile-code-editor.css'] = relative(outputRoot, resolve(webRoot, info.cssBundle)).split('\\').join('/');
+      }
     } else {
       // Chunks and other generated files are registered by their output path.
       assets[filename] = filename;
@@ -89,25 +92,6 @@ export async function buildAssets() {
     join(webRoot, 'frontend/application.css')
   ];
   await publishStyle('application.css', publicStyleSheets);
-
-  const blazerRoot = join(webRoot, 'frontend/vendor/blazer');
-  const blazorStyles = [
-    'bootstrap.css',
-    'github.css',
-    'application.css'
-  ].map( (name) =>
-    join(blazerRoot, name),
-  );
-  await publishStyle('blazer.css', blazorStyles);
-
-  const blazerscripts = [
-    'ace.js',
-    'mode-sql.js',
-    'theme-twilight.js'
-  ];
-  for (const name of blazerscripts) {
-    await publish('blazer/' + name, await readFile(join(blazerRoot, name)));
-  }
 
   const helpRoot = join(sourceRoot, 'public/help');
   for (const path of await filesIn(helpRoot,imageExtensions)) {

@@ -17,11 +17,11 @@ lightweight template/HTTP tests and disposable live accounts.
 | Page / flow                  | URL                                    | Verify                                                                                                                                                                                  |
 | ---------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Public profile shell         | `/users/USERNAME`                      | Own/other/signed-out profiles; the profile document fills the page and Report remains outside custom CSS.                                                                               |
-| Profile document             | `/users/USERNAME/profile-document`     | Loads inside the profile iframe. Direct top-level visits redirect to the profile shell. Check biography, custom CSS, links, history thumbnails, chart, interests and own-user controls. |
+| Profile document             | `/users/USERNAME/profile-document`     | Loads inside the profile iframe. Direct top-level visits redirect to the profile shell. Check safe biography formatting, links, history thumbnails, chart, interests and own-user controls. User CSS is disabled. |
 | Profile editor               | `/users/USERNAME/edit`                 | Own account only. Original toolbar, Markdown formatting, theme colours, character count, Save and Cancel.                                                                               |
-| HTML editor                  | Use **HTML Mode** on the editor        | HTML and CSS Monaco editors load; Ctrl/Cmd+S and Save work; live preview updates. Reopen to ensure HTML/CSS remain in the correct editor.                                               |
+| HTML editor                  | Use **HTML Mode** on the editor        | Original HTML loads through the authenticated source endpoint into a textarea; Save refreshes the sanitized preview. CSS loads separately into the local code editor and renders only in the script-disabled preview sandbox.                                               |
 | Simple editor                | Use **Simple Mode**                    | Switching modes preserves content. Entered Markdown renders correctly after saving.                                                                                                     |
-| Details preview frame        | `/users/USER_ID/details`               | Normally loaded by the HTML editor; sanitized content and custom CSS render.                                                                                                            |
+| Details preview frame        | `/users/USER_ID/details`               | Normally loaded by the HTML editor; HTML/CSS render inside the script-disabled formatting sandbox; preview styling cannot affect the editor or navigation.                                                                                                            |
 | Style manager                | Inside `/users/USERNAME/edit`          | Select, New, Rename and Delete styles; delete dialog; existing style remains recoverable when installing another.                                                                       |
 | Share style                  | Public checkbox in the style manager   | Toggle in place; refreshed checkbox and public gallery reflect the current state.                                                                                                       |
 | Public style gallery         | `/profiles`                            | Names, authors, update times, usage counts, preview iframes, pagination and empty state. Requires login, as before.                                                                     |
@@ -57,3 +57,46 @@ administration are now native too; see the
 - Style rename/share/preview/install/create/select/delete and ownership rejection.
 - Kink add/star/unstar/remove, By Kinks browsing/filtering and API-key rotation.
 - Temporary users, profiles, links, interests, domain rules and sessions removed.
+
+
+## Legacy appearance compatibility
+
+Verify a style using `:root:not(.force-light)` palette variables,
+`.mascot { content: url(...) }`, and `#title .show-desktop::after` branding.
+The topbar should show the interpreted palette, mascot and custom name, while
+Home/Browse/account links retain their destinations and remain visible. Repeat
+at mobile width. Old source and editor values must remain identical.
+
+Attempt `position:fixed;inset:0;opacity:0` on an authored image link: it must have
+no href inside the styling frame and must not navigate. Text links must remain
+in their original positions and open when their visible text is clicked. There
+must be no destination captions, link lists or extra labels. Clicking a CSS
+background or empty part of a text link must not navigate. Backgrounds are decorative and
+noninteractive. Escaped CSS text resembling HTML must appear as text in the
+brand slot and must never create DOM elements or execute handlers. Styles that
+hide headers or editors must have no effect on the trusted controls.
+
+`WALLTAKER_PROFILE_CORPUS` can point to a private JSON array of stored
+`{id,content,css_source}` values to exercise the browser compatibility regression.
+It requires `WALLTAKER_TEST_BROWSER`. Obtain it with a read-only query and never
+commit profile snapshots or change originals merely to run these checks.
+
+
+For a visual regression against `Lycraon/walltaker-node` main, build that branch
+in a separate worktree and set `WALLTAKER_PROFILE_BASELINE` to its absolute path
+alongside `WALLTAKER_TEST_BROWSER`. The profile test starts both implementations
+with identical fake backend data; it does not connect to application databases.
+It compares owner, visitor, signed-out and editor views, plain and custom palettes,
+at 1440px/390px in light/dark modes, including empty/unread notification colors.
+Measurements and screenshots are written to `WALLTAKER_TEST_ARTIFACT_DIR` (default
+`/tmp/walltaker-profile-main-comparison`). The ordinary browser suite also checks
+that Edit stays in the profile, wallpaper cards retain pointer cursors, editor
+previews transfer only bounded appearance, and notification colors follow state.
+
+
+The advanced editor must use one full-width, script-disabled profile surface,
+including headings/interests and fixed backgrounds, rather than a biography-only
+frame. Verify desktop/mobile CSS changes after Save, unchanged source bytes,
+and recovery after saving a stylesheet that hid the preview. Source inputs,
+private style names, code editors and CSRF tokens must stay outside that surface.
+Simple mode must show no successful-source-load status paragraph.

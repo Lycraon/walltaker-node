@@ -36,18 +36,24 @@ test('settings validation preserves Rails form booleans and link restrictions', 
   }
 });
 
-test('Rails link strings have no implicit 255-character limit on creation or later edits', () => {
+test('link text preserves valid Unicode and uses explicit size limits on creation and edits', () => {
   const strings = {
     terms: '<p>' + 'A description with Unicode 🦊 and HTML. '.repeat(30) + '</p>',
     blacklist: Array(90).fill('blacklisted_tag').join(' '),
-    theme: 'a'.repeat(300),
-    custom_url: 'link_'.repeat(60),
+    theme: 'a'.repeat(200),
+    custom_url: 'link_'.repeat(40),
   };
   const saved = normalizeSettings({ never_expires: true, min_score: 0, ...strings }, {}, 300);
   for (const [key, value] of Object.entries(strings)) assert.equal(saved[key], value);
   const edited = normalizeSettings({ friends_only: true }, saved, 300);
   for (const [key, value] of Object.entries(strings)) assert.equal(edited[key], value);
   assert.equal(edited.friends_only, true);
+  for (const char of ['x', '😀']) {
+    const terms = char.repeat(4000);
+    assert.equal(normalizeSettings({ ...saved, terms }, {}, 300).terms, terms);
+    assert.throws(() => normalizeSettings({ ...saved, terms: terms + char }, {}, 300), { status: 422 });
+  }
+  assert.throws(() => normalizeSettings({ ...saved, theme: 'x'.repeat(256) }, {}, 300), { status: 422 });
 });
 
 test('wizard choices preserve scores, abilities, blacklists, preferences and completion', () => {

@@ -1,16 +1,15 @@
-# Moderation, help and Node Blazer verification
+# Moderation and help verification
 
 Test site: **https://devenv.playctrl.me**, branch `node`.
 
 These pages use native Node routing, forms, templates and assets. Reports and
-administration call the existing Node moderation policies. Blazer now has a Node
-SQL/check/dashboard engine and keeps the existing `blazer_*` PostgreSQL tables.
+administration call the existing Node moderation policies.
 No saved queries or dashboards need to be copied to new tables.
 
 ## Pages to review
 
 Use desktop/mobile widths and the existing light/dark themes for ordinary site
-pages. Blazer retains its separate Bootstrap/Ace layout.
+pages.
 
 | Page                  | URL                                                                | Access and checks                                                                         |
 | --------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
@@ -21,6 +20,7 @@ pages. Blazer retains its separate Bootstrap/Ace layout.
 | Report user           | `/users/<user_id>/reports/new`                                     | Signed in; open from a profile, submit a disposable report                                |
 | Report link           | `/links/<link_id>/reports/new`                                     | Signed in; open from a visible link, submit a disposable report                           |
 | Admin dashboard       | `/mod_tools`                                                       | Admin; navigation, counts and existing feature-toggle controls                            |
+| CSP violations        | `/mod_tools/csp_reports`                                           | Admin only; grouped reports, severity filters, safe text, capacity/rate counters; [reporting details](content-security-policy.md#administrator-reporting) |
 | PornBot & PornLizards | `/mod_tools/bots`                                                  | Admin; per-mode tags, timing, batch limits, worker status, Save, Start/Stop and Check now |
 | Invites               | `/mod_tools/invites`                                               | Admin; generate/delete, redeemed state, pagination and invite-only toggle                 |
 | Link emoji            | `/mod_tools/emoji_links`                                           | Admin; create/edit/delete on a disposable link                                            |
@@ -38,15 +38,6 @@ pages. Blazer retains its separate Bootstrap/Ace layout.
 | Activity analytics    | `/mod_tools/analytics/activity`                                    | Admin; totals and chart                                                                   |
 | Lizard tools          | `/lizard_tools`                                                    | Admin or existing lizard role; mascot navigation                                          |
 | Mascot lists          | `/lizard_tools/ki`, `/lizard_tools/warren`, `/lizard_tools/taylor` | Same role; native wallpaper cards and pagination                                          |
-| SQL home              | `/blazer`                                                          | Admin; saved queries/dashboards, filtering, All/Viewed/Mine                               |
-| SQL editor            | `/blazer/queries/new`                                              | Admin; Ace highlighting, Preview table, variable fields, Run/Cancel and Ctrl/Cmd+Enter    |
-| Saved SQL             | `/blazer/queries/<query_id>`                                       | Admin; variables, safe results, charts, CSV, Fork and Refresh                             |
-| Edit SQL              | `/blazer/queries/<query_id>/edit`                                  | Admin; Update/Fork/Delete, protected `*`/`#` names                                        |
-| SQL docs/schema       | `/blazer/queries/docs`, `/blazer/queries/schema`                   | Admin; configured source, chart combinations and table/column listing                     |
-| Checks                | `/blazer/checks`                                                   | Admin; state, search and Run Now                                                          |
-| Check forms           | `/blazer/checks/new`, `/blazer/checks/<check_id>/edit`             | Admin; query, alert condition, schedule, recipients, Save/Delete                          |
-| Dashboard forms       | `/blazer/dashboards/new`, `/blazer/dashboards/<dashboard_id>/edit` | Admin; add/remove/reorder queries and Save/Delete                                         |
-| Dashboard             | `/blazer/dashboards/<dashboard_id>`                                | Admin; ordered panels, shared variables and Refresh                                       |
 
 ## Bot controls
 
@@ -75,54 +66,39 @@ Deploy the SQL migration and rerun provisioning with `scripts/devenv run --rm
 the wallpaper writer can only read the settings. Administrative mutations use
 the existing audited, actor-checked moderation commands and CSRF-protected forms.
 
-## Blazer engine and deployment
+## Database administration and evidence preservation
 
-`BLAZER_DB_USER` and `BLAZER_DB_PASSWORD` configure a separate SQL reader.
-Run `scripts/provision-blazer.sh` inside the database environment with these
-values and the existing `MODERATION_DB_USER`, then recreate `wallpaper_api`.
-It grants the metadata role access to the existing Blazer tables and grants the
-query role SELECT access to current public tables. Re-run provisioning after
-adding tables that should be queryable. The web service receives no DB credentials.
+Blazer was removed following a stored XSS incident. Its public `/blazer` routes,
+internal `/_internal/blazer/` endpoints, SQL execution service, scheduled checks,
+notifications and frontend assets are unavailable, including to administrators.
+Database administration is performed exclusively through Dokploy.
 
-Queries run as the reader in a read-only transaction with a 10-second statement
-timeout, two simultaneous executions, 1,000-row output limit, capped returned
-cell/output sizes and an audit record. A third connection remains available for
-canceling a running query. Variables are PostgreSQL parameters, including quoted
-templates. CSV uses the same result limits. Query text and values are excluded
-from HTTP logs; intended SQL statements remain in the existing audit table.
+The existing `blazer_*` tables, especially `blazer_audits`, remain forensic
+evidence. Do not delete, truncate or modify historical records. The schema,
+baseline validation and legacy schema fixtures retain those tables. This removal
+adds no database migration and performs no role or data deletion.
 
-The Node API checks due schedules every 30 seconds under a PostgreSQL advisory
-lock. Existing 5-minute/hour/day schedules, bad-data/missing-data conditions,
-failure/recovery email notifications, and manual Run Now are supported. Empty
-email lists do not send mail. SMTP delivery failure leaves the previous state
-so the next execution can retry notification. Cohort-analysis queries retain the
-`/* cohort analysis */` marker and day/week/month periods. Ordinary line, column,
-scatter, pie and grouped charts use the native Chartkick bundle.
+Remove `BLAZER_DB_USER`, `BLAZER_DB_PASSWORD` and `BLAZER_DATABASE_URL` from
+Dokploy deployment settings when rolling out this revision. Application and Compose
+configuration no longer consume them; provisioning no longer creates or grants the reader role. Existing roles
+and historical logs are preserved. Review any existing reader role access through
+Dokploy as part of incident response, without deleting evidence.
 
-This ports the configured PostgreSQL source. The repository has no enabled smart
-variables/linked columns, caching, maps, uploads, forecasting, anomaly checks or
-Slack webhooks. Those optional integrations are not enabled by this migration.
+Rebuild and recreate the application services with fresh frontend assets; retire
+any previously generated Blazer assets rather than mounting an old asset directory.
 
-## Verification performed
+Activity analytics uses its own `activity-chart` controller. Shared Chartkick and
+Chart.js dependencies remain available to moderation and dashboard charts.
 
-- Native web regression tests, including all new pages with Rails unavailable,
-  login/admin/lizard/delegation policy, CSRF, escaping and form-command fields.
-- 13 API tests, including transport, actor-scoped cancellation, bounded SQL concurrency, scheduled
-  state transitions/retry, native cohort formatting and mocked SMTP checks.
-- Live disposable-account checks for all page groups, reports, moderation CRUD,
-  account editing/reset/quarantine/restore/purge, link deletion and assumption.
-- Live PostgreSQL checks for parameter binding, read-only transactions, rejected
-  multi-statement/writing queries, CSV, query persistence/fork/delete, ordered
-  dashboards, scheduled check execution and audits. All check recipients empty.
-- 11 preview watcher tests and shell syntax validation for provisioning.
-- Live native asset delivery, actual SQL cancellation, and day/week/month cohorts.
-- Temporary users, reports, queries, checks, dashboards, audits, clients, icons,
-  emoji and sessions removed. No real-account credentials or content changed.
+## Verification
 
-Checks are lightweight HTTP/service checks; visual layout, editor keyboard use
-and interactive chart behavior still need the browser review above.
+- Run the web tests for moderation, chart markup, footer navigation, removed URLs
+  (including administrator sessions), and rejected backend RPC operations.
+- Run the API tests to verify removed endpoints with former service credentials
+  and administrator actor IDs, plus ordinary wallpaper API and health behavior.
+- Run database migration tests and provisioning against a disposable database;
+  existing schema/baseline validation and forensic records must remain intact.
+- Build production assets and run the existing integration suite. No replacement
+  web SQL tool is provided.
 
-The final Node-only cutover has removed the framework adapters, view compiler,
-Ruby source/configuration and Rails container. Database setup now uses Node/SQL.
-See [the cutover notes](node-only-cutover.md) for the deployed architecture and
-full verification results.
+See [the cutover notes](node-only-cutover.md) for the Node architecture.

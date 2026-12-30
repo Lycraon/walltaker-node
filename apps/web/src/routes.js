@@ -5,7 +5,6 @@ import { addAccountRoutes } from './account-routes.js';
 import { addSocialRoutes } from './social-routes.js';
 import { addTrackerRoutes } from './tracker-routes.js';
 import { addModerationRoutes } from './moderation-routes.js';
-import { addBlazerRoutes } from './blazer-routes.js';
 import { HttpError } from './errors.js';
 import { dashboard, renderPage } from './pages.js';
 import { startVisit, track } from './activity.js';
@@ -173,6 +172,5 @@ export function createRoutes() {
   addSocialRoutes(router);
   addTrackerRoutes(router);
   addModerationRoutes(router);
-  addBlazerRoutes(router);
   return router;
 }

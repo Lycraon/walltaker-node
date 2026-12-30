@@ -130,7 +130,8 @@ test('footer links retain spacing and identify the exact configured commit', asy
   assert.equal(response.status, 200);
   const footer = (await response.text()).match(/<footer>([\s\S]*?)<\/footer>/)[1];
   assert.ok(footer.includes('href="https://github.com/Lycraon/walltaker-node/commit/' + hash + '">#abcdef012'));
-  assert.match(footer, /Stats<\/a>\s+<a href="\/mod_tools">/);
+  assert.match(footer, /href="\/mod_tools">[\s\S]*?Mod Tools<\/a>/);
+  assert.doesNotMatch(footer, /blazer|> Stats<\/a>/i);
   assert.match(footer, /Mod Tools<\/a>\s+<a href="\/lizard_tools">/);
 });
 test('footer handles missing metadata and respects explicit deployment links', async (t) => {
@@ -242,26 +243,27 @@ test('public origin follows the request while invalid hosts fall back safely', (
   assert.equal(
     publicBaseUrl({ headers: { host: 'example.test', 'x-forwarded-proto': 'https' } }, 'http://localhost:3000', [
       'example.test',
-    ]),
+    ], true),
     'https://example.test',
   );
   assert.equal(
     publicBaseUrl({ headers: { host: 'second.example', 'x-forwarded-proto': 'https' } }, 'http://localhost:3000', [
       'example.test',
       'second.example',
-    ]),
+    ], true),
     'https://second.example',
   );
   assert.equal(publicBaseUrl({ headers: { host: 'evil.invalid' } }, 'http://localhost:3000'), 'http://localhost:3000');
 });
-test('only configured proxy hops determine the client address', () => {
+test('only explicit trusted proxy peers can supply one normalized client address', () => {
   const req = {
     headers: { 'x-forwarded-for': '198.51.100.66, 203.0.113.8, 172.18.0.1' },
     socket: { remoteAddress: '::ffff:172.18.0.5' },
   };
-  assert.equal(clientIp(req, 0), '172.18.0.5');
-  assert.equal(clientIp(req, 2), '203.0.113.8');
-  assert.throws(() => clientIp({ headers: { 'x-forwarded-for': 'spoof' }, socket: req.socket }, 1), { status: 400 });
+  assert.equal(clientIp(req), '172.18.0.5');
+  assert.throws(() => clientIp(req, ['172.18.0.5/32']), { status: 400 });
+  assert.equal(clientIp({ ...req, headers: { 'x-forwarded-for': '203.0.113.8' } }, ['172.18.0.5/32']), '203.0.113.8');
+  assert.throws(() => clientIp({ headers: { 'x-forwarded-for': 'spoof' }, socket: req.socket }, ['172.18.0.5/32']), { status: 400 });
   assert.throws(() => createApp({ ...config, trustProxyHops: NaN }), /Invalid web configuration/);
 });
 test('flash uses authenticated Rails-compatible cookies, preserves session fields and resists tampering', () => {
@@ -716,4 +718,40 @@ test('shared-account login is native, guarded against speculative navigation and
   assert.equal(result.headers.get('location'), '/login');
   const next = await blocked.get('/login', { headers: { cookie: cookieHeader(result.headers.getSetCookie()) } });
   assert.match(await next.text(), /Invite-only mode/);
+});
+
+test('analytics, authentication, bans and browser rate limits receive the same verified IP', async (t) => {
+  for (const [trustedProxyCidrs, forwarded, expected] of [
+    [[], '198.51.100.77', '127.0.0.1'],
+    [['127.0.0.1/32'], '198.51.100.77', '198.51.100.77'],
+    [['127.0.0.1/32'], '2001:0db8:0:0::77', '2001:db8::77'],
+  ]) {
+    const { get, calls } = await web(t, {}, { trustedProxyCidrs });
+    const options = post({ authenticity_token: 'valid', email: 'Alice', password: 'correct' });
+    const response = await get('/session', { ...options, headers: {
+      ...options.headers, 'x-forwarded-for': forwarded, 'cf-connecting-ip': '198.51.100.99',
+    } });
+    assert.equal(response.status, 303);
+    assert.equal(calls.find((c) => c.group === 'activity' && c.op === 'visit-create').input.data.ip, expected);
+    for (const op of ['context', 'login']) {
+      assert.equal(calls.find((c) => c.group === 'browser' && c.op === op).input.ip, expected);
+    }
+    for (const op of ['visit-authenticate', 'event-create']) {
+      assert.equal(calls.find((c) => c.group === 'activity' && c.op === op).input.ip, expected);
+    }
+  }
+});
+
+test('malformed normalized addresses never reach browser or analytics backends', async (t) => {
+  const { get, calls } = await web(t, {}, { trustedProxyCidrs: ['127.0.0.1/32'] });
+  for (const value of ['bad', '198.51.100.1, 104.16.0.1', '[2001:db8::1]', '']) {
+    assert.equal((await get('/login', { headers: { 'x-forwarded-for': value } })).status, 400);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('untrusted connections cannot change the public scheme or host through proxy headers', () => {
+  assert.equal(publicBaseUrl({ headers: {
+    host: 'example.test', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'second.example',
+  } }, 'http://example.test', ['second.example']), 'http://example.test');
 });

@@ -1,3 +1,4 @@
+import { displayText } from './user-content.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readForm } from './forms.js';
 import { HttpError } from './errors.js';
@@ -15,6 +16,7 @@ export function createBroadcastRenderer(config) {
   return async ({ template, graph = {}, locals = {} }) => {
     const assets = await nativeAssets(config),
       users = new Map((graph.users || []).map((u) => [String(u.id), u]));
+    for (const record of graph.leashes || []) if (typeof record.flair === 'string') record.flair = displayText(record.flair, 'flair');
     const view = {
       user: null,
       surrender: null,

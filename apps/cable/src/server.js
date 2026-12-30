@@ -11,6 +11,7 @@ const subscriber = createClient({
 let ready = false,
   subscribed = false;
 const gateway = createGateway({
+  trustedProxyCidrs: process.env.WALLTAKER_TRUSTED_PROXY_CIDRS || '',
   rpc: createRpcClient({ url: process.env.REALTIME_RPC_URL, secretKeyBase: process.env.SECRET_KEY_BASE }),
   isReady: () => ready,
 });

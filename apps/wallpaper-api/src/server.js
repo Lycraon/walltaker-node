@@ -13,9 +13,6 @@ import { createLegacyAutomationImporter } from './automation-legacy.js';
 import { enqueueWallpaperAutomation, verifyAutomationSelection } from './automation-wallpaper.js';
 import { createModeration } from './moderation.js';
 import { createModerationHandler } from './moderation-handler.js';
-import { createBlazer } from './blazer.js';
-import { createBlazerHandler } from './blazer-handler.js';
-import { createCheckNotifier } from './blazer-mail.js';
 import { createTracker } from './tracker.js';
 import { createTrackerHandler } from './tracker-handler.js';
 import { createDiscovery, createDiscoveryCache } from './discovery.js';
@@ -260,48 +257,6 @@ const manageModeration = moderationPool
       pornbotInterval: process.env.PORNBOT_INTERVAL_SECONDS,
     })
   : null;
-const blazerPool = process.env.BLAZER_DATABASE_URL
-  ? new pg.Pool({
-      connectionString: process.env.MODERATION_DATABASE_URL,
-      max: 2,
-      connectionTimeoutMillis: 3000,
-      idleTimeoutMillis: 10000,
-      statement_timeout: 10000,
-    })
-  : null;
-const blazerQueryPool = process.env.BLAZER_DATABASE_URL
-  ? new pg.Pool({
-      connectionString: process.env.BLAZER_DATABASE_URL,
-      max: 3,
-      connectionTimeoutMillis: 3000,
-      idleTimeoutMillis: 10000,
-      statement_timeout: 10000,
-    })
-  : null;
-for (const p of [blazerPool, blazerQueryPool])
-  p?.on('error', (error) => console.error(`Blazer database: ${error.code || error.name}`));
-const blazer =
-  blazerPool && manageModeration
-    ? createBlazer({
-        pool: blazerPool,
-        queryPool: blazerQueryPool,
-        authorize: (input) => manageModeration('admin-session', input),
-        notify: createCheckNotifier({ baseUrl: process.env.WALLTAKER_BASE_URL }),
-      })
-    : null;
-let blazerTick;
-const blazerTimer = blazer
-  ? setInterval(() => {
-      if (blazerTick) return;
-      blazerTick = blazer
-        .tick()
-        .catch((error) => console.error(`Blazer checks: ${error.code || error.name}`))
-        .finally(() => {
-          blazerTick = null;
-        });
-    }, 30000)
-  : null;
-blazerTimer?.unref();
 const renderer = createBroadcastClient({
   secretKeyBase: process.env.SECRET_KEY_BASE,
   url: process.env.NODE_WEB_INTERNAL_URL || 'http://node_web:3004',
@@ -356,6 +311,8 @@ const realtimeHandler = presence
         readUser,
         sessionViewer,
         authenticateKey,
+        isBanned: browserSessions?.isBanned,
+        limitConnection: createBrowserLimiter(redis, process.env.SECRET_KEY_BASE),
         authorizeStream: socialPool ? createSocialStreamAuthorizer(socialPool) : undefined,
         ...realtimeOptions,
       }),
@@ -364,12 +321,11 @@ const realtimeHandler = presence
     })
   : undefined;
 const server = createApiServer({
+  trustedProxyCidrs: process.env.WALLTAKER_TRUSTED_PROXY_CIDRS || '',
+  isBanned: browserSessions?.isBanned,
   repository,
   store,
   browserHandler,
-  blazerHandler: blazer
-    ? createBlazerHandler({ secretKeyBase: process.env.SECRET_KEY_BASE, manage: blazer })
-    : undefined,
   activityHandler: manageActivity
     ? createActivityHandler({ secretKeyBase: process.env.SECRET_KEY_BASE, manage: manageActivity })
     : undefined,
@@ -424,8 +380,6 @@ if (tagCatalog && process.env.E621_USER_AGENT) {
 const shutdown = () => {
   server.close(async () => {
     await tagCatalog?.stop();
-    clearInterval(blazerTimer);
-    await blazerTick;
     await stopAutomation();
     await stopNativeDelivery();
     await Promise.all([stopRealtimeDelivery(), stopPresenceCleanup()]);
@@ -442,8 +396,6 @@ const shutdown = () => {
       activityPool?.end(),
       browserPool?.end(),
       deliveryPool?.end(),
-      blazerPool?.end(),
-      blazerQueryPool?.end(),
       redis.close(),
     ]);
     process.exit(0);

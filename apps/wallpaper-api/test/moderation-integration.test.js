@@ -9,6 +9,8 @@ import { createAccounts } from '../../accounts/src/accounts.js';
 import { readRepositoryFile } from './repository-files.js';
 
 const READS = [
+  'csp-reports',
+  'content-source',
   'admin-session',
   'dashboard',
   'invites',
@@ -27,6 +29,7 @@ const READS = [
   'bots',
 ];
 const WRITES = [
+  'content-quarantine',
   'setting-toggle',
   'invite-create',
   'invite-delete',
@@ -103,6 +106,8 @@ test(
    INSERT INTO past_links(id,user_id,link_id,set_by_id,post_url,post_thumbnail_url,created_at,updated_at) VALUES(1,2,1,3,'https://example.test/current.jpg','https://example.test/thumb.jpg',now(),now());
    INSERT INTO ahoy_visits(id,user_id,ip,user_agent,started_at) VALUES(1,2,'198.51.100.42','Moderation test',now()),(2,2,'198.51.100.42','Moderation test',now()),(3,2,'','Empty IP',now());
    INSERT INTO ahoy_events(id,visit_id,user_id,name,properties,time) VALUES(1,1,2,'nefarious:example','{"past_link_id":1}',now()),(2,NULL,NULL,'nefarious:orphan','{}',now());`);
+      await admin.query(readRepositoryFile('db/migrations', '20261229000000_secure_user_content.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261230000000_add_csp_reporting.sql'));
       const script = readRepositoryFile('scripts', 'provision-moderation.sh');
       for (const line of script.split('\n')) {
         const m = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);

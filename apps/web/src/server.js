@@ -6,7 +6,7 @@ const config = {
   backendUrl: process.env.BROWSER_BACKEND_URL || 'http://wallpaper_api:3002',
   accountsUrl: process.env.ACCOUNTS_BACKEND_URL || 'http://accounts:3003',
   secretKeyBase: process.env.SECRET_KEY_BASE,
-  trustProxyHops: Number(process.env.NODE_WEB_TRUST_PROXY_HOPS || 0),
+  trustedProxyCidrs: process.env.WALLTAKER_TRUSTED_PROXY_CIDRS || '',
   allowedHosts: (process.env.WALLTAKER_HOST || '')
     .split(',')
     .map((value) => value.trim())
@@ -15,6 +15,9 @@ const config = {
   assetsDirectory: process.env.NODE_WEB_ASSET_DIR,
   publicEnv: deploymentMetadata(),
 };
+
+if (process.env.NODE_WEB_TRUST_PROXY_HOPS && process.env.NODE_WEB_TRUST_PROXY_HOPS !== '0')
+  throw new Error('Replace NODE_WEB_TRUST_PROXY_HOPS with WALLTAKER_TRUSTED_PROXY_CIDRS');
 
 const required = ['SECRET_KEY_BASE'];
 for (const key of required) {

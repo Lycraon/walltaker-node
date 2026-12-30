@@ -1,3 +1,4 @@
+import { userText } from './user-content.js';
 import { PRESENCE_TTL as TTL, presenceKey } from './presence-leases.js';
 const JOIN = `redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[3]/1000-ARGV[2])
  local was_empty = redis.call('ZCARD', KEYS[1]) == 0
@@ -27,22 +28,28 @@ const VIEW = `local stale = redis.call('ZRANGEBYSCORE', KEYS[3], '-inf', ARGV[3]
  return redis.call('HGET', KEYS[2], latest[1]) or ''`;
 
 export function clientIdentity(data = {}) {
-  return [data.client, data.user_agent, data.userAgent, data.walltaker_client, data.walltakerClient]
-    .find((value) => typeof value === 'string' && value.trim())
-    ?.slice(0, 255);
+  const value = [
+    data.client,
+    data.user_agent,
+    data.userAgent,
+    data.walltaker_client,
+    data.walltakerClient,
+  ].find((value) => typeof value === 'string' && value.trim());
+  return value == null ? undefined : userText(value, 'label');
 }
 export function headerIdentity(headers = {}) {
-  return (
-    [
-      headers['user-agent'],
-      headers.joihow,
-      headers.user_agent,
-      headers['wallpaper-engine-client'] && `Wallpaper-Engine-Client/${headers['wallpaper-engine-client']}`,
-    ]
-      .filter((value) => typeof value === 'string' && value.trim())
-      .join(' ')
-      .slice(0, 255) || null
-  );
+  const combined = [
+    headers['user-agent'],
+    headers.joihow,
+    headers.user_agent,
+    headers['wallpaper-engine-client'] && `Wallpaper-Engine-Client/${headers['wallpaper-engine-client']}`,
+  ]
+    .filter((value) => typeof value === 'string' && value.trim())
+    .join(' ');
+  if (!combined) return null;
+  userText(combined, 'generic', { maxCharacters: 16384, maxBytes: 65536 });
+  // Telemetry combines multiple headers into a bounded display summary.
+  return Array.from(combined).slice(0, 255).join('');
 }
 
 export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
@@ -64,7 +71,11 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
     legacyComplete = false;
   const service = {
     async join(id, token, identity) {
-      const wasOffline = await redis.eval(JOIN, { keys: [key(id)], arguments: [token, String(TTL), String(now())] });
+      if (identity != null) userText(identity, 'label');
+      const wasOffline = await redis.eval(JOIN, {
+        keys: [key(id)],
+        arguments: [token, String(TTL), String(now())],
+      });
       try {
         const row = (
           await pool.query(
@@ -87,12 +98,18 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
       }
     },
     async leave(id, token) {
-      const offline = await redis.eval(LEAVE, { keys: [key(id)], arguments: [token, String(TTL), String(now())] });
+      const offline = await redis.eval(LEAVE, {
+        keys: [key(id)],
+        arguments: [token, String(TTL), String(now())],
+      });
       if (offline) await notify(await linkOwner(id));
     },
     async heartbeat(links, userId, connectionId) {
       for (const { id, token } of links) {
-        const online = await redis.eval(JOIN, { keys: [key(id)], arguments: [token, String(TTL), String(now())] });
+        const online = await redis.eval(JOIN, {
+          keys: [key(id)],
+          arguments: [token, String(TTL), String(now())],
+        });
         const row = (
           await pool.query(
             `UPDATE links l SET last_ping=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
@@ -106,14 +123,17 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
       if (userId) await service.view(userId, connectionId, 'heartbeat');
     },
     async sweep() {
-      const users = await redis.zRangeByScore(VIEWER_EXPIRATIONS, 0, now(), { LIMIT: { offset: 0, count: 100 } });
+      const users = await redis.zRangeByScore(VIEWER_EXPIRATIONS, 0, now(), {
+        LIMIT: { offset: 0, count: 100 },
+      });
       // A bounded first pass also clears viewing IDs left by older deployments
       // which did not register expiring viewer leases.
       if (!legacyComplete) {
         const rows = (
-          await pool.query('SELECT id FROM users WHERE id>$1 AND viewing_link_id IS NOT NULL ORDER BY id LIMIT 100', [
-            legacyCursor,
-          ])
+          await pool.query(
+            'SELECT id FROM users WHERE id>$1 AND viewing_link_id IS NOT NULL ORDER BY id LIMIT 100',
+            [legacyCursor],
+          )
         ).rows;
         if (rows.length) legacyCursor = rows.at(-1).id;
         legacyComplete = rows.length < 100;
@@ -123,6 +143,7 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
     },
     async announce(id, identity) {
       if (!identity) return;
+      userText(identity, 'label');
       const row = (
         await pool.query(
           `UPDATE links l SET last_ping_user_agent=$2,updated_at=CURRENT_TIMESTAMP

@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import copy from './fixtures/original-copy.json' with { type: 'json' };
 import { createApp } from '../src/app.js';
-import { Router } from '../src/router.js';
-import { addModerationRoutes } from '../src/moderation-routes.js';
-import { addBlazerRoutes } from '../src/blazer-routes.js';
+import { createRoutes } from '../src/routes.js';
+import { createBackend } from '../src/backend.js';
+import { nativeAssets } from '../src/native-assets.js';
 import { HttpError } from '../src/errors.js';
-import { blazerVariables, bindBlazer, createBlazer } from '../../wallpaper-api/src/blazer.js';
 import { BOTS, effectiveBot } from '../../wallpaper-api/src/bot-settings.js';
 const now = new Date().toISOString();
 const post = (fields) => ({
@@ -34,9 +33,6 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
     delegated: false,
     target,
     profile: { id: 31, content: '<!-- walltaker:markdown -->\n# Bio' },
-    query: { id: 41, name: 'Saved Query', statement: 'SELECT 1 AS total', creator_id: 7, data_source: 'main' },
-    dashboard: { id: 51, name: 'Dashboard' },
-    check: { id: 61, query_id: 41, check_type: 'bad_data', schedule: '1 day', emails: '', state: 'new' },
   };
   const list = (records) => ({ records, page: 1, per: 100, count: records.length });
   state.bots = Object.keys(BOTS).map((name) => ({
@@ -102,6 +98,12 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
           }
         : { activity: {}, hours: [] };
     if (group === 'moderation') {
+      if (op === 'csp-reports') return {records:[],count:0,page:1,filter:'security',groups:0,capacity:20000,capacity_dropped:0,rate_dropped_today:0};
+      if (op === 'content-source') {
+        const source = state.originalSource || '<style>body{display:none}</style><script>window.sourceRan=true</script><iframe hidden src="https://example.test"></iframe>\u{e0061}';
+        return { id: '91', kind: input.kind, field: input.field, revision: '10', source, characters: Array.from(source).length, bytes: Buffer.byteLength(source), invisible_count: 1, offset: 0, next_offset: Array.from(source).length, can_quarantine: true };
+      }
+      if (op === 'content-quarantine') return { evidence_id: '92' };
       if (state.unavailable) throw new HttpError(503, 'Unavailable');
       if (op === 'dashboard') return { open_reports: 1, pending_domains: 1, settings: { nnn_enabled: false } };
       if (op === 'bots') return { worker: { healthy: true, last_seen_at: now }, bots: state.bots };
@@ -180,33 +182,6 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
         throw new HttpError(422, 'Report could not be created.');
       return { user_id: 8, restored_original: true };
     }
-    if (group === 'blazer') {
-      if (op === 'home')
-        return { queries: [{ ...state.query, creator: 'AdminAlice', variables: [] }], dashboards: [state.dashboard] };
-      if (op === 'query') return { query: state.query, editable: true, variables: [], checks: [], dashboards: [] };
-      if (op === 'schema')
-        return { columns: [{ table_name: 'links', column_name: 'id', data_type: 'bigint', is_nullable: 'NO' }] };
-      if (op === 'run')
-        return {
-          columns: ['value'],
-          rows: [[input.variables?.value || 'hello,"world"']],
-          column_types: [25],
-          duration_ms: 1,
-        };
-      if (op === 'query-save') return { id: 41 };
-      if (op === 'checks') return { checks: [{ ...state.check, query_name: 'Saved Query' }] };
-      if (op === 'check') return { check: input.id ? state.check : null, queries: [state.query] };
-      if (op === 'check-save' || op === 'check-run') return { id: 61, query_id: 41 };
-      if (op === 'dashboard')
-        return {
-          dashboard: input.id ? state.dashboard : null,
-          queries: [state.query],
-          available: [state.query],
-          variables: [],
-        };
-      if (op === 'dashboard-save') return { id: 51 };
-      return {};
-    }
     throw Error('Unexpected ' + group + '/' + op);
   };
   const config = {
@@ -216,9 +191,7 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
     allowedHosts: ['localhost', '127.0.0.1'],
     trustProxyHops: 0,
   };
-  const router = new Router();
-  addModerationRoutes(router);
-  addBlazerRoutes(router);
+  const router = createRoutes();
   const server = http.createServer(
     createApp(config, {
       router,
@@ -240,7 +213,7 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
   config.baseUrl = 'http://localhost:' + server.address().port;
   return { state, get: (path, options = {}) => fetch(config.baseUrl + path, { redirect: 'manual', ...options }) };
 }
-test('all help, moderation, lizard and configured Blazer pages render natively without Rails', async (t) => {
+test('all help, moderation and lizard pages render natively without Rails', async (t) => {
   const { get } = await fixture(t);
   for (const path of [
     '/help',
@@ -267,18 +240,6 @@ test('all help, moderation, lizard and configured Blazer pages render natively w
     '/mod_tools/analytics/activity',
     '/lizard_tools',
     '/lizard_tools/ki',
-    '/blazer',
-    '/blazer/queries/new',
-    '/blazer/queries/41-name',
-    '/blazer/queries/41/edit',
-    '/blazer/queries/docs',
-    '/blazer/queries/schema',
-    '/blazer/checks',
-    '/blazer/checks/new',
-    '/blazer/checks/61/edit',
-    '/blazer/dashboards/new',
-    '/blazer/dashboards/51',
-    '/blazer/dashboards/51/edit',
   ]) {
     const response = await get(path);
     assert.equal(response.status, 200, path);
@@ -286,33 +247,28 @@ test('all help, moderation, lizard and configured Blazer pages render natively w
     assert.doesNotMatch(await response.text(), /undefined|<%/);
   }
 });
-test('public help stays public; reports require login; staff and Blazer pages reject ordinary and delegated users', async (t) => {
+test('public help stays public; reports require login; staff pages reject ordinary and delegated users', async (t) => {
   const { state, get } = await fixture(t, { anonymous: true, admin: false });
   assert.equal((await get('/help')).status, 200);
   assert.equal((await get('/users/8/reports/new')).headers.get('location'), '/login');
-  assert.equal((await get('/blazer')).headers.get('location'), '/login');
   state.anonymous = false;
   for (const path of [
     '/mod_tools',
     '/mod_tools/bots',
     '/mod_tools/users?query=Bob',
     '/mod_tools/reports/21',
-    '/blazer',
-    '/blazer/queries/schema',
     '/lizard_tools',
   ])
     assert.equal((await get(path)).status, 403, path);
-  assert.ok(!state.calls.some((c) => c.group === 'moderation' || c.group === 'blazer'));
+  assert.ok(!state.calls.some((c) => c.group === 'moderation'));
   state.admin = true;
   state.delegated = true;
-  assert.equal((await get('/blazer')).status, 403);
   assert.equal((await get('/mod_tools')).status, 403);
 });
-test('named lizard staff can browse tools but cannot enter administration or SQL pages', async (t) => {
+test('named lizard staff can browse tools but cannot enter administration pages', async (t) => {
   const { get } = await fixture(t, { admin: false, lizard: true });
   assert.equal((await get('/lizard_tools/ki')).status, 200);
   assert.equal((await get('/mod_tools')).status, 403);
-  assert.equal((await get('/blazer')).status, 403);
 });
 test('bot settings expose four escaped forms and actor-scoped saves/start/stop with CSRF and stale edit protection', async (t) => {
   const { state, get } = await fixture(t);
@@ -450,7 +406,7 @@ test('moderation writes preserve command fields, safe return URLs and reset toke
   assert.equal(assume.headers.get('location'), '/');
   assert.ok(assume.headers.getSetCookie().some((c) => c.startsWith('walltaker_session=assumed-session')));
 });
-test('all moderation and SQL mutations reject invalid CSRF before business services are touched', async (t) => {
+test('all moderation mutations reject invalid CSRF before business services are touched', async (t) => {
   const { state, get } = await fixture(t);
   for (const [path, extra] of [
     ['/users/8/reports', {}],
@@ -459,112 +415,9 @@ test('all moderation and SQL mutations reject invalid CSRF before business servi
     ['/mod_tools/users/8/purge', { _method: 'delete' }],
     ['/mod_tools/profile_domains/1', { _method: 'patch' }],
     ['/mod_tools/events/ban/1', {}],
-    ['/blazer/queries/run', {}],
-    ['/blazer/queries/cancel', {}],
-    ['/blazer/checks', {}],
-    ['/blazer/dashboards', {}],
   ])
     assert.equal((await get(path, post({ authenticity_token: 'bad', ...extra }))).status, 422, path);
-  assert.ok(!state.calls.some((c) => ['moderation', 'blazer'].includes(c.group)));
-});
-test('Blazer routes save/fork queries, retain variables, export quoted CSV and edit checks/dashboards', async (t) => {
-  const { state, get } = await fixture(t);
-  assert.equal(
-    (await get('/blazer/queries', post({ 'query[name]': 'Saved', 'query[statement]': 'SELECT 1' }))).headers.get(
-      'location',
-    ),
-    '/blazer/queries/41',
-  );
-  await get('/blazer/queries/41', post({ _method: 'patch', commit: 'Fork', 'query[statement]': 'SELECT 2' }));
-  assert.ok(state.calls.some((c) => c.op === 'query-save' && c.input.fork));
-  const result = await get(
-    '/blazer/queries/run.csv',
-    post({ 'variables[value]': 'hello,"world"', statement: 'SELECT {value}' }),
-  );
-  assert.equal(result.headers.get('content-type'), 'text/csv; charset=utf-8');
-  assert.equal(await result.text(), 'value\r\n"hello,""world"""\r\n');
-  assert.equal(
-    (
-      await get(
-        '/blazer/checks',
-        post({ 'check[query_id]': '41', 'check[check_type]': 'bad_data', 'check[schedule]': '1 day' }),
-      )
-    ).headers.get('location'),
-    '/blazer/queries/41',
-  );
-  assert.equal(
-    (await get('/blazer/dashboards', post({ 'dashboard[name]': 'Board', 'query_ids[]': '41' }))).headers.get(
-      'location',
-    ),
-    '/blazer/dashboards/51',
-  );
-});
-test('SQL variables bind as parameters, including quoted templates; comments, identifiers and quantifiers are left alone', () => {
-  const input = "SELECT {id}::integer, '%{name}%'::text, '{day}'::date -- {ignored}\n/* {ignored2} */";
-  assert.deepEqual(blazerVariables(input), ['id', 'name', 'day']);
-  const bound = bindBlazer(input, { id: '7', name: "a' OR true --", day: '2026-10-25' });
-  assert.deepEqual(bound.values, ['7', "%a' OR true --%", '2026-10-25']);
-  assert.doesNotMatch(bound.statement, /OR true/);
-  assert.match(bound.statement, /\$1::integer/);
-  assert.deepEqual(blazerVariables('SELECT "{literal}", $$ {literal2} $$, x ~ \'a{1,2}\''), []);
-  assert.throws(() => bindBlazer('SELECT {missing}', {}), { status: 422 });
-  assert.throws(() => bindBlazer('SELECT {id}', { id: ['7'] }), { status: 422 });
-});
-test('SQL service checks authority before metadata/queries and always rolls back bounded extended-mode executions', async () => {
-  const calls = [],
-    client = {
-      processID: 123,
-      async query(sql) {
-        calls.push(sql);
-        if (typeof sql === 'object') return { fields: [{ name: 'x', dataTypeID: 23 }], rows: [[1]] };
-        return { rows: [] };
-      },
-      release() {
-        calls.push('release');
-      },
-    },
-    pool = {
-      async query(sql) {
-        calls.push(sql);
-        return { rows: [] };
-      },
-    },
-    queryPool = {
-      async connect() {
-        return client;
-      },
-    };
-  const denied = createBlazer({
-    pool,
-    queryPool,
-    authorize: async () => {
-      throw new HttpError(403, 'No');
-    },
-  });
-  await assert.rejects(denied.request('run', { statement: 'SELECT 1' }), { status: 403 });
-  assert.equal(calls.length, 0);
-  const service = createBlazer({ pool, queryPool, authorize: async () => {} });
-  const result = await service.request('run', {
-    actor_id: 7,
-    statement: 'SELECT {id}::integer AS x',
-    variables: { id: '1' },
-  });
-  assert.deepEqual(result.rows, [[1]]);
-  assert.ok(calls.includes('BEGIN READ ONLY'));
-  assert.ok(calls.includes('ROLLBACK'));
-  const sql = calls.find((c) => typeof c === 'object');
-  assert.equal(sql.queryMode, 'extended');
-  assert.deepEqual(sql.values, ['1']);
-  assert.match(sql.text, /LIMIT 1001/);
-  await assert.rejects(service.request('run', { actor_id: 7, statement: 'DELETE FROM users' }), { status: 422 });
-  client.query = async (sql) => {
-    calls.push(sql);
-    if (typeof sql === 'object') throw Object.assign(Error('Canceled'), { code: '57014' });
-    return { rows: [] };
-  };
-  const failure = await service.request('run', { actor_id: 7, statement: 'SELECT 1' });
-  assert.match(failure.error, /canceled or timed out/);
-  assert.equal(calls.at(-2), 'release');
+  assert.ok(!state.calls.some((c) => c.group === 'moderation'));
 });
 test('native help preserves original static paragraphs, hosts its images natively, and generates origin-specific guide examples', async (t) => {
   const { get } = await fixture(t, { anonymous: true });
@@ -589,4 +442,144 @@ test('native help preserves original static paragraphs, hosts its images nativel
       assert.match(output, /class="client-guide"/);
     }
   }
+});
+
+test('removed Blazer URLs return 404 even for administrators without backend calls', async (t) => {
+  const { state, get } = await fixture(t);
+  for (const path of [
+    '/blazer',
+    '/blazer/',
+    '/blazer/queries',
+    '/blazer/queries/new',
+    '/blazer/queries/41-name',
+    '/blazer/queries/41/edit',
+    '/blazer/queries/docs',
+    '/blazer/queries/schema',
+    '/blazer/queries/tables',
+    '/blazer/queries/run',
+    '/blazer/queries/run.csv',
+    '/blazer/queries/cancel',
+    '/blazer/queries/41/refresh',
+    '/blazer/checks',
+    '/blazer/checks/new',
+    '/blazer/checks/61/edit',
+    '/blazer/checks/61/run',
+    '/blazer/dashboards',
+    '/blazer/dashboards/new',
+    '/blazer/dashboards/51',
+    '/blazer/dashboards/51/edit',
+    '/blazer/dashboards/51/refresh',
+    '/blazer/uploads',
+    '/_internal/blazer',
+    '/_internal/blazer/run',
+  ]) {
+    for (const method of ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']) {
+      const response = await get(path, { method, headers: { cookie: 'walltaker_session=administrator' } });
+      assert.equal(response.status, 404, method + ' ' + path);
+    }
+  }
+  assert.deepEqual(state.calls, []);
+});
+
+test('moderation dashboard retains navigation and activity chart without SQL tools', async (t) => {
+  const { get } = await fixture(t);
+  const dashboard = await get('/mod_tools');
+  assert.equal(dashboard.status, 200);
+  const body = await dashboard.text();
+  assert.match(body, /href="\/mod_tools"/);
+  assert.doesNotMatch(body, /blazer/i);
+  const activity = await get('/mod_tools/analytics/activity');
+  assert.equal(activity.status, 200);
+  assert.match(await activity.text(), /data-controller="activity-chart"/);
+});
+
+test('backend cannot issue removed Blazer RPC operations', async () => {
+  const backend = createBackend({
+    secretKeyBase: 'test',
+    baseUrl: 'http://localhost',
+    fetchImpl() {
+      assert.fail('removed RPC must never make a request');
+    },
+  });
+  for (const operation of [
+    'home',
+    'query',
+    'query-save',
+    'query-delete',
+    'run',
+    'cancel',
+    'refresh',
+    'schema',
+    'checks',
+    'check',
+    'check-save',
+    'check-delete',
+    'check-run',
+    'dashboard',
+    'dashboard-save',
+    'dashboard-delete',
+  ])
+    await assert.rejects(backend('blazer', operation, { actor_id: 7 }), /Unsupported backend operation/);
+});
+
+test('frontend manifest excludes retired SQL vendor assets', async () => {
+  const { assets } = await nativeAssets();
+  assert.ok(assets['application.js']);
+  assert.ok(Object.entries(assets).every(([name, file]) => !/blazer/i.test(name + file)));
+});
+
+test('moderator source view is plain text, exposes counts and preserves exact export bytes', async (t) => {
+  const { state, get } = await fixture(t);
+  const response = await get('/mod_tools/content/profiles/91?field=content');
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /\[U\+E0061\]/);
+  assert.match(body, /&lt;style&gt;body/);
+  assert.doesNotMatch(body, /<style>body\{display:none\}|<script>window.sourceRan|<iframe hidden/);
+  assert.match(body, /Total UTF-8 bytes/);
+  const original = await (await get('/mod_tools/content/profiles/91?field=content&format=json')).json();
+  const exported = await get('/mod_tools/content/profiles/91?field=content&format=download');
+  assert.equal(exported.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(await exported.text(), original.source);
+  assert.equal((await get('/mod_tools/content/profiles/91/quarantine', post({ authenticity_token: 'bad', field: 'content' }))).status, 422);
+  assert.ok(!state.calls.some(call => call.op === 'content-quarantine'));
+  state.admin = false;
+  assert.equal((await get('/mod_tools/content/profiles/91?field=content')).status, 403);
+});
+
+test('moderator original source cannot hide its viewer in Chromium', { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+  const { chromium } = await import('playwright-core');
+  const { get } = await fixture(t);
+  const base = new URL((await get('/mod_tools/content')).url).origin;
+  const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.addInitScript(() => localStorage.setItem('age', 'true'));
+  await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  await page.goto(base + '/mod_tools/content/profiles/91?field=content');
+  const output = page.locator('[data-content-source-target="output"]');
+  assert.ok(await output.isVisible());
+  assert.ok(await page.locator('body > header').isVisible());
+  assert.equal(await output.locator('script,style,svg,iframe').count(), 0);
+  await page.locator('[data-content-source-target="reveal"]').uncheck();
+  await page.waitForFunction(() => document.querySelector('[data-content-source-target="output"]').textContent.includes(String.fromCodePoint(0xe0061)));
+  assert.equal(await page.evaluate(() => window.sourceRan), undefined);
+});
+
+test('CSP report viewer is available only to administrators and advertises no automatic attribution', async (t) => {
+  const admin = await fixture(t);
+  const response = await admin.get('/mod_tools/csp_reports');
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /CSP violations/);
+  assert.match(body, /not proof of an attack/);
+  assert.match(await (await admin.get('/mod_tools')).text(), /action="\/mod_tools\/csp_reports"/);
+  const ordinary = await fixture(t, { admin: false });
+  assert.equal((await ordinary.get('/mod_tools/csp_reports')).status, 403);
+  const anonymous = await fixture(t, { anonymous: true });
+  assert.equal((await anonymous.get('/mod_tools/csp_reports')).headers.get('location'), '/login');
+  const lizard = await fixture(t, { admin: false, lizard: true });
+  assert.equal((await lizard.get('/mod_tools/csp_reports')).status, 403);
+  admin.state.delegated = true;
+  assert.equal((await admin.get('/mod_tools/csp_reports')).status, 403);
 });

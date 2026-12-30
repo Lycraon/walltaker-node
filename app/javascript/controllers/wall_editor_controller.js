@@ -1,126 +1,115 @@
 import { Controller } from '@hotwired/stimulus';
-import '@hey-web-components/monaco-editor';
+import { refreshProfileSurface } from '../../../apps/web/frontend/profile-surface.js';
 
-const baseConfig = {
-  theme: 'vs-dark',
-  automaticLayout: true,
-  quickSuggestions: {
-    comments: 'on',
-    other: 'on',
-    strings: 'on',
-  },
-  renameOnType: true,
-  suggest: {
-    showClasses: true,
-    showColors: true,
-    showConstants: true,
-    showConstructors: true,
-    showDeprecated: true,
-    showEnumMembers: true,
-    showEnums: true,
-    showEvents: true,
-    showFields: true,
-    showFiles: true,
-    showFolders: true,
-    showFunctions: true,
-    showIcons: true,
-    showInlineDetails: true,
-    showInterfaces: true,
-    showIssues: true,
-    showKeywords: true,
-    showMethods: true,
-    showModules: true,
-    showOperators: true,
-    showProperties: true,
-    showReferences: true,
-    showSnippets: true,
-    showStatusBar: true,
-    showStructs: true,
-    showTypeParameters: true,
-    showUnits: true,
-    showUsers: true,
-    showValues: true,
-    showVariables: true,
-    showWords: true,
-  },
-  minimap: {
-    autohide: true,
-  },
-  wordWrap: 'on',
-};
+export default class extends Controller {
+  static targets = ['csseditor', 'editor', 'htmlCode', 'cssCode', 'saveBtnText', 'preview', 'status'];
+  static values = { saveUrl: String, sourceUrl: String, workerUrl: String };
 
-export default class WallEditorController extends Controller {
-  static targets = ['template', 'csseditor', 'editor', 'saveBtnText', 'preview'];
-  static values = { saveUrl: String, source: String };
-
-  connect() {
-    this.editorTarget.options = {
-      ...baseConfig,
-      language: 'html',
-    };
-    this.csseditorTarget.options = {
-      ...baseConfig,
-      language: 'html',
-    };
-
-    const buffers = (this.hasSourceValue ? this.sourceValue : this.templateTarget.innerHTML).split(
-      '<!-- EDITORSPLIT --><style>',
-    );
-    const htmlValue = buffers?.[0] ?? '';
-    const cssValue = buffers?.[1]?.replace('</style>', '') ?? '';
-
-    this.editorTarget.addEventListener('editorInitialized', () => {
-      this.editorTarget.editor.addCommand(
-        this.editorTarget.monaco.KeyMod.CtrlCmd | this.editorTarget.monaco.KeyCode.KeyS,
-        () => {
-          this.save();
-        },
-      );
-
-      this.editorTarget.value = htmlValue;
-    });
-
-    this.csseditorTarget.addEventListener('editorInitialized', () => {
-      this.csseditorTarget.editor.addCommand(
-        this.csseditorTarget.monaco.KeyMod.CtrlCmd | this.csseditorTarget.monaco.KeyCode.KeyS,
-        () => {
-          this.save();
-        },
-      );
-
-      this.csseditorTarget.value = cssValue;
-    });
+  async connect() {
+    this.abort = new AbortController();
+    this.editorTarget.disabled = this.csseditorTarget.disabled = true;
+    const code = import('../../../apps/web/frontend/profile-code-editor.js');
+    // Attach a rejection handler immediately; editing remains usable if the code
+    // editor module cannot load, without ever rendering source as HTML.
+    const module = code.catch(() => null);
+    try {
+      const source = await this.readSource();
+      if (this.abort.signal.aborted) return;
+      this.applySource(source);
+      this.editorTarget.disabled = this.csseditorTarget.disabled = false;
+      const tools = await module;
+      if (this.abort.signal.aborted) return;
+      if (tools) {
+        this.codeEditors = [
+          tools.mountCodeEditor(this.htmlCodeTarget, this.editorTarget, 'html', this.workerUrlValue, () =>
+            this.save(),
+          ),
+          tools.mountCodeEditor(this.cssCodeTarget, this.csseditorTarget, 'css', this.workerUrlValue, () =>
+            this.save(),
+          ),
+        ];
+        this.statusTarget.hidden = true;
+      } else
+        this.statusTarget.textContent =
+          'Code highlighting is unavailable. Both source fields can still be edited and saved.';
+    } catch (error) {
+      if (!this.abort.signal.aborted)
+        this.statusTarget.textContent = error.message || 'Source could not be loaded. Reload before editing.';
+    }
   }
-
-  save() {
-    if (!window.confirm('Are you sure you want to save? This will overwrite your current profile.')) return;
-
-    const value = `${this.editorTarget.value}<!-- EDITORSPLIT --><style>${this.csseditorTarget.value}</style>`;
-    const csrfToken = document.querySelector("[name='csrf-token']").content;
-
+  async readSource() {
+    const response = await fetch(this.sourceUrlValue, {
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: this.abort.signal,
+    });
+    const source = await response.json();
+    if (!response.ok) throw Error(source.message || 'Unable to load original source.');
+    return source;
+  }
+  applySource(source) {
+    this.editorTarget.value = source.content;
+    this.csseditorTarget.value = source.css_source || '';
+    this.codeEditors?.[0].setValue(source.content);
+    this.codeEditors?.[1].setValue(source.css_source || '');
+    this.profileId = source.profile_id;
+    this.revision = source.updated_at;
+  }
+  async save() {
+    if (
+      this.saving ||
+      this.editorTarget.disabled ||
+      !window.confirm('Are you sure you want to save? This will overwrite your current profile.')
+    )
+      return;
+    this.saving = true;
+    this.editorTarget.disabled = this.csseditorTarget.disabled = true;
+    this.codeEditors?.forEach((editor) => editor.setReadOnly(true));
     const body = new FormData();
-    body.append('user[details]', value);
-    body.append('_method', 'patch');
-
-    fetch(this.saveUrlValue, {
-      method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
-      body,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error('Save failed');
-        this.saveBtnTextTarget.innerText = 'Saved!';
-        this.previewTarget.reload();
-
-        setTimeout(() => {
-          this.saveBtnTextTarget.innerText = 'Save';
-        }, 1000);
-      })
-      .catch(() => {
-        this.saveBtnTextTarget.innerText = 'Save';
-        window.alert('Something went wrong');
+    body.set('user[details]', this.editorTarget.value);
+    body.set('user[css_source]', this.csseditorTarget.value);
+    body.set('profile_id', this.profileId || '');
+    body.set('profile_updated_at', this.revision || '');
+    body.set('_method', 'patch');
+    try {
+      const response = await fetch(this.saveUrlValue, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'x-csrf-token': document.querySelector('meta[name="csrf-token"]').content,
+        },
+        body,
+        redirect: 'error',
+        signal: this.abort.signal,
       });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw Error(result.message || 'Profile could not be saved; check its size and invisible characters.');
+      }
+      this.applySource(await this.readSource());
+      if (this.previewTarget.localName === 'iframe')
+        await refreshProfileSurface(
+          this.previewTarget,
+          this.previewTarget.dataset.profileContentRefreshUrlValue,
+        );
+      else this.previewTarget.reload();
+      this.saveBtnTextTarget.textContent = 'Saved!';
+      this.statusTarget.hidden = true;
+    } catch (error) {
+      if (!this.abort.signal.aborted) {
+        this.statusTarget.hidden = false;
+        this.statusTarget.textContent = error.message;
+      }
+    } finally {
+      this.saving = false;
+      this.editorTarget.disabled = this.csseditorTarget.disabled = false;
+      this.codeEditors?.forEach((editor) => editor.setReadOnly(false));
+    }
+  }
+  disconnect() {
+    this.abort?.abort();
+    this.codeEditors?.forEach((editor) => editor.dispose());
+    this.codeEditors = null;
   }
 }

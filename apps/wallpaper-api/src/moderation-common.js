@@ -1,3 +1,4 @@
+import { userText } from './user-content.js';
 import { CommandError } from './updates.js';
 export const USER_FIELDS =
   'id,username,email,details,created_at,updated_at,admin,set_count,viewing_link_id,mascot,pervert,quarantined,colour_preference,advanced,profile_id,flagged,is_reporter,is_cutie,is_supporter,username_changed_at,deleted_at,deleted_username,system_account';
@@ -12,7 +13,7 @@ export const validId = (v) =>
 export const same = (a, b) => String(a) === String(b);
 export const text = (v, max = 255) =>
   typeof v === 'string' && Array.from(v).length <= max && !v.includes('\0')
-    ? v
+    ? userText(v, 'generic', { maxCharacters: max, maxBytes: max * 4 })
     : fail(422, 'Invalid or oversized text.');
 export const bool = (v) =>
   [true, 1, '1', 'true', 'on'].includes(v)

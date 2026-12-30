@@ -442,7 +442,9 @@ test('eight-step wizard persists each choice, resumes, rejects stale steps and f
   for (const step of wizardSteps) {
     const show = await get('/links/12/wizard/' + step);
     assert.equal(show.status, 200, step);
-    assert.match(await show.text(), /wizard\.[a-f0-9]+\.css/);
+    const body = await show.text();
+    assert.match(body, /wizard\.[a-f0-9]+\.css/);
+    if (step === 'kinks') assert.match(body, /name="terms" aria-label="Link terms" maxlength="4000"/);
     if (step === 'orgasmic_conclusion') break;
     const choices = {
       intro: { gooner: 'false' },
@@ -499,7 +501,11 @@ test('comments, reactions, abilities, export and embed formats use their own Nod
     const response = await get('/links/12/embed?type=' + type + '&fit=contain&background=ff0000');
     assert.equal(response.status, 200, type);
     assert.equal(response.headers.get('x-frame-options'), null);
-    assert.equal(response.headers.get('content-security-policy'), 'frame-ancestors *');
+    const policy = response.headers.get('content-security-policy');
+    assert.match(policy, /(?:^|; )frame-ancestors \*(?:;|$)/);
+    assert.match(policy, /script-src 'nonce-[^']+' 'strict-dynamic'/);
+    assert.match(policy, /script-src-attr 'none'/);
+    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/);
     assert.doesNotMatch(await response.text(), /<header>/);
   }
   const exported = await get('/links/12/walltaker.toml');

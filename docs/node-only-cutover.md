@@ -42,7 +42,7 @@ page and access role. Focus on these complete flows after cutover:
 3. Profiles/editors/style gallery, interests and By Kinks browsing.
 4. Friends, chat/history, notifications, leashes and surrender takeover/return.
 5. Tracker logging/editing, pledges and activity history.
-6. `/mod_tools`, reports, lizard tools, help/guides and `/blazer`.
+6. `/mod_tools`, reports, lizard tools, help/guides. Blazer has since been removed; database administration uses Dokploy.
 7. Keep two browser windows open and check live wallpapers/cards, comments,
    private chat, notifications, viewers and newsroom updates.
 
@@ -87,3 +87,11 @@ Use `scripts/devenv` for this VPS and `scripts/compose` for ordinary deployments
 and pending migrations. Do not edit an applied baseline/migration. Add a new
 numbered SQL file for future schema changes. No automatic operation drops the
 application's PostgreSQL/Redis volumes.
+
+Application HTML is protected by an enforced nonce-based CSP. See
+[Content Security Policy](content-security-policy.md) for resource allowances,
+Turbo script handling, framing exceptions and rollout checks.
+
+See [User content safety and forensic review](user-content-security.md) for
+backend limits, disabled profile CSS, trusted source inspection, evidence
+preservation and the read-only audit procedure through Dokploy.

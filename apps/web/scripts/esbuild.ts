@@ -9,7 +9,8 @@ export default function getEsBuildConfig(webRoot:string, sourceRoot: string, out
   const isDev = env == 'development';
   return {
     entryPoints: {
-      application: join(webRoot, 'frontend/application.js')
+      application: join(webRoot, 'frontend/application.js'),
+      'monaco-worker': join(webRoot, 'frontend/monaco-worker.js'),
     },
     // Bundling
     bundle: true,
@@ -48,6 +49,7 @@ export default function getEsBuildConfig(webRoot:string, sourceRoot: string, out
       '.png': 'file',
       '.jpg': 'file',
       '.woff2': 'file',
+      '.ttf': 'file',
       '.gif': 'file',
       '.webp': 'file'
     }

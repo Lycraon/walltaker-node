@@ -1,3 +1,4 @@
+import { validateCommandText } from './user-content.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { CommandError } from './updates.js';
 
@@ -14,6 +15,7 @@ export function createReactionWriter(pool) {
     const index = type == null ? null : Number.isInteger(type) && type >= 0 && type < 4 ? type : types.indexOf(type);
     if (index === -1 || (type != null && index == null))
       throw new CommandError(400, 'type must be "horny", "disgust", "came", or "ok"');
+    validateCommandText('reaction', input);
     const text = input.text ?? '';
     if (typeof text !== 'string' || Array.from(text).length > 255) {
       throw new CommandError(400, 'Bad request body, something with the response you sent looks malicious.');

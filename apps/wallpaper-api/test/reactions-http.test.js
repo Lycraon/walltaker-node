@@ -158,6 +158,6 @@ test('invalid reaction types, IDs, keys and long text fail before database acces
     { text: '😀'.repeat(256) },
     { text: {} },
   ]) {
-    await assert.rejects(write({ link_id: '1', type: 'ok', text: '', ...changes }), { status: 400 });
+    await assert.rejects(write({ link_id: '1', type: 'ok', text: '', ...changes }), { status: typeof changes.text === 'string' && Array.from(changes.text).length > 255 ? 422 : 400 });
   }
 });
