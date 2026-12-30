@@ -50,10 +50,12 @@ text alone is not rejected as malicious code. No user content is evaluated.
 
 The complete visual profile below the topbar renders in a full-width sandboxed
 iframe: heading, interests, biography, cards, footer and page backgrounds share
-one CSS document and the original page layout. The trusted page keeps navigation, authentication controls, API keys, CSRF tokens,
-notifications, reports and editors outside that document. Private owner tools
-occupy a trusted overlay at their normal layout position; API keys and CSRF
-tokens never enter authored CSS. The editor keeps its separate preview. The authored-formatting
+one CSS document and the original page layout. The trusted page keeps navigation, authentication controls, CSRF tokens,
+notifications, reports and editors outside that document. The owner-only orgasm
+and API key cards remain in the visual profile's normal layout, so the owner's
+CSS can style them. They are omitted for other viewers and community previews.
+This deliberately allows owner-applied styles to affect the displayed API key;
+the cards no longer use scroll-synchronized overlays. The editor keeps its separate preview. The authored-formatting
 allowlist retains classes, IDs, inline styles, stylesheets, layout elements,
 images and muted video. Authored scripts, event attributes, SVG/MathML, forms,
 active controls and nested frames remain excluded. Application forms contain
@@ -63,8 +65,10 @@ The formatting iframe permits same-origin access for trusted layout and
 interaction handling, but **never** permits scripts. An independent restrictive CSP also
 sets `script-src 'none'`, `form-action 'none'`, `frame-src 'none'`,
 `connect-src 'none'` and `worker-src 'none'`. It contains no trusted application
-scripts or private account data. CSS cannot style another browsing document. Rendering
-stays clipped to the full viewport beneath navigation. The topbar itself is
+scripts or CSRF tokens. The owner's API key appears only in their own visual
+surface. CSS cannot style another browsing document. The surface grows to fit
+its content, and the trusted page scrolls normally: the topbar scrolls out of
+view with the rest of the page. The topbar itself is
 not clipped, so notification popovers continue to open normally. Existing
 stored source is left intact.
 
@@ -131,7 +135,7 @@ submissions receive CSRF tokens only in the parent; interest updates refresh the
 visual surface without navigating the outer page. Hidden/full-viewport hit
 areas are rejected. Lazy interests are fetched only from fixed application
 routes; secrets and scripts are stripped before insertion. Only the audited
-user-reference/chart controllers are registered from the parent bundle. No
+user-reference/chart/API-key-selection controllers are registered from the parent bundle. No
 profile-authored JavaScript runs or receives permission to run. Signed live
 stream subscriptions stay in the parent. Card updates are routed only to
 application-marked targets, with scripts, CSRF fields and subscription elements

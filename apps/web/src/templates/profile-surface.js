@@ -47,13 +47,6 @@ export function prepareProfileSurface(v, content) {
       replace(manager, '<div data-profile-protected-slot="editor-styles" style="min-height:500px"></div>');
     }
   }
-  const privateKey = DomUtils.findOne((node) => node.attribs?.id === 'api_key_form', tree.children);
-  let protectedHTML = '';
-  if (privateKey) {
-    const panel = privateKey.parent;
-    protectedHTML = DomUtils.getOuterHTML(panel);
-    replace(panel, '<div data-profile-protected-slot="owner-tools" style="min-height:440px"></div>');
-  }
   const streams = DomUtils.findAll((node) => node.name === 'turbo-cable-stream-source', tree.children);
   const subscriptions = streams.map((node) => DomUtils.getOuterHTML(node)).join('');
   for (const stream of streams) replace(stream, '');
@@ -77,7 +70,7 @@ export function prepareProfileSurface(v, content) {
   });
   const parsed = parseDocument(String(frame));
   const node = DomUtils.findOne((node) => node.name === 'iframe', parsed.children);
-  return { document: node.attribs.srcdoc, protectedHTML, subscriptions, editorHTML };
+  return { document: node.attribs.srcdoc, subscriptions, editorHTML };
 }
 
 export function markTrustedSurface(tree) {
@@ -129,7 +122,6 @@ export function profileSurface(v, content) {
     ></iframe>
     <div hidden data-profile-streams>${html([prepared.subscriptions])}</div>
     ${html([prepared.editorHTML])}
-    ${prepared.protectedHTML ? html`<section class="profile-protected-tools" data-profile-protected-tools>${html([prepared.protectedHTML])}</section>` : empty}
     <p class="profile-surface-status" data-profile-surface-status role="status"></p>
   </section>`;
 }

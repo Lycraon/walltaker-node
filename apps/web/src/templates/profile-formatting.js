@@ -37,8 +37,9 @@ export function profileLinks(source, baseUrl) {
   return { source: DomUtils.getInnerHTML(document) };
 }
 
-// No sessions, CSRF tokens, account controls or trusted scripts enter this
-// document. The hidden header is a disposable legacy-selector probe only.
+// No sessions, CSRF tokens, navigation or trusted scripts enter this document.
+// The full surface includes owner-only cards so profile CSS can style them.
+// The hidden header is a disposable legacy-selector probe only.
 export function profileFormatting(v, { appearance = true, surface = null } = {}) {
   let source = renderedProfile(v.details, v.targetUser?.advanced, { isolated: true });
   const navigation = profileLinks(source, v.baseUrl);
@@ -72,7 +73,7 @@ export function profileFormatting(v, { appearance = true, surface = null } = {})
   const surfaceReset =
     surface == null
       ? ''
-      : 'ion-icon,iconify-icon{display:inline-block;width:1em;height:1em}ion-icon svg,iconify-icon svg{display:block;width:100%;height:100%}html,body{height:auto;min-height:100%;width:100%}body{display:grid;grid-template-columns:1fr min(45rem,90%) 1fr}body>.user-content{contain:none;isolation:auto;overflow:visible;position:static}main .user-content{contain:none;isolation:auto;overflow:visible;position:static;max-width:none}';
+      : 'ion-icon,iconify-icon{display:inline-block;width:1em;height:1em}ion-icon svg,iconify-icon svg{display:block;width:100%;height:100%}html,body{height:auto;min-height:0;width:100%}body{display:grid;grid-template-columns:1fr min(45rem,90%) 1fr}body>.user-content{contain:none;isolation:auto;overflow:visible;position:static}main .user-content{contain:none;isolation:auto;overflow:visible;position:static;max-width:none}';
   const visualBody = surface == null ? '<div class="user-content">' + source + '</div>' : source;
   const document = `<!doctype html><html class="${theme} current-mascot-${mascot} ${v.user?.pervert ? 'currently-perverted' : ''}"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; worker-src 'none'; style-src 'unsafe-inline' ${sources} https://fonts.googleapis.com; img-src ${mediaSources} data:; font-src ${sources} https://fonts.gstatic.com data:; media-src ${mediaSources};">

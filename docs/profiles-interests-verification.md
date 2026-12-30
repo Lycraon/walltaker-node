@@ -100,3 +100,14 @@ frame. Verify desktop/mobile CSS changes after Save, unchanged source bytes,
 and recovery after saving a stylesheet that hid the preview. Source inputs,
 private style names, code editors and CSRF tokens must stay outside that surface.
 Simple mode must show no successful-source-load status paragraph.
+
+On desktop and mobile, the owner-only orgasm and API key cards must remain
+inside the visual profile and accept its custom CSS. They must not appear in
+visitor, signed-out or community preview views. Check key text selection,
+key generation and orgasm submission. CSRF tokens stay in the trusted parent
+and are supplied only when submitting application-generated forms.
+
+Scroll over the profile and its cards: the topbar must scroll out of view, with
+one document scroll offset and no separately positioned owner-card overlays.
+Late-loading content must grow the surface, and removing content must shrink it.
+Profile CSS must still be unable to hide navigation or the source editor.

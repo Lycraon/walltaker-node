@@ -36,7 +36,7 @@ export default class extends Controller {
     if (this.surfaceValue) {
       this.surface = new ProfileSurface(this.element, this.refreshUrlValue);
       const restored = Number(this.element.dataset.profileRestoreScroll || 0);
-      this.element.contentWindow.scrollTo(0, restored);
+      this.element.ownerDocument.defaultView.scrollTo(0, restored);
     }
     this.refreshAppearance();
     this.element.contentDocument.fonts?.ready.then(() => {

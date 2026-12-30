@@ -1,6 +1,7 @@
 import { Application } from '@hotwired/stimulus';
 import UserReference from '../../../app/javascript/controllers/user_reference_controller.js';
 import DashboardChart from './dashboard-chart.js';
+import ApiKeyForm from '../../../app/javascript/controllers/api_key_form_controller.js';
 
 const safeURL = (value, base, local = false) => {
   try {
@@ -25,7 +26,7 @@ const query = (root, selector) => [
 export async function refreshProfileSurface(frame, refreshURL) {
   const refresh = safeURL(refreshURL, frame.ownerDocument.location.href, true);
   if (!refresh) throw Error('Profile refresh is unavailable. Reload the page.');
-  const scroll = frame.contentWindow?.scrollY || 0;
+  const scroll = frame.ownerDocument.defaultView.scrollY;
   const response = await fetch(refresh, {
     headers: { accept: 'text/html' },
     cache: 'no-store',
@@ -114,28 +115,15 @@ export default class ProfileSurface {
     // child has no script permission and authored data-* attributes are removed.
     this.application.register('user-reference', UserReference);
     this.application.register('dashboard-chart', DashboardChart);
+    this.application.register('api-key-form', ApiKeyForm);
     this.sync = () => this.position();
-    this.doc.defaultView.addEventListener('scroll', this.sync, { passive: true });
     this.observer = new ResizeObserver(this.sync);
     this.observer.observe(this.doc.body);
-    this.privatePanel = this.container.querySelector('[data-profile-protected-tools]');
     this.editorPanels = [...this.container.querySelectorAll('[data-profile-panel]')];
-    if (this.privatePanel || this.editorPanels.length) {
+    if (this.editorPanels.length) {
       this.panelObserver = new ResizeObserver(this.sync);
-      if (this.privatePanel) this.panelObserver.observe(this.privatePanel);
       for (const panel of this.editorPanels) this.panelObserver.observe(panel);
     }
-    this.wheel = (event) => {
-      if (
-        !event.target.closest('[data-profile-panel]') ||
-        event.target.closest('.monaco-editor,input,textarea,select,dialog[open]') ||
-        this.container.classList.contains('profile-editor-fallback')
-      )
-        return;
-      event.preventDefault();
-      this.doc.defaultView.scrollBy(event.deltaX, event.deltaY);
-    };
-    this.container.addEventListener('wheel', this.wheel, { passive: false });
     this.position();
   }
   bind(root) {
@@ -503,19 +491,6 @@ export default class ProfileSurface {
       node.style.maxWidth = Math.min(480, Math.max(100, bounds.width - box.left)) + 'px';
       node.style.maxHeight = heightLimit + 'px';
     };
-    if (this.privatePanel) {
-      const slot = this.doc.querySelector('[data-profile-protected-slot="owner-tools"]');
-      if (slot) {
-        const width = slot.getBoundingClientRect().width;
-        this.privatePanel.style.width = width + 'px';
-        this.privatePanel.style.maxWidth = width + 'px';
-        const measured = this.privatePanel.scrollHeight;
-        if (measured > 0) this.panelHeight = measured;
-        slot.style.minHeight = Math.ceil(this.panelHeight || 440) + 'px';
-        place(this.privatePanel, slot, 10000);
-        this.privatePanel.style.maxWidth = width + 'px';
-      }
-    }
     let fallback = false;
     for (const panel of this.editorPanels) {
       const slot = this.doc.querySelector(`[data-profile-protected-slot="${panel.dataset.profilePanel}"]`);
@@ -552,17 +527,26 @@ export default class ProfileSurface {
       panel.style.left = slot.getBoundingClientRect().left + 'px';
       panel.style.maxWidth = width + 'px';
     }
+    if (!fallback) {
+      // Let the trusted page scroll, including its header. Owner cards now
+      // participate in the iframe's layout instead of tracking scroll events.
+      const height = Math.ceil(
+        Math.max(this.host.defaultView.innerHeight, this.doc.body.offsetHeight, this.doc.body.scrollHeight),
+      );
+      if (this.height !== height) {
+        this.height = height;
+        this.frame.style.height = height + 'px';
+      }
+    }
   }
   disconnect() {
     this.disposed = true;
     this.host.removeEventListener('turbo:before-stream-render', this.streamHandler);
     this.iconObserver?.disconnect();
-    this.application?.unload('user-reference', 'dashboard-chart');
+    this.application?.unload('user-reference', 'dashboard-chart', 'api-key-form');
     this.application?.stop();
     this.observer?.disconnect();
     this.panelObserver?.disconnect();
-    this.container.removeEventListener('wheel', this.wheel);
-    this.doc.defaultView?.removeEventListener('scroll', this.sync);
     for (const cleanup of this.cleanups) cleanup();
   }
 }

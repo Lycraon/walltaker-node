@@ -500,9 +500,17 @@ test('custom profile content stays inside its document and report controls remai
 test('own document contains private key only for the owner; foreign writes and private styles stay protected', async (t) => {
   const { get } = await fixture(t);
   const own = await get('/users/Alice/profile-document', { headers: { 'sec-fetch-dest': 'iframe' } });
-  assert.match(await own.text(), /OWNER-KEY-SENTINEL/);
+  const ownHTML = await own.text();
+  const ownSurface = formattingDocuments(ownHTML)[0];
+  assert.match(ownSurface, /OWNER-KEY-SENTINEL/);
+  assert.match(ownSurface, /id="orgasm_form"/);
+  assert.doesNotMatch(ownHTML, /data-profile-protected-tools|data-profile-protected-slot="owner-tools"/);
+  assert.doesNotMatch(ownSurface, /name="authenticity_token"|name="csrf-token"/);
   const other = await get('/users/Bob/profile-document', { headers: { 'sec-fetch-dest': 'iframe' } });
   assert.doesNotMatch(await other.text(), /OWNER-KEY-SENTINEL/);
+  for (const path of ['/users/Bob/profile-surface', '/profiles/43/preview']) {
+    assert.doesNotMatch(await (await get(path)).text(), /OWNER-KEY-SENTINEL|id="orgasm_form"|id="api_key_form"/);
+  }
   assert.equal((await get('/users/Bob/edit')).headers.get('location'), '/users/Bob');
   assert.equal((await get('/users/8', post({ _method: 'patch', 'user[details]': 'Stolen' }))).status, 403);
   assert.equal((await get('/profiles/42')).status, 404);
@@ -1152,7 +1160,8 @@ test('CSS saves independently, filters blocked stylesheet domains and keeps sour
   const document = await get('/users/Alice/profile-document', {headers:{'sec-fetch-dest':'iframe'}});
   const formatted = formattingDocuments(await document.text())[0];
   assert.match(formatted, /\.bio\{color:purple/);
-  assert.doesNotMatch(formatted, /OWNER-KEY-SENTINEL|name="csrf-token"|name="authenticity_token"/);
+  assert.match(formatted, /OWNER-KEY-SENTINEL/);
+  assert.doesNotMatch(formatted, /name="csrf-token"|name="authenticity_token"/);
 });
 
 test('the restored editor uses local code assets and permits only its local worker', async (t) => {
@@ -1198,8 +1207,8 @@ test('restored CSS renders in a sandbox, cannot hide trusted controls or request
     assert.ok(await content.locator('[title="Edit my details"]').isVisible());
     assert.equal(await content.locator('meta[name="csrf-token"],input[name="authenticity_token"]').count(),0);
     assert.equal(state.requests.filter(path => path === '/logout').length,0,'profile resources cannot call authenticated application actions');
-    assert.match(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
-    assert.doesNotMatch(await content.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    assert.doesNotMatch(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
+    assert.match(await content.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
     await page.goto(base + '/users/Alice/edit');
     await page.locator('[data-wall-editor-target="cssCode"] .monaco-editor').waitFor();
     assert.ok(await page.locator('body > header').isVisible());
@@ -1646,7 +1655,8 @@ test('the complete visual profile fills the surface below navigation and retains
     assert.match(response.headers.get('content-security-policy'),/sandbox allow-same-origin/);
     assert.match(response.headers.get('content-security-policy'),/script-src 'none'/);
     const raw=await response.text();
-    assert.doesNotMatch(raw,/OWNER-KEY-SENTINEL|name="authenticity_token"|name="csrf-token"/);
+    assert.match(raw,/OWNER-KEY-SENTINEL/);
+    assert.doesNotMatch(raw,/name="authenticity_token"|name="csrf-token"/);
     const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
     t.after(()=>browser.close());
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -1668,11 +1678,10 @@ test('the complete visual profile fills the surface below navigation and retains
     const background=await visual.locator('#background-video').evaluate(node=>({box:node.getBoundingClientRect().toJSON(),contain:getComputedStyle(node.closest('.user-content')).contain,viewport:innerWidth}));
     assert.equal(background.box.x,0);assert.equal(background.box.y,0);assert.equal(background.box.width,background.viewport);assert.equal(background.contain,'none');
     assert.equal(await visual.locator('.user-content [data-profile-navigation],input[name=authenticity_token]').count(),0);
-    assert.equal(await visual.locator('#api_key_form').count(),0);
-    assert.equal(await host.locator('#api_key_form').count(),1,'private key controls remain in the trusted document');
-    await visual.locator('[data-profile-protected-slot="owner-tools"]').scrollIntoViewIfNeeded();
-    await host.locator('#api_key_form').waitFor({state:'visible'});
-    assert.ok((await host.locator('#api_key_form').textContent()).includes('OWNER-KEY-SENTINEL'));
+    assert.equal(await visual.locator('#api_key_form').count(),1,'owner cards participate in the profile layout');
+    assert.equal(await host.locator('#api_key_form').count(),0);
+    await visual.locator('#api_key_form').scrollIntoViewIfNeeded();
+    assert.ok((await visual.locator('#api_key_form').textContent()).includes('OWNER-KEY-SENTINEL'));
     await visual.locator('.details').scrollIntoViewIfNeeded();
     assert.equal(await visual.locator('iframe.profile-content__frame').count(),0,'there is no nested biography box');
     const before=page.url();
@@ -1681,6 +1690,95 @@ test('the complete visual profile fills the surface below navigation and retains
     await page.evaluate(()=>new Promise(requestAnimationFrame));
     assert.equal(page.url(),before);assert.equal(state.requests.filter(path=>path==='/logout').length,0);
     if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){const{mkdir}=await import('node:fs/promises');await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/full-width-profile.png',fullPage:true});}
+  });
+
+test('owner cards follow native page scrolling and remain customizable while navigation stays protected',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const advanced of [false, true]) {
+      state.users[0].advanced = advanced;
+      state.profiles[0].content = advanced ? '<div class="details">My profile</div>' : MARKDOWN_MARKER + '# My profile';
+      state.profiles[0].css_source = advanced
+        ? 'header,.user-tools{display:none!important}#api_key_form{border:5px solid rgb(120,40,160)}#orgasm_form .accent-block{border:5px solid rgb(120,40,160)}'
+        : '';
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(base + '/users/Alice');
+        const host = page.frameLocator('iframe.profile-shell__document');
+        const visual = host.frameLocator('iframe.profile-surface__frame');
+        const parent = page.frames().find((frame) => frame.url().endsWith('/profile-document'));
+        const surface = host.locator('iframe.profile-surface__frame');
+        await visual.locator('#kink_21').waitFor();
+        assert.ok(await host.locator('header a[href="/browse"]').isVisible());
+        assert.equal(await host.locator('[data-profile-protected-tools]').count(), 0);
+        if (advanced) {
+          for (const selector of ['#api_key_form', '#orgasm_form .accent-block'])
+            assert.equal(await visual.locator(selector).evaluate((node) => getComputedStyle(node).borderTopColor), 'rgb(120, 40, 160)');
+        }
+        await visual.locator('#api_key_form').scrollIntoViewIfNeeded();
+        await parent.waitForFunction(() => scrollY > 0);
+        const before = await visual.locator('#api_key_form').boundingBox();
+        const scrollBefore = await parent.evaluate(() => scrollY);
+        const frameHeight = await surface.evaluate((node) => node.clientHeight);
+        assert.ok(await parent.evaluate(() => document.querySelector('body>header').getBoundingClientRect().bottom <= 0), 'topbar scrolls out of view');
+        await page.mouse.move(before.x + before.width / 2, before.y + Math.min(40, before.height / 2));
+        await page.mouse.wheel(0, 120);
+        await parent.waitForFunction((previous) => scrollY > previous, scrollBefore);
+        const scrollAfter = await parent.evaluate(() => scrollY);
+        const after = await visual.locator('#api_key_form').boundingBox();
+        assert.ok(Math.abs((before.y - after.y) - (scrollAfter - scrollBefore)) <= 1, 'cards move by the native document scroll distance');
+        assert.equal(await visual.locator('html').evaluate((node) => node.ownerDocument.defaultView.scrollY), 0, 'profile has no independent scroll offset');
+        await visual.locator('.api-key__key').click();
+        assert.equal(await visual.locator('.api-key__key').evaluate((node) => node.ownerDocument.defaultView.getSelection().toString().trim()), 'OWNER-KEY-SENTINEL');
+        await visual.locator('main').evaluate((node) => {
+          const block = node.ownerDocument.createElement('div');
+          block.id = 'late-content';
+          block.style.height = '1200px';
+          node.append(block);
+        });
+        await parent.waitForFunction((before) => document.querySelector('iframe.profile-surface__frame').clientHeight >= before + 1199, frameHeight);
+        await visual.locator('#late-content').evaluate((node) => node.remove());
+        await parent.waitForFunction((before) => document.querySelector('iframe.profile-surface__frame').clientHeight <= before + 1, frameHeight);
+      }
+    }
+    const host = page.frameLocator('iframe.profile-shell__document');
+    const visual = host.frameLocator('iframe.profile-surface__frame');
+    for (const [path, selector] of [
+      ['/users/Alice/key', '#api_key_form button'],
+      ['/nut/orgasms', '#orgasm_form input[type="submit"]'],
+    ]) {
+      await page.route(base + path, (route) => route.fulfill({ status: 303, headers: { location: '/users/Alice' } }));
+      if (path === '/nut/orgasms') {
+        await visual.locator('#orgasm_rating_5').check();
+        await visual.locator('#orgasm_is_ruined').check();
+      }
+      const request = page.waitForRequest((request) => request.url() === base + path && request.method() === 'POST');
+      const navigation = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame());
+      await visual.locator(selector).click();
+      const fields = new URLSearchParams((await request).postData());
+      assert.equal(fields.get('authenticity_token'), 'valid', 'the trusted parent supplies the submission token');
+      if (path === '/nut/orgasms') {
+        assert.equal(fields.get('orgasm[rating]'), '5');
+        assert.equal(fields.getAll('orgasm[is_ruined]').at(-1), '1');
+      }
+      await navigation;
+      await page.waitForLoadState();
+      await visual.locator('#kink_21').waitFor();
+    }
+    assert.deepEqual(errors, []);
   });
 
 test('trusted icons and live card streams work across the profile boundary without exposing subscription tokens',
