@@ -125,6 +125,7 @@ export default class ProfileSurface {
     // Wheel events over trusted chrome cannot bubble into its sibling iframe.
     // Send those deltas to the same native scroller as the profile beneath it.
     this.wheel = event => {
+      if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument) return;
       if (!this.chrome.some(node => node.contains(event.target))) return;
       if (this.container.classList.contains('profile-editor-fallback')) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.frame.clientHeight : 1;
