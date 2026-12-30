@@ -165,12 +165,41 @@ same peer validation, without counting hops. Untrusted connections' headers
 are ignored. Missing/malformed tails fall back to a verified proxy/socket
 address rather than accepting an unverifiable visitor claim.
 
-Nginx overwrites XFF and `X-Real-IP` with this single `$remote_addr`, strips
+If an explicitly trusted ingress has reduced XFF to one Cloudflare edge IP,
+Nginx can recover the visitor from Cloudflare's canonical `CF-Connecting-IP`
+header. All four conditions must hold: the socket peer is in
+`WALLTAKER_INGRESS_PROXY_CIDRS`; XFF is exactly one IP in the reviewed Cloudflare
+ranges; normal real-IP processing still resolves to a Cloudflare address; and
+the canonical header parses as one valid IP. Missing, repeated, malformed,
+port-qualified and zone-qualified canonical values do not activate recovery.
+Nginx's `geo` parser uses `255.255.255.255` for invalid IP strings, so the adjacent
+reserved `/31` is explicitly rejected. A normal chain resolving to a visitor
+always takes precedence, even if a conflicting canonical header is present.
+
+For example, an incoming request from the configured Traefik peer with
+`X-Forwarded-For: 173.245.48.7` and
+`CF-Connecting-IP: 198.51.100.78` is forwarded as visitor `198.51.100.78`.
+An ordinary origin client forging those same headers cannot establish the
+Cloudflare hop: Traefik must still sanitize incoming XFF from untrusted clients.
+The recovery therefore requires the same trusted ingress boundary as the normal
+forwarded chain, rather than blindly trusting the canonical header on every
+request from Traefik. It introduces no new environment variables.
+
+`$walltaker_client_ip` is the final selected address for access logs and outgoing
+headers; `$remote_addr` remains the result of normal real-IP processing. When
+investigating with a temporary Nginx probe, include the final variable as well as
+the original peer and incoming headers. Remove temporary probes after use.
+
+Nginx overwrites XFF and `X-Real-IP` with the single final address, strips
 `CF-Connecting-IP`, `CF-Connecting-IPv6`, `True-Client-IP`, `Forwarded` and
 `X-Forwarded-Host`, and forwards only a validated external scheme. This includes
 API, browser, media and WebSocket routes. No application reads raw Cloudflare
-headers. This implementation intentionally uses the validated XFF alternative
-rather than trusting CF headers received through an arbitrary intermediate hop.
+headers. Cloudflare documents both real-IP header choices in its
+[visitor IP restoration guidance](https://developers.cloudflare.com/support/troubleshooting/restoring-visitor-ips/restoring-original-visitor-ips/#nginx-1).
+Cloudflare ranges identify a network, not a particular customer zone. Authenticating
+the zone-to-origin path with a dedicated origin-pull client certificate or Tunnel
+is a separate deployment control; neither header nor an IP address authenticates
+a user. The linked guidance explains these origin-trust requirements.
 
 Applications ignore forwarding headers from an untrusted peer. For a trusted
 router, a present XFF must contain exactly one IP; malformed, repeated or list
@@ -185,7 +214,7 @@ security checks through authenticated internal RPCs. The API uses the same
 resolver for IP bans and rate-limit keys. The gateway sends only its verified
 IP to the authenticated realtime RPC, which uses it for bans, connection rate
 limits and `node_client_ip` connection state. Later WebSocket messages cannot
-replace that identity. Nginx logs the normalized address plus the original
+replace that identity. Nginx access logs use the selected visitor address plus the original
 socket peer; application error logs use the verified address. Sensitive API
 query and WebSocket handshake access logs remain disabled.
 

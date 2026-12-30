@@ -34,5 +34,27 @@ done
         printf '    %s 1;\n' "$cidr"
     done
     printf '}\n'
+    # Recovery is restricted to an explicitly configured ingress peer, not to
+    # arbitrary direct clients or every private address on the Docker network.
+    printf 'geo $realip_remote_addr $walltaker_ingress_peer {\n    default 0;\n'
+    for cidr in $ingress; do
+        printf '    %s 1;\n' "$cidr"
+    done
+    printf '}\n'
+    # geo accepts one IP, so a list, missing value or malformed XFF cannot
+    # establish the Cloudflare upstream required by the recovery path.
+    printf 'geo $http_x_forwarded_for $walltaker_single_cf_edge {\n    default 0;\n'
+    for cidr in $ranges; do
+        printf '    %s 1;\n' "$cidr"
+    done
+    printf '}\n'
+    printf 'geo $remote_addr $walltaker_resolved_cf_edge {\n    default 0;\n'
+    for cidr in $ranges; do
+        printf '    %s 1;\n' "$cidr"
+    done
+    printf '}\n'
+    # Nginx geo maps invalid IP strings to 255.255.255.255. Reject that sentinel
+    # and its adjacent reserved address, including empty/list header values.
+    printf 'geo $http_cf_connecting_ip $walltaker_valid_cf_client {\n    default 1;\n    255.255.255.254/31 0;\n}\n'
 } > "$output"
 # Nginx's config parser validates IPv4/IPv6 CIDRs before accepting connections.
