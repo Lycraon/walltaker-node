@@ -1669,7 +1669,7 @@ test('the complete visual profile fills the surface below navigation and retains
     await visual.locator('#kink_21').waitFor();
     const geometry=await surface.evaluate(node=>({frame:node.getBoundingClientRect().toJSON(),header:node.ownerDocument.querySelector('body>header').getBoundingClientRect().toJSON(),width:node.ownerDocument.defaultView.innerWidth}));
     assert.equal(geometry.frame.width,geometry.width,'sandbox spans the complete viewport width');
-    assert.ok(geometry.frame.y>=geometry.header.bottom-1,'profile pixels stay below trusted navigation');
+    assert.equal(geometry.frame.y,0,'profile background also fills the space behind the hanging controls');
     assert.ok(geometry.frame.height>600,'visual surface is not a biography-sized box');
     assert.equal(await host.locator('header').evaluate(node=>getComputedStyle(node).overflow),'visible');
     assert.equal(await visual.locator('.details__container').evaluate(node=>Math.round(node.getBoundingClientRect().width)),1440);
@@ -1692,7 +1692,63 @@ test('the complete visual profile fills the surface below navigation and retains
     if(process.env.WALLTAKER_TEST_ARTIFACT_DIR){const{mkdir}=await import('node:fs/promises');await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/full-width-profile.png',fullPage:true});}
   });
 
-test('owner cards follow native page scrolling and remain customizable while navigation stays protected',
+test('viewport-based profile decorations stay stable with one native scrollbar and transparent hanging controls',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER, timeout: 30000 }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content = '<div class="details"><div style="width:100px">Viewport profile</div></div><div class="floating-decoration">Decoration</div>';
+    state.profiles[0].css_source = 'body{background:linear-gradient(#212121,#402030)}.details{margin:25px auto;padding:20px;border:2px solid red}.floating-decoration{position:absolute;top:580vh;height:200px;pointer-events:none}.link{min-height:50vh}';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(base + '/users/Alice');
+      const host = page.frameLocator('iframe.profile-shell__document');
+      const surface = host.locator('iframe.profile-surface__frame');
+      const visual = host.frameLocator('iframe.profile-surface__frame');
+      await visual.locator('#kink_21').waitFor();
+      const frame = await (await surface.elementHandle()).contentFrame();
+      const hostFrame = await (await page.locator('iframe.profile-shell__document').elementHandle()).contentFrame();
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await visual.locator('.link').first().evaluate(node => getComputedStyle(node).minHeight), '450px');
+      assert.equal(await visual.locator('.floating-decoration').evaluate(node => node.getBoundingClientRect().top), 5220);
+      assert.equal(await visual.locator('.details').evaluate(node => node.getBoundingClientRect().width), 144, 'authored panels retain their original grid-item sizing');
+      assert.equal(await host.locator('.hang').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+      assert.equal((await surface.boundingBox()).y, 0, 'profile background reaches behind the hanging buttons');
+      const samples = [];
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(30);
+        samples.push(await frame.evaluate(() => [innerHeight, document.documentElement.scrollHeight]));
+      }
+      assert.ok(samples.every(([viewport, height]) => viewport === 900 && height < 10000), 'viewport units cannot cause an unbounded resize loop');
+      const initialHeight = samples.at(-1)[1];
+      await page.mouse.move(width - 30, 20);
+      await page.mouse.wheel(0, 100);
+      await hostFrame.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY >= 100);
+      assert.equal(await hostFrame.evaluate(() => scrollY), 0, 'wheeling over the topbar uses the profile scroller too');
+      await page.mouse.move(width - 30, 700);
+      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 180);
+      await hostFrame.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY > 300);
+      assert.equal(await hostFrame.evaluate(() => scrollY), 0);
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await frame.evaluate(() => document.documentElement.scrollHeight), initialHeight);
+      assert.ok(await host.locator('body > header').evaluate(node => node.getBoundingClientRect().bottom < 0), 'topbar follows the same native scroll');
+      await visual.locator('.floating-decoration').scrollIntoViewIfNeeded();
+      assert.equal(await frame.evaluate(() => innerHeight), 900);
+      assert.equal(await frame.evaluate(() => document.documentElement.scrollHeight), initialHeight);
+    }
+    assert.deepEqual(errors, []);
+  });
+
+test('owner cards follow native profile scrolling and remain customizable while navigation stays protected',
   { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t);
@@ -1729,29 +1785,32 @@ test('owner cards follow native page scrolling and remain customizable while nav
             assert.equal(await visual.locator(selector).evaluate((node) => getComputedStyle(node).borderTopColor), 'rgb(120, 40, 160)');
         }
         await visual.locator('#api_key_form').scrollIntoViewIfNeeded();
-        await parent.waitForFunction(() => scrollY > 0);
+        const scrollWindow = await (await surface.elementHandle()).contentFrame();
+        await parent.waitForFunction(() => document.querySelector('.profile-surface__frame').contentWindow.scrollY > 0);
         const before = await visual.locator('#api_key_form').boundingBox();
-        const scrollBefore = await parent.evaluate(() => scrollY);
+        const scrollBefore = await scrollWindow.evaluate(() => scrollY);
         const frameHeight = await surface.evaluate((node) => node.clientHeight);
         assert.ok(await parent.evaluate(() => document.querySelector('body>header').getBoundingClientRect().bottom <= 0), 'topbar scrolls out of view');
         await page.mouse.move(before.x + before.width / 2, before.y + Math.min(40, before.height / 2));
         await page.mouse.wheel(0, 120);
-        await parent.waitForFunction((previous) => scrollY > previous, scrollBefore);
-        const scrollAfter = await parent.evaluate(() => scrollY);
+        await parent.waitForFunction((previous) => document.querySelector('.profile-surface__frame').contentWindow.scrollY > previous, scrollBefore);
+        const scrollAfter = await scrollWindow.evaluate(() => scrollY);
         const after = await visual.locator('#api_key_form').boundingBox();
         assert.ok(Math.abs((before.y - after.y) - (scrollAfter - scrollBefore)) <= 1, 'cards move by the native document scroll distance');
-        assert.equal(await visual.locator('html').evaluate((node) => node.ownerDocument.defaultView.scrollY), 0, 'profile has no independent scroll offset');
+        assert.equal(await parent.evaluate(() => scrollY), 0, 'the trusted host has no second scroll offset');
         await visual.locator('.api-key__key').click();
         assert.equal(await visual.locator('.api-key__key').evaluate((node) => node.ownerDocument.defaultView.getSelection().toString().trim()), 'OWNER-KEY-SENTINEL');
+        const contentHeight = await scrollWindow.evaluate(() => document.body.scrollHeight);
         await visual.locator('main').evaluate((node) => {
           const block = node.ownerDocument.createElement('div');
           block.id = 'late-content';
           block.style.height = '1200px';
           node.append(block);
         });
-        await parent.waitForFunction((before) => document.querySelector('iframe.profile-surface__frame').clientHeight >= before + 1199, frameHeight);
+        await parent.waitForFunction((before) => document.querySelector('.profile-surface__frame').contentDocument.body.scrollHeight >= before + 1199, contentHeight);
+        assert.equal(await surface.evaluate(node => node.clientHeight), frameHeight, 'new content does not resize the viewport');
         await visual.locator('#late-content').evaluate((node) => node.remove());
-        await parent.waitForFunction((before) => document.querySelector('iframe.profile-surface__frame').clientHeight <= before + 1, frameHeight);
+        await parent.waitForFunction((before) => document.querySelector('.profile-surface__frame').contentDocument.body.scrollHeight <= before + 1, contentHeight);
       }
     }
     const host = page.frameLocator('iframe.profile-shell__document');

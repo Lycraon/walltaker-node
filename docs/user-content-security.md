@@ -66,9 +66,13 @@ interaction handling, but **never** permits scripts. An independent restrictive 
 sets `script-src 'none'`, `form-action 'none'`, `frame-src 'none'`,
 `connect-src 'none'` and `worker-src 'none'`. It contains no trusted application
 scripts or CSRF tokens. The owner's API key appears only in their own visual
-surface. CSS cannot style another browsing document. The surface grows to fit
-its content, and the trusted page scrolls normally: the topbar scrolls out of
-view with the rest of the page. The topbar itself is
+surface. CSS cannot style another browsing document. The visual document keeps
+a browser-sized viewport and supplies the single native profile scrollbar.
+Trusted navigation follows that scroll offset, so the topbar scrolls out of
+view with the rest of the page. A measured spacer preserves its original place
+in the profile layout; the background continues behind the transparent hanging
+controls. Viewport units, fixed backgrounds and absolute decorations retain
+their original dimensions without recursively growing the iframe. The topbar itself is
 not clipped, so notification popovers continue to open normally. Existing
 stored source is left intact.
 

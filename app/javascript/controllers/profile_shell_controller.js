@@ -10,7 +10,7 @@ export default class extends Controller {
 
   disconnect() {
     this.headerObserver.disconnect();
-    this.observedHeader?.ownerDocument.defaultView.removeEventListener('scroll', this.syncPosition);
+    this.scrollWindow?.removeEventListener('scroll', this.syncPosition);
   }
 
   syncReportPosition() {
@@ -20,11 +20,16 @@ export default class extends Controller {
     if (!header) return;
 
     if (this.observedHeader !== header) {
-      this.observedHeader?.ownerDocument.defaultView.removeEventListener('scroll', this.syncPosition);
       this.headerObserver.disconnect();
       this.headerObserver.observe(header);
       this.observedHeader = header;
-      header.ownerDocument.defaultView.addEventListener('scroll', this.syncPosition, { passive: true });
+    }
+
+    const scrollWindow = this.frameTarget.contentDocument.querySelector('.profile-surface__frame')?.contentWindow || header.ownerDocument.defaultView;
+    if (this.scrollWindow !== scrollWindow) {
+      this.scrollWindow?.removeEventListener('scroll', this.syncPosition);
+      this.scrollWindow = scrollWindow;
+      scrollWindow.addEventListener('scroll', this.syncPosition, { passive: true });
     }
 
     const gap = window.matchMedia('(max-width: 600px)').matches ? 8 : 12;

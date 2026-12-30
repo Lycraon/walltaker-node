@@ -26,7 +26,7 @@ const query = (root, selector) => [
 export async function refreshProfileSurface(frame, refreshURL) {
   const refresh = safeURL(refreshURL, frame.ownerDocument.location.href, true);
   if (!refresh) throw Error('Profile refresh is unavailable. Reload the page.');
-  const scroll = frame.ownerDocument.defaultView.scrollY;
+  const scroll = frame.contentWindow?.scrollY || 0;
   const response = await fetch(refresh, {
     headers: { accept: 'text/html' },
     cache: 'no-store',
@@ -117,6 +117,23 @@ export default class ProfileSurface {
     this.application.register('dashboard-chart', DashboardChart);
     this.application.register('api-key-form', ApiKeyForm);
     this.sync = () => this.position();
+    this.chrome = [...this.host.querySelectorAll('body > header, body > .hang')];
+    this.chromeSpace = this.doc.querySelector('[data-profile-chrome-space]');
+    this.chromeObserver = new ResizeObserver(this.sync);
+    for (const node of this.chrome) this.chromeObserver.observe(node);
+    this.doc.defaultView.addEventListener('scroll', this.sync, { passive: true });
+    // Wheel events over trusted chrome cannot bubble into its sibling iframe.
+    // Send those deltas to the same native scroller as the profile beneath it.
+    this.wheel = event => {
+      if (!this.chrome.some(node => node.contains(event.target))) return;
+      if (this.container.classList.contains('profile-editor-fallback')) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.frame.clientHeight : 1;
+      event.preventDefault();
+      this.doc.defaultView.scrollBy({ left: event.deltaX * unit, top: event.deltaY * unit, behavior: 'instant' });
+    };
+    this.host.addEventListener('wheel', this.wheel, { passive: false });
+    this.doc.documentElement.style.setProperty('overflow-y', 'auto', 'important');
+    this.doc.body.style.setProperty('overflow', 'visible', 'important');
     this.observer = new ResizeObserver(this.sync);
     this.observer.observe(this.doc.body);
     this.editorPanels = [...this.container.querySelectorAll('[data-profile-panel]')];
@@ -470,6 +487,15 @@ export default class ProfileSurface {
     await refreshProfileSurface(this.frame, this.refreshURL);
   }
   position() {
+    if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument) return;
+    // Never resize this iframe to its content: authored viewport units and
+    // absolute decorations would then resize that content again indefinitely.
+    const chromeHeight = Math.max(0, ...this.chrome.map(node => node.getBoundingClientRect().bottom + (this.chromeOffset || 0)));
+    if (this.chromeHeight !== chromeHeight) {
+      this.chromeHeight = chromeHeight;
+      this.chromeSpace.style.height = chromeHeight + 'px';
+      this.container.style.setProperty('--profile-chrome-height', chromeHeight + 'px');
+    }
     const bounds = this.frame.getBoundingClientRect();
     const place = (node, slot, heightLimit = 48) => {
       if (!slot) {
@@ -506,6 +532,11 @@ export default class ProfileSurface {
       }
     }
     this.container.classList.toggle('profile-editor-fallback', fallback);
+    const scroll = fallback ? 0 : this.doc.defaultView.scrollY;
+    if (this.chromeOffset !== scroll) {
+      this.chromeOffset = scroll;
+      for (const node of this.chrome) node.style.translate = `0 ${-scroll}px`;
+    }
     for (const panel of this.editorPanels) {
       if (fallback) {
         panel.hidden = false;
@@ -527,17 +558,6 @@ export default class ProfileSurface {
       panel.style.left = slot.getBoundingClientRect().left + 'px';
       panel.style.maxWidth = width + 'px';
     }
-    if (!fallback) {
-      // Let the trusted page scroll, including its header. Owner cards now
-      // participate in the iframe's layout instead of tracking scroll events.
-      const height = Math.ceil(
-        Math.max(this.host.defaultView.innerHeight, this.doc.body.offsetHeight, this.doc.body.scrollHeight),
-      );
-      if (this.height !== height) {
-        this.height = height;
-        this.frame.style.height = height + 'px';
-      }
-    }
   }
   disconnect() {
     this.disposed = true;
@@ -547,6 +567,10 @@ export default class ProfileSurface {
     this.application?.stop();
     this.observer?.disconnect();
     this.panelObserver?.disconnect();
+    this.chromeObserver?.disconnect();
+    this.doc.defaultView?.removeEventListener('scroll', this.sync);
+    this.host.removeEventListener('wheel', this.wheel);
+    for (const node of this.chrome) node.style.removeProperty('translate');
     for (const cleanup of this.cleanups) cleanup();
   }
 }

@@ -22,6 +22,8 @@ export default class extends Controller {
     this.clearCspReporting = observeProfileCsp(body.ownerDocument, this.element.ownerDocument);
     this.clearTextLinks?.();
     this.clearTextLinks = bindProfileTextLinks(body.ownerDocument, this.element.ownerDocument);
+    this.surface?.disconnect();
+    this.surface = null;
     this.loadedDocument = body.ownerDocument;
     // A script-disabled sandbox suppresses native autoplay. The trusted parent
     // can start explicitly requested, muted media without enabling child scripts.
@@ -32,11 +34,10 @@ export default class extends Controller {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(body);
     this.resize();
-    this.surface?.disconnect();
     if (this.surfaceValue) {
       this.surface = new ProfileSurface(this.element, this.refreshUrlValue);
       const restored = Number(this.element.dataset.profileRestoreScroll || 0);
-      this.element.ownerDocument.defaultView.scrollTo(0, restored);
+      this.element.contentWindow.scrollTo(0, restored);
     }
     this.refreshAppearance();
     this.element.contentDocument.fonts?.ready.then(() => {

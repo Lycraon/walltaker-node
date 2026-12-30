@@ -109,5 +109,10 @@ and are supplied only when submitting application-generated forms.
 
 Scroll over the profile and its cards: the topbar must scroll out of view, with
 one document scroll offset and no separately positioned owner-card overlays.
-Late-loading content must grow the surface, and removing content must shrink it.
+Late-loading content must increase the scrollable content height, and removing
+content must reduce it, while the profile viewport stays the browser's height.
+Check styles with `top:580vh` decorations and `min-height:50vh` link cards:
+dimensions must remain stable through repeated scrolling and resizing. The
+profile background must continue behind the transparent hanging-control row.
+Wheeling over the topbar must use the same scroller as wheeling over the profile.
 Profile CSS must still be unable to hide navigation or the source editor.
