@@ -73,24 +73,6 @@ const rgb = (value) => {
   const channels = match.slice(1, 4).map(Number);
   return channels.every((channel) => channel >= 0 && channel <= 255) ? channels : null;
 };
-const luminance = (colour) =>
-  rgb(colour)
-    ?.map((channel) => {
-      const value = channel / 255;
-      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    })
-    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
-export function contrast(a, b) {
-  const x = luminance(a),
-    y = luminance(b);
-  return x == null || y == null ? 0 : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
-const readable = (colour, background) =>
-  contrast(colour, background) >= 4.5
-    ? colour
-    : contrast('rgb(0, 0, 0)', background) > contrast('rgb(255, 255, 255)', background)
-      ? 'rgb(0, 0, 0)'
-      : 'rgb(255, 255, 255)';
 const font = (value) => (value && value.length < 512 && !/[\u0000-\u001f<>;{}]/u.test(value) ? value : null);
 const escapeAttribute = (value) =>
   value.replace(
@@ -178,7 +160,6 @@ export function readAppearance(doc, baseUrl) {
   return {
     colours,
     bodyFont: font(computed(doc.documentElement).fontFamily),
-    linkColour: computed(probe.querySelector('.user-tools__browse a')).color,
     text,
     mobileText: mobile ? generated(mobile)?.text || null : null,
     mascot,
@@ -186,7 +167,6 @@ export function readAppearance(doc, baseUrl) {
     headerBackground: rgb(header.backgroundColor) ? header.backgroundColor : null,
     font: font(headingStyle.fontFamily),
     fontSize: Math.min(64, Math.max(20, parseFloat(headingStyle.fontSize) || 48)),
-    headingColour: rgb(headingStyle.color) ? headingStyle.color : null,
   };
 }
 
@@ -204,40 +184,12 @@ export function applyAppearance(doc, appearance, baseUrl) {
       previous ? node.style.setProperty(property, previous, priority) : node.style.removeProperty(property),
     );
   };
+  // Preserve the application's semantic colors (including empty/unread bells)
+  // and responsive typography. Only bounded theme values cross the boundary.
   const colours = { ...appearance.colours };
-  const background = colours['--bg'] || doc.defaultView.getComputedStyle(doc.body).backgroundColor;
-  if (rgb(background)) {
-    for (const name of ['--text', '--text-light', '--link-color'])
-      if (colours[name]) colours[name] = readable(colours[name], background);
-  }
   for (const [name, value] of Object.entries(colours)) set(doc.documentElement, name, value);
   set(doc.documentElement, 'font-family', appearance.bodyFont);
-  const linkColour = appearance.linkColour || colours['--link-color'] || colours['--accent'];
-  if (rgb(linkColour) && rgb(background))
-    set(doc.documentElement, '--profile-link-colour', readable(linkColour, background));
-  doc.body.classList.add('profile-theme');
-  restore.push(() => doc.body.classList.remove('profile-theme'));
-  const headerBackground = appearance.headerBackground || colours['--accent-bg'] || background;
-  const surface = (node, fallback) => {
-    for (let current = node; current && header.contains(current); current = current.parentElement) {
-      const colour = doc.defaultView.getComputedStyle(current).backgroundColor;
-      if (rgb(colour)) return colour;
-    }
-    return fallback;
-  };
-  if (rgb(headerBackground)) {
-    set(header, 'background-color', headerBackground);
-    set(header, 'color', readable(colours['--text'] || 'rgb(255, 255, 255)', headerBackground));
-    for (const node of header.querySelectorAll('a,button,.notification,.notifications__empty'))
-      set(
-        node,
-        'color',
-        readable(
-          colours['--link-color'] || colours['--accent'] || 'rgb(255, 255, 255)',
-          surface(node, headerBackground),
-        ),
-      );
-  }
+  if (appearance.headerBackground) set(header, 'background-color', appearance.headerBackground);
   const title = header.querySelector('#title');
   if (title) {
     for (const [selector, replacement] of [
@@ -256,15 +208,10 @@ export function applyAppearance(doc, appearance, baseUrl) {
         });
       }
     }
-    set(header.querySelector('h1'), 'font-family', appearance.font);
-    set(header.querySelector('h1'), 'font-size', appearance.fontSize + 'px');
-    set(
-      title,
-      'color',
-      rgb(headerBackground)
-        ? readable(appearance.headingColour || colours['--accent'], surface(title, headerBackground))
-        : null,
-    );
+    if (appearance.text) {
+      set(header.querySelector('h1'), 'font-family', appearance.font);
+      set(header.querySelector('h1'), 'font-size', appearance.fontSize + 'px');
+    }
     if (appearance.mascot)
       for (const image of title.querySelectorAll('img.mascot')) {
         const frame = doc.createElement('iframe');

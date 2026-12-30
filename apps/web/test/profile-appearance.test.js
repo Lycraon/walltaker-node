@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contentText, contentURL, contrast, decorativeDocument } from '../frontend/profile-appearance.js';
-import { profileLinks } from '../src/templates/profile-formatting.js';
+import { contentText, contentURL, decorativeDocument } from '../frontend/profile-appearance.js';
+import { profileLinks, profileFormatting } from '../src/templates/profile-formatting.js';
 import { parseDocument, DomUtils } from 'htmlparser2';
 
 test('legacy generated headings become bounded plain text, including CSS escapes', () => {
@@ -61,8 +61,16 @@ test('text links remain in place while image, media, empty and unsafe links are 
   assert.doesNotMatch(result.source, /destination-slot|Profile links|Image link/);
   assert.ok(source.includes('href="/browse"'), 'stored source is untouched');
 });
-test('theme colours have measurable contrast; transparent values cannot pass', () => {
-  assert.equal(contrast('rgb(255, 255, 255)', 'rgb(0, 0, 0)'), 21);
-  assert.equal(contrast('rgba(255, 255, 255, 0)', 'rgb(0, 0, 0)'), 0);
-  assert.equal(contrast('rgb(0, 0, 0)', 'rgb(0, 0, 0)'), 1);
+test('disabled appearance flags are explicit false strings rather than truthy empty attributes', () => {
+  const view = {
+    baseUrl: 'https://walltaker.test',
+    details: '<p>Preview</p>',
+    asset: (name) => '/node-assets/' + name,
+    targetUser: { username: 'Alice', advanced: true },
+  };
+  for (const options of [{ appearance: false }, { appearance: true }]) {
+    const tree = parseDocument(String(profileFormatting(view, options)));
+    const frame = DomUtils.findOne((node) => node.name === 'iframe', tree.children);
+    assert.equal(frame.attribs['data-profile-content-appearance-value'], String(options.appearance));
+  }
 });

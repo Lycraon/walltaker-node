@@ -90,11 +90,13 @@ Only bounded plain-text branding (including replacing “Walltaker”), font fam
 font size, opaque palette colours and validated decorative media URLs transfer
 to the real header. Hiding an original title/mascot to replace it with generated
 text or an image is supported. Navigation labels, hrefs, forms, positioning,
-opacity and visibility remain application-owned. Header text/link contrast is
-checked and unreadable colours receive a readable foreground. Font sizes and
+opacity and visibility remain application-owned. Application CSS retains semantic
+colors for ordinary links, account identity and empty/unread notification bells.
+Default responsive typography is preserved. Custom font sizes and
 brand text lengths are bounded; mascots are confined to fixed decorative
 frames. Notification popovers remain outside that decorative clipping boundary.
-Editors and their preview frames never apply this appearance transfer.
+Editor previews apply the same bounded palette and branding; authored CSS never
+enters the editor document or controls.
 
 Custom mascots and a decorative page-background fallback use separate
 script-disabled frames with no sandbox permissions or interactive content.

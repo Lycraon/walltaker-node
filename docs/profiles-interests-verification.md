@@ -80,3 +80,15 @@ hide headers or editors must have no effect on the trusted controls.
 `{id,content,css_source}` values to exercise the browser compatibility regression.
 It requires `WALLTAKER_TEST_BROWSER`. Obtain it with a read-only query and never
 commit profile snapshots or change originals merely to run these checks.
+
+
+For a visual regression against `Lycraon/walltaker-node` main, build that branch
+in a separate worktree and set `WALLTAKER_PROFILE_BASELINE` to its absolute path
+alongside `WALLTAKER_TEST_BROWSER`. The profile test starts both implementations
+with identical fake backend data; it does not connect to application databases.
+It compares owner, visitor, signed-out and editor views, plain and custom palettes,
+at 1440px/390px in light/dark modes, including empty/unread notification colors.
+Measurements and screenshots are written to `WALLTAKER_TEST_ARTIFACT_DIR` (default
+`/tmp/walltaker-profile-main-comparison`). The ordinary browser suite also checks
+that Edit stays in the profile, wallpaper cards retain pointer cursors, editor
+previews transfer only bounded appearance, and notification colors follow state.

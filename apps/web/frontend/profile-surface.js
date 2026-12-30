@@ -148,6 +148,7 @@ export default class ProfileSurface {
       });
     }
     for (const card of query(root, '[data-profile-card]')) {
+      card.classList.add('link--anchor-shade-container', 'clickable');
       const click = (event) => {
         if (!event.target.closest('a,button,input,select,textarea,form') && this.hit(event, card)) {
           const url = safeURL(card.dataset.profileCard, this.host.location.href, true);

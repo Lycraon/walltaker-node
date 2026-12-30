@@ -167,7 +167,6 @@ export function layout(view, content, pageTitle) {
             <div class="user-tools">
               ${user ? html`<a class="username" href="${userPath(user)}">${user.username}</a>` : empty}
               <span class="user-tools__browse">
-                ${view.surfaceHost && view.isCurrent && !view.preview ? html`<a href="${userPath(view.targetUser)}/edit" data-turbo="false" title="Edit my details">Edit profile</a>` : empty}
                 <a href="/browse">${icon('sparkles')} Browse</a>
                 ${controller ? button('Return to ' + controller.username, '/surrenders/return_to_controller', csrf, { className: 'return-from-surrender', turbo: false }) : empty}
               </span>

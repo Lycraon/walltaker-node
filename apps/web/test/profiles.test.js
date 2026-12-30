@@ -28,7 +28,8 @@ const post = (fields) => ({
   headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'text/vnd.turbo-stream.html, text/html' },
   body: new URLSearchParams({ authenticity_token: 'valid', ...fields }),
 });
-async function fixture(t, { anonymous = false } = {}) {
+async function fixture(t, { anonymous = false, implementation = null } = {}) {
+  const app = implementation || { createApp, Router, addProfileRoutes, addModerationRoutes };
   const state = {
     requests: [],
     calls: [],
@@ -197,7 +198,7 @@ async function fixture(t, { anonymous = false } = {}) {
       return {};
     }
     if (group === 'social') {
-      if (op === 'notifications') return { notifications: [] };
+      if (op === 'notifications') return { notifications: state.notifications || [] };
       if (op === 'friend-requests-count') return { count: 0 };
       if (op === 'kinks') {
         const u = state.users.find((u) => u.username === input.username);
@@ -244,11 +245,11 @@ async function fixture(t, { anonymous = false } = {}) {
     }
     throw new Error('Unexpected ' + group + '/' + op);
   };
-  const router = new Router();
-  addProfileRoutes(router);
-  addModerationRoutes(router);
+  const router = new app.Router();
+  app.addProfileRoutes(router);
+  app.addModerationRoutes(router);
   const server = http.createServer(
-    createApp(
+    app.createApp(
       { baseUrl: 'http://localhost', allowedHosts: ['localhost', '127.0.0.1'], secretKeyBase: 'profile-tests', backendUrl: 'http://localhost' },
       {
         router,
@@ -276,6 +277,174 @@ async function fixture(t, { anonymous = false } = {}) {
       fetch('http://localhost:' + server.address().port + path, { redirect: 'manual', ...options }),
   };
 }
+test(
+  'profiles and editors retain main branch geometry, colors and interaction cues',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER || !process.env.WALLTAKER_PROFILE_BASELINE },
+  async (t) => {
+    const { pathToFileURL } = await import('node:url');
+    const { writeFile, mkdir } = await import('node:fs/promises');
+    const { chromium } = await import('playwright-core');
+    const root = process.env.WALLTAKER_PROFILE_BASELINE;
+    const load = (path) => import(pathToFileURL(root + '/apps/web/src/' + path).href);
+    const implementation = {
+      ...(await load('app.js')),
+      ...(await load('router.js')),
+      ...(await load('profile-routes.js')),
+      ...(await load('moderation-routes.js')),
+    };
+    const baseline = await fixture(t, { implementation }),
+      current = await fixture(t);
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const snapshots = [],
+      differences = [];
+    const artifact = process.env.WALLTAKER_TEST_ARTIFACT_DIR || '/tmp/walltaker-profile-main-comparison';
+    await mkdir(artifact, { recursive: true });
+    for (const [site, app] of [
+      ['main', baseline],
+      ['current', current],
+    ]) {
+      const base = new URL((await app.get('/users/Alice')).url).origin;
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      await page.addInitScript(() => {
+        try {
+          localStorage.setItem('age', 'true');
+        } catch {}
+      });
+      await page.route('**/*', (route) =>
+        route.request().url().startsWith(base) ||
+        /^https:\/\/(unpkg.com|fonts.googleapis.com|fonts.gstatic.com)\//.test(route.request().url())
+          ? route.continue()
+          : route.abort(),
+      );
+      for (const styled of [false, true])
+        for (const mode of ['owner', 'editor', 'visitor', 'anonymous'])
+          for (const width of [1440, 390])
+            for (const theme of ['light', 'dark']) {
+              const editing = mode === 'editor',
+                username = mode === 'visitor' ? 'Bob' : 'Alice';
+              app.state.anonymous = mode === 'anonymous';
+              app.state.users[1].advanced = styled;
+              await page.emulateMedia({ colorScheme: theme });
+              app.state.notifications =
+                theme === 'light'
+                  ? [{ id: 3, text: 'Example notification', notification_type: 0, created_at: now }]
+                  : [];
+              app.state.users[0].advanced = styled;
+              app.state.users[0].colour_preference = theme;
+              app.state.profiles[0].content = styled
+                ? '<style>body{--accent:#800e5a;--bg:#212121;--accent-bg:#2b2b2b;--text:#fff} .bio-card{border:3px dashed purple;color:purple}</style><p class="bio-card">Original styled biography</p>'
+                : MARKDOWN_MARKER + '# Original\n\n**Biography**';
+              app.state.profiles[1].content = app.state.profiles[0].content;
+              await page.setViewportSize({ width, height: 1000 });
+              await page.goto(base + '/users/' + username + (editing ? '/edit' : ''));
+              const host = editing ? page : page.frameLocator('iframe.profile-shell__document');
+              const visual =
+                !editing && site === 'current' ? host.frameLocator('iframe.profile-surface__frame') : host;
+              if (mode !== 'anonymous')
+                await host.locator('.notification-bell[data-has-notifs]').waitFor({ state: 'attached' });
+              if (!editing) await visual.locator('.kink_tools > .kinks').first().waitFor({state:'attached'});
+              if (!editing && site === 'current') await host.locator('header.profile-appearance').waitFor();
+              if (mode !== 'anonymous')
+                await host
+                  .locator('.notification-bell ion-icon')
+                  .evaluate((node) => node.componentOnReady?.());
+              await host.locator('header').evaluate(async (node) => {
+                await node.ownerDocument.fonts.ready;
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              });
+              const capture = async (scope, selectors) => {
+                const result = {};
+                for (const selector of selectors)
+                  result[selector] = await scope.locator(selector).evaluateAll((nodes) =>
+                    nodes.map((node) => {
+                      const style = getComputedStyle(node),
+                        box = node.getBoundingClientRect();
+                      let x = box.x,
+                        y = box.y;
+                      for (let win = node.ownerDocument.defaultView; win.frameElement; win = win.parent) {
+                        const frame = win.frameElement.getBoundingClientRect();
+                        x += frame.x;
+                        y += frame.y;
+                      }
+                      return {
+                        x,
+                        y,
+                        width: box.width,
+                        height: box.height,
+                        color: style.color,
+                        background: style.backgroundColor,
+                        font: style.font,
+                        padding: style.padding,
+                        margin: style.margin,
+                        cursor: style.cursor,
+                        border: style.border,
+                        decoration: style.textDecorationLine,
+                      };
+                    }),
+                  );
+                return result;
+              };
+              const header = await capture(host, [
+                'header',
+                'header h1',
+                'header h1>a',
+                '#title .show-desktop',
+                '#title .show-mobile',
+                'header .user-tools',
+                'header .username',
+                'header a[href="/browse"]',
+                'header .notification-bell',
+                'header .user-tools a[href$="/edit"]',
+              ]);
+              const content = await capture(visual, [
+                '#user > .task-tools',
+                'h2.one-line',
+                '.gios-user-grid',
+                '.kink_tools > .kinks',
+                '.details__container > .task-tools',
+                ...(!editing ? ['.bio-card'] : []),
+                '#user > [data-controller="go"]',
+                '#user > [data-controller="go"] .link',
+                '.markdown-editor__toolbar',
+                '.wall_editor > .task-tools',
+              ]);
+              const key = `${styled ? 'styled' : 'plain'}-${mode}-${width}-${theme}`;
+              snapshots.push({ site, key, header, content });
+              if (!editing || !styled)
+                await page.screenshot({ path: artifact + '/' + site + '-' + key + '.png', fullPage: true });
+            }
+      await page.close();
+    }
+    for (const actual of snapshots.filter((row) => row.site === 'current')) {
+      const reference = snapshots.find((row) => row.site === 'main' && row.key === actual.key);
+      for (const group of ['header', 'content'])
+        for (const [selector, elements] of Object.entries(reference[group])) {
+          const got = actual[group][selector];
+          if (got.length !== elements.length) {
+            differences.push(`${actual.key} ${selector}: count ${elements.length} != ${got.length}`);
+            continue;
+          }
+          elements.forEach((element, index) => {
+            for (const [key, value] of Object.entries(element))
+              if (
+                typeof value === 'number' ? Math.abs(value - got[index][key]) > 1 : value !== got[index][key]
+              )
+                differences.push(
+                  `${actual.key} ${selector}[${index}].${key}: ${value} != ${got[index][key]}`,
+                );
+          });
+        }
+    }
+    await writeFile(artifact + '/comparison.json', JSON.stringify({ snapshots, differences }, null, 2));
+    assert.deepEqual(differences, []);
+  },
+);
+
 test('profile, editor, style and interest pages all render with the Rails fallback unavailable', async (t) => {
   const { get } = await fixture(t);
   for (const path of [
@@ -820,7 +989,8 @@ test('editor loads original source as text and cannot be hidden by stored CSS',
     await formatting.locator('.user-content').first().waitFor({ state: 'attached' });
     assert.ok(await profile.locator('body > header').isVisible());
     assert.equal(await formatting.locator('.user-content iframe, .user-content script, .user-content svg').count(), 0);
-    assert.ok(await profile.locator('[title=\"Edit my details\"]').isVisible());
+    assert.equal(await formatting.locator('[title=\"Edit my details\"]').count(),1);
+    assert.equal(await profile.locator('header [title=\"Edit my details\"]').count(),0);
     assert.equal(state.profiles[0].content, source, 'rendering must preserve original database source');
 
     state.users[0].advanced = false;
@@ -902,7 +1072,7 @@ test('restored CSS renders in a sandbox, cannot hide trusted controls or request
     await content.locator('.bio-card').waitFor();
     assert.equal(await content.locator('.bio-card').evaluate(node => getComputedStyle(node).color), 'rgb(120, 40, 160)');
     assert.ok(await profile.locator('body > header').isVisible());
-    assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+    assert.ok(await content.locator('[title="Edit my details"]').isVisible());
     assert.equal(await content.locator('meta[name="csrf-token"],input[name="authenticity_token"]').count(),0);
     assert.equal(state.requests.filter(path => path === '/logout').length,0,'profile resources cannot call authenticated application actions');
     assert.match(await profile.locator('body').innerText(), /OWNER-KEY-SENTINEL/);
@@ -1118,14 +1288,13 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     await profile.locator('header.profile-appearance').waitFor();
     assert.equal((await profile.locator('#title .show-desktop').textContent()).trim(),'Kittytaker');
     assert.equal(await profile.locator('html').evaluate(node=>node.style.getPropertyValue('--accent')),'rgb(128, 14, 90)');
-    assert.equal(await profile.locator('a[title="Edit my details"]').evaluate(node=>getComputedStyle(node).color),'rgb(255, 255, 255)');
     const replacement=profile.locator('#title iframe.profile-custom-mascot').first();
     assert.ok((await replacement.getAttribute('srcdoc')).includes(mascot));
     assert.equal(await replacement.getAttribute('sandbox'),'');
     assert.equal(await replacement.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
     assert.equal(await profile.locator('header h1 > a').getAttribute('href'),'/');
     assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
-    assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+    assert.equal(await profile.locator('header [title="Edit my details"]').count(),0);
     const bell = profile.locator('[data-notifications-target="trigger"]');
     await bell.evaluate(node => { node.textContent = 'Notifications'; });
     await bell.click();
@@ -1159,6 +1328,88 @@ test('legacy palettes, generated titles and mascot replacements cross the bounda
     assert.equal(state.requests.filter(path=>path==='/logout').length,0);
     assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
   });
+
+test(
+  'profile controls keep their original placement, clickable cursors and empty/unread bell colors',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].content =
+      '<style>body{--accent:#800e5a;--text:#fff} header{display:none!important}</style><p>Biography</p>';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('age', 'true');
+      } catch {}
+    });
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith(base) ? route.continue() : route.abort(),
+    );
+    for (const width of [1440, 390])
+      for (const editing of [false, true])
+        for (const unread of [false, true]) {
+          state.notifications = unread
+            ? [{ id: 3, text: 'Example notification', notification_type: 0, created_at: now }]
+            : [];
+          await page.setViewportSize({ width, height: 1000 });
+          await page.goto(base + '/users/Alice' + (editing ? '/edit' : ''));
+          const host = editing ? page : page.frameLocator('iframe.profile-shell__document');
+          if (editing) {
+            await page.frameLocator('iframe.profile-content__frame').locator('.user-content').waitFor();
+            assert.equal(
+              await page
+                .locator('iframe.profile-content__frame')
+                .getAttribute('data-profile-content-appearance-value'),
+              'true',
+            );
+            await page.locator('header.profile-appearance').waitFor();
+            assert.ok(
+              await page.locator('body>header').isVisible(),
+              'preview CSS must not hide the editor header',
+            );
+          } else {
+            await host.locator('header.profile-appearance').waitFor();
+            const visual = host.frameLocator('iframe.profile-surface__frame');
+            assert.equal(await host.locator('header a[href$="/edit"]').count(), 0);
+            assert.equal(await visual.locator('a[title="Edit my details"]').count(), 1);
+            await host.locator('.hang').waitFor({ state: 'visible' });
+            const card = visual.locator('[data-profile-card]').first();
+            await card.scrollIntoViewIfNeeded();
+            assert.equal(await card.evaluate((node) => getComputedStyle(node).cursor), 'pointer');
+            assert.equal(
+              await card.locator('.link').evaluate((node) => getComputedStyle(node).cursor),
+              'pointer',
+            );
+          }
+          const bell = host.locator('.notification-bell');
+          await host
+            .locator('.notification-bell[data-has-notifs="' + unread + '"]')
+            .waitFor({ state: 'attached' });
+          const colors = await bell.evaluate((node) => ({
+            bell: getComputedStyle(node).color,
+            expected: getComputedStyle(
+              node.ownerDocument.querySelector(
+                'header ' + (node.dataset.hasNotifs === 'true' ? 'a[href="/browse"]' : '.username'),
+              ),
+            ).color,
+          }));
+          assert.equal(
+            colors.bell,
+            colors.expected,
+            `${width}/${editing}/${unread}: bell must reflect notification state`,
+          );
+        }
+  },
+);
 
 test('profile text links work in place while linked images and CSS backgrounds cannot navigate',
   {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t => {
@@ -1233,7 +1484,7 @@ test('existing stored profile corpus keeps its originals and applies safe appear
       const profile=page.frameLocator('iframe.profile-shell__document');
       await profile.locator('header.profile-appearance').waitFor();
       assert.ok(await profile.locator('header a[href="/browse"]').isVisible());
-      assert.ok(await profile.locator('[title="Edit my details"]').isVisible());
+      assert.equal(await profile.locator('header [title="Edit my details"]').count(),0);
       const content=profile.frameLocator('iframe.profile-content__frame');
       assert.equal(await content.locator('script,object,embed,.user-content iframe,.user-content a[href]:has(img),input[name=authenticity_token]').count(),0);
       if ((original.content+original.css_source).includes('--accent: #800e5a'))

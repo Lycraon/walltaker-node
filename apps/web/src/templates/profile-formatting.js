@@ -72,7 +72,7 @@ export function profileFormatting(v, { appearance = true, surface = null } = {})
   const surfaceReset =
     surface == null
       ? ''
-      : 'ion-icon,iconify-icon{display:inline-block;width:1em;height:1em;vertical-align:-.125em}ion-icon svg,iconify-icon svg{display:block;width:100%;height:100%}html,body{height:auto;min-height:100%;width:100%}body{display:grid;grid-template-columns:1fr min(45rem,90%) 1fr}body>.user-content{contain:none;isolation:auto;overflow:visible;position:static}main .user-content{contain:none;isolation:auto;overflow:visible;position:static;max-width:none}';
+      : 'ion-icon,iconify-icon{display:inline-block;width:1em;height:1em}ion-icon svg,iconify-icon svg{display:block;width:100%;height:100%}html,body{height:auto;min-height:100%;width:100%}body{display:grid;grid-template-columns:1fr min(45rem,90%) 1fr}body>.user-content{contain:none;isolation:auto;overflow:visible;position:static}main .user-content{contain:none;isolation:auto;overflow:visible;position:static;max-width:none}';
   const visualBody = surface == null ? '<div class="user-content">' + source + '</div>' : source;
   const document = `<!doctype html><html class="${theme} current-mascot-${mascot} ${v.user?.pervert ? 'currently-perverted' : ''}"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; worker-src 'none'; style-src 'unsafe-inline' ${sources} https://fonts.googleapis.com; img-src ${mediaSources} data:; font-src ${sources} https://fonts.gstatic.com data:; media-src ${mediaSources};">
@@ -88,7 +88,7 @@ export function profileFormatting(v, { appearance = true, surface = null } = {})
     referrerpolicy="no-referrer"
     srcdoc="${document}"
     data-controller="profile-content"
-    data-profile-content-appearance-value="${appearance && !v.editing}"
+    data-profile-content-appearance-value="${String(appearance && !v.editing)}"
     data-action="load->profile-content#loaded resize@window->profile-content#refreshAppearance"
   ></iframe>`;
 }

@@ -620,7 +620,7 @@ export function shell(v) {
 export const profilePages = {
   'profile-shell': shell,
   'profile-user': userPage,
-  'profile-details': (v) => html`<turbo-frame id="wall">${profileFormatting(v, { appearance: false })}</turbo-frame>`,
+  'profile-details': (v) => html`<turbo-frame id="wall">${profileFormatting(v)}</turbo-frame>`,
   'profile-styles': styles,
   'profile-style': style,
   'profile-sharing': (v) =>
