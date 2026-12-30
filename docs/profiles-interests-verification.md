@@ -115,4 +115,16 @@ Check styles with `top:580vh` decorations and `min-height:50vh` link cards:
 dimensions must remain stable through repeated scrolling and resizing. The
 profile background must continue behind the transparent hanging-control row.
 Wheeling over the topbar must use the same scroller as wheeling over the profile.
-Profile CSS must still be unable to hide navigation or the source editor.
+Profile layout/visibility rules must still be unable to hide navigation, and
+profile CSS must not hide the source editor.
+
+Header appearance: compare GGtheKitty's `header__age-warning::after` text and
+RGB/RGBA theme colours with its original style. The warning permits plain text
+and emoji, font/size, text colour and a solid/transparent background colour.
+It must never gain authored elements, links, buttons or images. Branding and
+navigation may change their visual text, font and colours, while their original
+font sizes, control widths, order and destinations remain fixed. Check long
+labels, mobile resizing, signed-out navigation and a trusted `#title` update.
+Source strings resembling HTML must display literally and CSS images/URLs must
+not become header resources. Navigation relabeling and low-contrast/translucent
+colours are intentional cosmetic permissions; actions always come from the site.

@@ -65,13 +65,15 @@ export function contentURL(value, baseUrl) {
     return null;
   }
 }
-const rgb = (value) => {
+const colour = (value, minimumAlpha = 0) => {
   const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(
     value || '',
   );
-  if (!match || Number(match[4] ?? 1) < 0.95) return null;
+  if (!match) return null;
+  const alpha = Number(match[4] ?? 1);
+  if (!Number.isFinite(alpha) || alpha < minimumAlpha || alpha > 1) return null;
   const channels = match.slice(1, 4).map(Number);
-  return channels.every((channel) => channel >= 0 && channel <= 255) ? channels : null;
+  return channels.every((channel) => channel >= 0 && channel <= 255) ? value : null;
 };
 const font = (value) => (value && value.length < 512 && !/[\u0000-\u001f<>;{}]/u.test(value) ? value : null);
 const escapeAttribute = (value) =>
@@ -79,6 +81,27 @@ const escapeAttribute = (value) =>
     /[&<>"']/g,
     (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
   );
+
+// These selectors belong to the application. No authored selector, URL or
+// action is accepted by the appearance bridge.
+const navigation = {
+  account: '.user-tools > a.username',
+  browse: '.user-tools__browse > a[href="/browse"]',
+  links: '.user-tools > a[href="/links"]',
+  friends: '.user-tools > a[href="/friendships"]',
+  logout: '.user-tools > a[href="/logout"]',
+  signup: '.user-tools > a[href="/signup"]',
+  login: '.user-tools > a[href="/login"]',
+  messages: '.user-tools__nested > a[href="/messages"]',
+  return: '.user-tools__browse .return-from-surrender',
+};
+
+export function replacementText(parts, original) {
+  if (!parts) return null;
+  const text = parts.replacement || [parts.prefix, parts.includeOriginal ? original.trim() : '', parts.suffix]
+    .filter(Boolean).join(' ');
+  return text && Array.from(text).length <= 100 && !ignoredText.test(text) ? text : null;
+}
 
 // A decorative frame cannot execute scripts, navigate, receive clicks, or make
 // credentialed requests to application actions, including through redirects.
@@ -105,7 +128,7 @@ export function readAppearance(doc, baseUrl) {
     if (!computed(probe).getPropertyValue(name).trim()) continue;
     swatch.style.setProperty('color', `var(${name})`, 'important');
     const value = computed(swatch).color;
-    if (rgb(value)) colours[name] = value;
+    if (colour(value)) colours[name] = value;
   }
   swatch.remove();
   const heading = probe.querySelector('h1'),
@@ -120,7 +143,7 @@ export function readAppearance(doc, baseUrl) {
     const prefix = contentText(before.content),
       suffix = contentText(after.content),
       replacement = contentText(style.content);
-    if (replacement) return { text: replacement, style };
+    if (replacement) return { text: replacement, style, parts: { replacement } };
     if (!prefix && !suffix) return null;
     const hidden =
       parseFloat(style.fontSize) === 0 ||
@@ -136,7 +159,9 @@ export function readAppearance(doc, baseUrl) {
           .join('')
           .trim();
     const text = [prefix, own, suffix].filter(Boolean).join(' ');
-    return Array.from(text).length <= 100 ? { text, style: prefix ? before : after } : null;
+    return Array.from(text).length <= 100
+      ? { text, style: prefix ? before : after, parts: { prefix, suffix, includeOriginal: !hidden } }
+      : null;
   };
   let text = null,
     mascot = null,
@@ -157,16 +182,37 @@ export function readAppearance(doc, baseUrl) {
   const body = computed(doc.body),
     header = computed(probe),
     headingStyle = textStyle || computed(desktop || heading);
+  const cosmetic = (node, generatedValue = node && generated(node)) => {
+    if (!node) return null;
+    const style = generatedValue?.style || computed(node);
+    return {
+      parts: generatedValue?.parts || null,
+      font: font(style.fontFamily),
+      color: colour(style.color),
+      background: colour(computed(node).backgroundColor),
+    };
+  };
+  const warning = probe.querySelector('.header__age-warning');
+  const warningAppearance = cosmetic(warning);
+  if (warningAppearance) {
+    const size = parseFloat((generated(warning)?.style || computed(warning)).fontSize);
+    warningAppearance.fontSize = Number.isFinite(size) && size > 0 ? Math.min(28, Math.max(10, size)) : null;
+  }
+  const mobileStyle = mobile && (generated(mobile)?.style || computed(mobile));
   return {
     colours,
-    bodyFont: font(computed(doc.documentElement).fontFamily),
     text,
     mobileText: mobile ? generated(mobile)?.text || null : null,
     mascot,
     background: contentURL(body.backgroundImage, baseUrl),
-    headerBackground: rgb(header.backgroundColor) ? header.backgroundColor : null,
+    headerBackground: colour(header.backgroundColor),
     font: font(headingStyle.fontFamily),
-    fontSize: Math.min(64, Math.max(20, parseFloat(headingStyle.fontSize) || 48)),
+    titleColor: colour(headingStyle.color),
+    mobileFont: mobileStyle && font(mobileStyle.fontFamily),
+    mobileColor: mobileStyle && colour(mobileStyle.color),
+    bannerBackground: colour(computed(heading.querySelector('a')).backgroundColor),
+    warning: warningAppearance,
+    navigation: Object.fromEntries(Object.entries(navigation).map(([key, selector]) => [key, cosmetic(probe.querySelector(selector))])),
   };
 }
 
@@ -176,7 +222,7 @@ export function applyAppearance(doc, appearance, baseUrl) {
   const restore = [],
     temporary = [];
   const set = (node, property, value) => {
-    if (value == null) return;
+    if (!node || value == null) return;
     const previous = node.style.getPropertyValue(property),
       priority = node.style.getPropertyPriority(property);
     node.style.setProperty(property, value);
@@ -184,33 +230,67 @@ export function applyAppearance(doc, appearance, baseUrl) {
       previous ? node.style.setProperty(property, previous, priority) : node.style.removeProperty(property),
     );
   };
-  // Preserve the application's semantic colors (including empty/unread bells)
-  // and responsive typography. Only bounded theme values cross the boundary.
+  // Only bounded cosmetic values cross the boundary. Text paints over a metric
+  // in the site's original font, keeping control sizes and responsive placement.
+  const label = (node, text, family, color) => {
+    if (!node) return;
+    const texts = [...node.childNodes].filter(child => child.nodeType === 3 && child.nodeValue.trim());
+    if (texts.length !== 1) return;
+    const original = texts[0];
+    const range = doc.createRange();
+    range.selectNodeContents(original);
+    const width = range.getBoundingClientRect().width;
+    const start = original.nodeValue.search(/\S/);
+    const end = original.nodeValue.trimEnd().length;
+    range.setStart(original, start);
+    range.setEnd(original, end);
+    const space = /^\s/.test(original.nodeValue) ? Math.max(0, width - range.getBoundingClientRect().width) : 0;
+    const box = doc.createElement('span');
+    box.className = 'profile-appearance-label';
+    box.style.width = width + 'px';
+    const metric = doc.createElement('span');
+    metric.className = 'profile-appearance-metric';
+    metric.setAttribute('aria-hidden', 'true');
+    const visual = doc.createElement('span');
+    visual.className = 'profile-appearance-text';
+    visual.textContent = text || original.nodeValue.trim();
+    if (space) visual.style.paddingLeft = space + 'px';
+    if (family) visual.style.fontFamily = family;
+    if (color) visual.style.color = color;
+    box.append(metric, visual);
+    original.replaceWith(box);
+    restore.push(() => box.replaceWith(original));
+  };
   const colours = { ...appearance.colours };
-  for (const [name, value] of Object.entries(colours)) set(doc.documentElement, name, value);
-  set(doc.documentElement, 'font-family', appearance.bodyFont);
+  for (const [name, value] of Object.entries(colours)) {
+    // Keep the pre-existing opaque page palette; new translucent cosmetics are
+    // scoped to the header, never the source editor or other trusted controls.
+    if (colour(value, 0.95)) set(doc.documentElement, name, value);
+    set(header, name, value);
+  }
   if (appearance.headerBackground) set(header, 'background-color', appearance.headerBackground);
+  const warning = header.querySelector('.header__age-warning');
+  if (warning && appearance.warning) {
+    const original = [...warning.childNodes];
+    const value = replacementText(appearance.warning.parts, warning.textContent);
+    if (value) {
+      warning.replaceChildren(doc.createTextNode(value));
+      restore.push(() => warning.replaceChildren(...original));
+    }
+    set(warning, 'color', appearance.warning.color);
+    set(warning, 'background-color', appearance.warning.background);
+    set(warning, 'font-family', appearance.warning.font);
+    if (appearance.warning.fontSize) set(warning, 'font-size', appearance.warning.fontSize + 'px');
+  }
   const title = header.querySelector('#title');
   if (title) {
-    for (const [selector, replacement] of [
-      ['.show-desktop', appearance.text],
-      ['.show-mobile', appearance.mobileText || appearance.text],
+    set(header.querySelector('h1 > a'), 'background-color', appearance.bannerBackground);
+    for (const [selector, replacement, family, color] of [
+      ['.show-desktop', appearance.text, appearance.font, appearance.titleColor],
+      ['.show-mobile', appearance.mobileText || appearance.text, appearance.mobileFont, appearance.mobileColor],
     ]) {
       const node = title.querySelector(selector);
-      if (!node || !replacement) continue;
-      const texts = [...node.childNodes].filter((child) => child.nodeType === 3);
-      if (!texts.length) continue;
-      for (let index = 0; index < texts.length; index++) {
-        const before = texts[index].nodeValue;
-        texts[index].nodeValue = index === 0 ? replacement : '';
-        restore.push(() => {
-          texts[index].nodeValue = before;
-        });
-      }
-    }
-    if (appearance.text) {
-      set(header.querySelector('h1'), 'font-family', appearance.font);
-      set(header.querySelector('h1'), 'font-size', appearance.fontSize + 'px');
+      label(node, replacement, family, color);
     }
     if (appearance.mascot)
       for (const image of title.querySelectorAll('img.mascot')) {
@@ -225,6 +305,13 @@ export function applyAppearance(doc, appearance, baseUrl) {
         set(image, 'display', 'none');
         temporary.push(frame);
       }
+  }
+  for (const [key, selector] of Object.entries(navigation)) {
+    const node = header.querySelector(selector), style = appearance.navigation?.[key];
+    if (!node || !style) continue;
+    label(node, replacementText(style.parts, node.textContent), style.font, style.color);
+    set(node, 'color', style.color);
+    set(node, 'background-color', style.background);
   }
   if (appearance.background) {
     const frame = doc.createElement('iframe');

@@ -40,6 +40,19 @@ export default class extends Controller {
       this.element.contentWindow.scrollTo(0, restored);
     }
     this.refreshAppearance();
+    this.headerObserver?.disconnect();
+    const header = this.element.ownerDocument.querySelector('body > header');
+    if (this.appearanceValue && header) {
+      this.headerTitle = header.querySelector('#title');
+      this.headerObserver = new MutationObserver(() => {
+        const title = header.querySelector('#title');
+        if (title && title !== this.headerTitle) {
+          this.headerTitle = title;
+          this.refreshAppearance();
+        }
+      });
+      this.headerObserver.observe(header, { childList: true, subtree: true });
+    }
     this.element.contentDocument.fonts?.ready.then(() => {
       if (this.element.isConnected) this.refreshAppearance();
     });
@@ -74,6 +87,7 @@ export default class extends Controller {
     }
   }
   disconnect() {
+    this.headerObserver?.disconnect();
     this.clearCspReporting?.();
     this.clearTextLinks?.();
     this.surface?.disconnect();

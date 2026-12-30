@@ -1,5 +1,5 @@
 import { html, escape, safeUrl } from './html.js';
-import { title } from './layout.js';
+import { title, ageWarning } from './layout.js';
 import { renderedProfile } from '../profile-content.js';
 import { contentPolicy } from '../user-content.js';
 import { profileMedia } from '../profile-media.js';
@@ -37,7 +37,7 @@ export function profileLinks(source, baseUrl) {
   return { source: DomUtils.getInnerHTML(document) };
 }
 
-// No sessions, CSRF tokens, navigation or trusted scripts enter this document.
+// No sessions, CSRF tokens, live navigation or trusted scripts enter this document.
 // The full surface includes owner-only cards so profile CSS can style them.
 // The hidden header is a disposable legacy-selector probe only.
 export function profileFormatting(v, { appearance = true, surface = null } = {}) {
@@ -68,8 +68,13 @@ export function profileFormatting(v, { appearance = true, surface = null } = {})
       v.user?.colour_preference
     ] || '';
   const mascot = ['ki', 'warren', 'taylor'].includes(v.user?.mascot) ? v.user.mascot : 'ki';
-  // Only static decorative title markup is reused. Never serialize a live header.
-  const mirror = `<header data-profile-theme-probe style="display:none!important"><div class="header__inner"><h1><a>${title({ user: v.user, asset: v.asset, surrender: null })}</a></h1><div class="user-tools"><a>Account</a><span class="user-tools__browse"><a>Browse</a></span></div></div></header>`;
+  // Only static labels and public action paths are mirrored. Never serialize a
+  // live header, current account name, authentication form or notification data.
+  const account = v.user ? '<a class="username" href="/users/profile-probe">Account</a>' : '';
+  const links = v.user
+    ? '<a href="/links">Links</a><a href="/friendships">Friends</a><a href="/logout">Logout</a><div class="user-tools__nested"><a href="/messages"><ion-icon name="chatbubbles" class="dont-hide chat"></ion-icon></a></div>'
+    : '<a href="/signup">Sign Up</a><a href="/login">Login</a>';
+  const mirror = `<header data-profile-theme-probe style="display:none!important">${ageWarning()}<div class="header__inner"><h1><a href="/">${title({ user: v.user, asset: v.asset, surrender: null })}</a></h1><div class="user-tools">${account}<span class="user-tools__browse"><a href="/browse"><ion-icon name="sparkles"></ion-icon> Browse</a>${v.surrender ? '<button class="return-from-surrender">Return</button>' : ''}</span>${links}</div></div></header>`;
   const surfaceReset =
     surface == null
       ? ''

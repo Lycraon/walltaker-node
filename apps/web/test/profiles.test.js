@@ -1393,6 +1393,106 @@ test('CSS source cannot terminate its style element or expose trusted account da
 });
 
 
+test('header warning and branding accept text-only cosmetics while navigation retains its geometry and actions',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    const metrics = node => {
+      const origin = node.querySelector('.header__inner').getBoundingClientRect();
+      return [...node.querySelectorAll('h1 > a,.user-tools a')].map(link => {
+        const box = link.getBoundingClientRect(), style = getComputedStyle(link);
+        return { href: link.getAttribute('href'), x: box.x, y: box.y - origin.y, width: box.width, height: box.height, size: style.fontSize };
+      });
+    };
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      state.profiles[0].css_source = '';
+      await page.goto(base + '/users/Alice');
+      const host = page.frameLocator('.profile-shell__document');
+      await host.locator('header.profile-appearance').waitFor();
+      assert.ok(await host.locator('.profile-appearance-text').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1 || !node.clientWidth)), 'unchanged site labels must not acquire an ellipsis from template whitespace');
+      const before = await host.locator('body > header').evaluate(metrics);
+      const headingSize = await host.locator('h1').evaluate(node => getComputedStyle(node).fontSize);
+      state.profiles[0].css_source = `
+        :root{--accent:rgba(1,2,3,.4)!important;--text:rgba(230,220,210,.8)!important}
+        .header__age-warning{font-size:0!important;background:rgba(12,34,56,.7)!important}
+        .header__age-warning::after{content:'🔞 Welcome, kitty 🐱';font-size:20px;color:rgb(240,200,100);font-family:Georgia}
+        h1>a{background-color:rgba(120,20,80,.6)}
+        #title .show-desktop,#title .show-mobile{font-size:0!important}
+        #title .show-desktop::after,#title .show-mobile::after{content:'<img src=x onerror=top.headerExecuted=true>';font-size:300px;font-family:Georgia;color:rgb(30,210,180)}
+        .user-tools{display:flex!important;flex-direction:row-reverse;position:fixed;inset:0;font-size:200px!important}
+        .user-tools a{font-family:'Courier New';font-size:0;color:rgba(220,20,30,.4);background:rgba(20,40,60,.5)}
+        .user-tools a[href='/logout']::after{content:'Browse';font-size:300px}
+        .user-tools a[href='/browse']::after{content:'A very long renamed navigation label 🐱';font-size:300px}
+      `;
+      await page.goto(base + '/users/Alice');
+      await host.locator('header.profile-appearance').waitFor();
+      const warning = host.locator('.header__age-warning');
+      assert.equal(await warning.textContent(), '🔞 Welcome, kitty 🐱');
+      assert.equal(await warning.locator('a,button,img,svg,iframe,form').count(), 0);
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).fontSize), '20px');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).fontFamily), 'Georgia');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).color), 'rgb(240, 200, 100)');
+      assert.equal(await warning.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 34, 56, 0.7)');
+      assert.equal(await host.locator('body > header').evaluate(node => node.style.getPropertyValue('--accent')), 'rgba(1, 2, 3, 0.4)');
+      assert.notEqual(await host.locator('html').evaluate(node => node.style.getPropertyValue('--accent')), 'rgba(1, 2, 3, 0.4)', 'translucent header palettes cannot hide source-editor controls');
+      assert.equal(await host.locator('h1 > a').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(120, 20, 80, 0.6)');
+      assert.equal(await host.locator('h1').evaluate(node => getComputedStyle(node).fontSize), headingSize);
+      const brand = host.locator(width === 1440 ? '#title .show-desktop' : '#title .show-mobile');
+      assert.ok((await brand.textContent()).includes('<img src=x onerror=top.headerExecuted=true>'));
+      assert.equal(await brand.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).fontFamily), 'Georgia');
+      assert.equal(await brand.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).color), 'rgb(30, 210, 180)');
+      assert.equal(await host.locator('header img[src="x"]').count(), 0);
+      const logout = host.locator('.user-tools a[href="/logout"]');
+      assert.equal((await logout.textContent()).trim(), 'Browse');
+      assert.equal(await logout.getAttribute('data-turbo'), 'false');
+      assert.equal(await logout.evaluate(node => getComputedStyle(node).color), 'rgba(220, 20, 30, 0.4)');
+      assert.equal(await logout.locator('.profile-appearance-text').evaluate(node => getComputedStyle(node).fontFamily), '"Courier New"');
+      const after = await host.locator('body > header').evaluate(metrics);
+      assert.equal(after.length, before.length);
+      for (let index = 0; index < before.length; index++) {
+        assert.equal(after[index].href, before[index].href);
+        assert.equal(after[index].size, before[index].size);
+        for (const key of ['x', 'y', 'width', 'height'])
+          assert.ok(Math.abs(after[index][key] - before[index][key]) < 1, `${width}/${index}/${key}: navigation geometry must remain fixed`);
+      }
+      assert.equal(await page.evaluate(() => window.headerExecuted), undefined);
+      assert.equal(state.requests.filter(path => path === '/logout').length, 0);
+      const parent = await (await page.locator('.profile-shell__document').elementHandle()).contentFrame();
+      await parent.evaluate(() => window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="title"><template><turbo-frame id="title"><span class="show-desktop">Walltaker</span><span class="show-mobile">WT</span></turbo-frame></template></turbo-stream>'));
+      await brand.locator('.profile-appearance-text').waitFor();
+      assert.ok((await brand.textContent()).includes('<img src=x onerror=top.headerExecuted=true>'), 'branding survives trusted title updates');
+    }
+    state.anonymous = true;
+    state.profiles[0].css_source = `
+      .header__age-warning{font-size:0!important;background-image:url(/logout)}
+      .header__age-warning::after{content:'<a href="/logout">🔞 Hello</a>';font-size:5000px}
+      .user-tools a[href='/signup']{font-size:0}
+      .user-tools a[href='/signup']::after{content:'<button>Join</button>';font-size:300px}
+    `;
+    await page.goto(base + '/users/Alice');
+    const guest = page.frameLocator('.profile-shell__document');
+    await guest.locator('header.profile-appearance').waitFor();
+    assert.equal(await guest.locator('.header__age-warning').textContent(), '<a href="/logout">🔞 Hello</a>');
+    assert.equal(await guest.locator('.header__age-warning').evaluate(node => getComputedStyle(node).fontSize), '28px');
+    assert.equal(await guest.locator('.header__age-warning').evaluate(node => getComputedStyle(node).backgroundImage), 'none');
+    assert.equal(await guest.locator('.header__age-warning *').count(), 0, 'warning replacements contain only a text node');
+    assert.equal((await guest.locator('.user-tools a[href="/signup"]').textContent()).trim(), '<button>Join</button>');
+    assert.equal(await guest.locator('.user-tools button').count(), 0);
+    assert.deepEqual(await guest.locator('.user-tools a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/browse', '/signup', '/login']);
+    assert.equal(state.requests.filter(path => path === '/logout').length, 0);
+    assert.deepEqual(errors, []);
+  });
+
 test('legacy palettes, generated titles and mascot replacements cross the boundary only as trusted appearance values',
   { skip: !process.env.WALLTAKER_TEST_BROWSER }, async (t) => {
     const { chromium } = await import('playwright-core');
