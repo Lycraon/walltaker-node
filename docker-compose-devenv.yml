@@ -39,13 +39,6 @@ services:
     volumes:
       - ./apps/e621-media:/app:ro
 
-  router:
-    # Keep the config, shared header rules and trust setup available in preview.
-    volumes: !override
-      - ./infrastructure/network/nginx:/etc/nginx/walltaker:ro
-      - ./infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./infrastructure/network/nginx/15-trusted-proxies.sh:/docker-entrypoint.d/15-trusted-proxies.sh:ro
-
   wallpaper_api:
     command: ["node", "--watch", "--watch-preserve-output", "apps/wallpaper-api/src/server.js"]
     volumes:

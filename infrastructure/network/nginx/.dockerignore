@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!default.conf
+!proxy-headers.conf
+!cloudflare-ranges.txt
+!15-trusted-proxies.sh
