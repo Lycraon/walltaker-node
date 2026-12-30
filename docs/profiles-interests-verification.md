@@ -92,3 +92,11 @@ Measurements and screenshots are written to `WALLTAKER_TEST_ARTIFACT_DIR` (defau
 `/tmp/walltaker-profile-main-comparison`). The ordinary browser suite also checks
 that Edit stays in the profile, wallpaper cards retain pointer cursors, editor
 previews transfer only bounded appearance, and notification colors follow state.
+
+
+The advanced editor must use one full-width, script-disabled profile surface,
+including headings/interests and fixed backgrounds, rather than a biography-only
+frame. Verify desktop/mobile CSS changes after Save, unchanged source bytes,
+and recovery after saving a stylesheet that hid the preview. Source inputs,
+private style names, code editors and CSRF tokens must stay outside that surface.
+Simple mode must show no successful-source-load status paragraph.

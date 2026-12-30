@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { refreshProfileSurface } from '../../../apps/web/frontend/profile-surface.js';
 
 export default class extends Controller {
   static targets = ['csseditor', 'editor', 'htmlCode', 'cssCode', 'saveBtnText', 'preview', 'status'];
@@ -20,7 +21,9 @@ export default class extends Controller {
       if (this.abort.signal.aborted) return;
       if (tools) {
         this.codeEditors = [
-          tools.mountCodeEditor(this.htmlCodeTarget, this.editorTarget, 'html', this.workerUrlValue, () => this.save()),
+          tools.mountCodeEditor(this.htmlCodeTarget, this.editorTarget, 'html', this.workerUrlValue, () =>
+            this.save(),
+          ),
           tools.mountCodeEditor(this.cssCodeTarget, this.csseditorTarget, 'css', this.workerUrlValue, () =>
             this.save(),
           ),
@@ -85,8 +88,13 @@ export default class extends Controller {
         throw Error(result.message || 'Profile could not be saved; check its size and invisible characters.');
       }
       this.applySource(await this.readSource());
+      if (this.previewTarget.localName === 'iframe')
+        await refreshProfileSurface(
+          this.previewTarget,
+          this.previewTarget.dataset.profileContentRefreshUrlValue,
+        );
+      else this.previewTarget.reload();
       this.saveBtnTextTarget.textContent = 'Saved!';
-      this.previewTarget.reload();
       this.statusTarget.hidden = true;
     } catch (error) {
       if (!this.abort.signal.aborted) {

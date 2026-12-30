@@ -344,11 +344,12 @@ test(
               await page.goto(base + '/users/' + username + (editing ? '/edit' : ''));
               const host = editing ? page : page.frameLocator('iframe.profile-shell__document');
               const visual =
-                !editing && site === 'current' ? host.frameLocator('iframe.profile-surface__frame') : host;
+                site === 'current' && (!editing || styled) ? host.frameLocator('iframe.profile-surface__frame') : host;
               if (mode !== 'anonymous')
                 await host.locator('.notification-bell[data-has-notifs]').waitFor({ state: 'attached' });
               if (!editing) await visual.locator('.kink_tools > .kinks').first().waitFor({state:'attached'});
-              if (!editing && site === 'current') await host.locator('header.profile-appearance').waitFor();
+              if ((!editing || styled) && site === 'current') await host.locator('header.profile-appearance').waitFor();
+              if (editing && styled) await visual.locator('.bio-card').waitFor();
               if (mode !== 'anonymous')
                 await host
                   .locator('.notification-bell ion-icon')
@@ -407,16 +408,20 @@ test(
                 '.gios-user-grid',
                 '.kink_tools > .kinks',
                 '.details__container > .task-tools',
-                ...(!editing ? ['.bio-card'] : []),
+                '.bio-card',
+                '.wall_editor > #wall',
                 '#user > [data-controller="go"]',
                 '#user > [data-controller="go"] .link',
                 '.markdown-editor__toolbar',
                 '.wall_editor > .task-tools',
               ]);
+              if (editing && styled && site === 'current') {
+                const toolbar = await capture(host, ['[data-profile-panel=editor-controls] > .task-tools']);
+                content['.wall_editor > .task-tools'] = toolbar['[data-profile-panel=editor-controls] > .task-tools'];
+              }
               const key = `${styled ? 'styled' : 'plain'}-${mode}-${width}-${theme}`;
               snapshots.push({ site, key, header, content });
-              if (!editing || !styled)
-                await page.screenshot({ path: artifact + '/' + site + '-' + key + '.png', fullPage: true });
+              await page.screenshot({ path: artifact + '/' + site + '-' + key + '.png', fullPage: true });
             }
       await page.close();
     }
@@ -785,8 +790,7 @@ test('stored CSS is confined to sandboxed formatting documents across public and
     assert.equal(response.status, 200, path);
     const body = await response.text();
     const fragments = formattingDocuments(body);
-    assert.equal(fragments.length, path.endsWith('/edit') ? 0 : 1);
-    if (path.endsWith('/edit')) { assert.ok(!body.includes(css)); continue; }
+    assert.equal(fragments.length, 1);
     assert.match(fragments[0], /script-src 'none'/);
     assert.ok(fragments[0].includes(css), 'original CSS is restored inside the isolated document');
     const outer = parseDocument(body);
@@ -955,6 +959,125 @@ test(
     assert.equal(page.url(), base + '/users/Alice');
     assert.ok(page.frames().some((frame) => frame.url() === base + '/users/Alice/profile-document'));
     assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'the editor previews full-page styling and saved changes without exposing its source fields',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.profiles[0].name = 'PRIVATE-STYLE-SENTINEL';
+    state.profiles[0].public = false;
+    const source =
+      '<div class="details">Full profile preview</div><video id="background-video" muted></video><script>top.editorExecuted=true</script>';
+    const css =
+      'body{grid-template-columns:1fr;background:rgb(31,21,41)}body>*{grid-column:1/-1}main{grid-column:1/-1;width:100%;max-width:none;padding:0}.details{width:100%}h2.one-line{font-size:50px}.kinks{border:7px dashed red}#background-video{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}textarea,.monaco-editor{display:none!important}';
+    state.profiles[0].content = source;
+    state.profiles[0].css_source = css;
+    const base = new URL((await get('/users/Alice/edit')).url).origin;
+    assert.equal((await get('/users/Bob/profile-surface?editing=1')).status, 403);
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }),
+      errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('age', 'true');
+      } catch {}
+    });
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith(base) ? route.continue() : route.abort(),
+    );
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(base + '/users/Alice/edit');
+      const visual = page.frameLocator('iframe.profile-surface__frame');
+      await visual.locator('.details').waitFor();
+      await page.locator('header.profile-appearance').waitFor();
+      const frame = page.locator('iframe.profile-surface__frame');
+      assert.equal(await frame.evaluate((node) => node.getBoundingClientRect().width), width);
+      assert.ok((await frame.evaluate((node) => node.getBoundingClientRect().height)) > 480);
+      assert.equal(
+        await visual.locator('h2.one-line').evaluate((node) => getComputedStyle(node).fontSize),
+        '50px',
+      );
+      assert.equal(
+        await visual.locator('.kinks').evaluate((node) => getComputedStyle(node).borderTopWidth),
+        '7px',
+      );
+      assert.equal(
+        await visual.locator('#background-video').evaluate((node) => node.getBoundingClientRect().width),
+        width,
+      );
+      assert.equal(
+        await visual
+          .locator(
+            'script,textarea,[data-wall-editor-target],#profiles_manager,input[name=authenticity_token],.user-content iframe',
+          )
+          .count(),
+        0,
+      );
+      assert.ok(!(await visual.locator('body').innerText()).includes('PRIVATE-STYLE-SENTINEL'));
+      assert.ok((await page.locator('#profiles_manager').innerText()).includes('PRIVATE-STYLE-SENTINEL'));
+      assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+      await page.waitForFunction(() => !document.querySelector('[data-wall-editor-target=editor]').disabled);
+      assert.equal(await page.locator('[data-wall-editor-target=editor]').inputValue(), source);
+      if (process.env.WALLTAKER_TEST_ARTIFACT_DIR) {
+        await page.screenshot({
+          path: process.env.WALLTAKER_TEST_ARTIFACT_DIR + '/editor-preview-top-' + width + '.png',
+          fullPage: true,
+        });
+      }
+      await visual.locator('[data-profile-protected-slot="editor-fields"]').scrollIntoViewIfNeeded();
+      await page.locator('[data-wall-editor-target=cssCode] .monaco-editor').waitFor();
+      await page.locator('[data-wall-editor-target=cssCode] .monaco-editor').click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.insertText(css + ' .details{color:rgb(10,80,120)}');
+      await page.keyboard.press('ControlOrMeta+s');
+      await page.waitForFunction(
+        () => document.querySelector('[data-wall-editor-target=saveBtnText]').textContent === 'Saved!',
+      );
+      await page.waitForFunction(() => {
+        const node = document
+          .querySelector('iframe.profile-surface__frame')
+          ?.contentDocument?.querySelector('.details');
+        return node && node.ownerDocument.defaultView.getComputedStyle(node).color === 'rgb(10, 80, 120)';
+      });
+      assert.equal(await page.evaluate(() => window.editorExecuted), undefined);
+      assert.ok(state.requests.some((path) => path === '/users/Alice/profile-surface?editing=1'));
+      if (process.env.WALLTAKER_TEST_ARTIFACT_DIR) {
+        const { mkdir } = await import('node:fs/promises');
+        await mkdir(process.env.WALLTAKER_TEST_ARTIFACT_DIR, { recursive: true });
+        await page.screenshot({
+          path: process.env.WALLTAKER_TEST_ARTIFACT_DIR + '/full-page-editor-' + width + '.png',
+          fullPage: true,
+        });
+      }
+    }
+    state.profiles[0].css_source = 'body{display:none!important}';
+    await page.goto(base + '/users/Alice/edit');
+    await page.locator('.profile-editor-fallback').waitFor();
+    await page.locator('[data-wall-editor-target=cssCode] .monaco-editor').click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.insertText(css);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.frameLocator('iframe.profile-surface__frame').locator('.details').waitFor();
+    assert.equal(await page.locator('.profile-editor-fallback').count(), 0);
+    assert.deepEqual(errors, []);
+    state.users[0].advanced = false;
+    await page.goto(base + '/users/Alice/edit');
+    await page.waitForFunction(() => !document.querySelector('[data-markdown-editor-target=input]').disabled);
+    assert.equal(await page.locator('[data-markdown-editor-target=status]').textContent(), '');
+    assert.equal(await page.locator('[data-markdown-editor-target=status]').isVisible(), false);
   },
 );
 
@@ -1495,6 +1618,17 @@ test('existing stored profile corpus keeps its originals and applies safe appear
       }
       assert.equal(state.profiles[0].content, original.content);
       assert.equal(state.profiles[0].css_source, original.css_source || '');
+      await page.goto(base+'/users/Alice/edit');
+      await page.locator('header.profile-appearance').waitFor();
+      await page.waitForFunction(()=>!document.querySelector('[data-wall-editor-target=editor]').disabled);
+      assert.equal(await page.locator('[data-wall-editor-target=editor]').inputValue(),original.content.replace(/\r\n?/g,'\n'));
+      assert.equal(await page.locator('[data-wall-editor-target=csseditor]').inputValue(),(original.css_source || '').replace(/\r\n?/g,'\n'));
+      assert.equal(state.profiles[0].content,original.content);
+      assert.equal(state.profiles[0].css_source,original.css_source || '');
+      const editor=page.frameLocator('iframe.profile-surface__frame');
+      assert.equal(await editor.locator('script,textarea,[data-wall-editor-target],#profiles_manager,input[name=authenticity_token]').count(),0);
+      assert.ok(await page.locator('header a[href="/browse"]').isVisible());
+      if(process.env.WALLTAKER_TEST_ARTIFACT_DIR)await page.screenshot({path:process.env.WALLTAKER_TEST_ARTIFACT_DIR+'/stored-profile-editor-'+original.id+'.png',fullPage:true});
     }
     assert.deepEqual(errors,[]);
   });

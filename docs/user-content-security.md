@@ -95,8 +95,12 @@ colors for ordinary links, account identity and empty/unread notification bells.
 Default responsive typography is preserved. Custom font sizes and
 brand text lengths are bounded; mascots are confined to fixed decorative
 frames. Notification popovers remain outside that decorative clipping boundary.
-Editor previews apply the same bounded palette and branding; authored CSS never
-enters the editor document or controls.
+The advanced editor uses this same complete visual surface, including profile-wide
+CSS, headings, interests and fixed backgrounds. Its source fields, save controls,
+private style manager and CSRF tokens stay in the trusted parent at matching
+layout positions. Saving refreshes the complete sanitized preview. A stylesheet
+that hides those layout positions falls back to accessible source controls; it
+cannot hide the actual editor. Authored CSS never enters the editor document.
 
 Custom mascots and a decorative page-background fallback use separate
 script-disabled frames with no sandbox permissions or interactive content.

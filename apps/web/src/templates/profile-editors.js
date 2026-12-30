@@ -77,7 +77,7 @@ export function markdownEditor(v) {
           spellcheck="true"
           aria-label="Profile description in Markdown"
         ></textarea>
-        <p role="status" data-markdown-editor-target="status">Loading original source…</p>
+        <p role="status" data-markdown-editor-target="status" hidden></p>
 
         <div class="markdown-editor__footer">
           <span>Markdown formatting supported.</span>

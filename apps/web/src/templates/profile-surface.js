@@ -16,6 +16,37 @@ function replace(node, source) {
 // nodes receive bridge markers; profile HTML cannot forge data-* attributes.
 export function prepareProfileSurface(v, content) {
   const tree = parseDocument(String(content));
+  let editorHTML = '';
+  const editor = DomUtils.findOne(
+    (node) => node.attribs?.['data-controller']?.split(' ').includes('wall-editor'),
+    tree.children,
+  );
+  if (editor) {
+    const controls = editor.children.filter(
+      (node) =>
+        node.attribs?.['data-wall-editor-target'] === 'status' ||
+        node.attribs?.class?.split(' ').includes('task-tools'),
+    );
+    const fields = editor.children.find((node) => node.attribs?.class?.split(' ').includes('editors'));
+    fields.attribs.class += ' profile-editor-panel';
+    fields.attribs['data-profile-panel'] = 'editor-fields';
+    editorHTML =
+      '<section class="profile-editor-panel" data-profile-panel="editor-controls">' +
+      controls.map((node) => DomUtils.getOuterHTML(node)).join('') +
+      '</section>' +
+      DomUtils.getOuterHTML(fields);
+    replace(
+      editor,
+      '<div class="wall_editor"><div data-profile-protected-slot="editor-controls" style="min-height:40px"></div><turbo-frame id="wall" class="preview"><div data-profile-biography-slot></div></turbo-frame><div class="full-width editors" data-profile-protected-slot="editor-fields" style="min-height:600px"></div></div>',
+    );
+    const manager = DomUtils.findOne((node) => node.attribs?.id === 'profiles_manager', tree.children);
+    if (manager) {
+      manager.attribs.class = 'profile-editor-panel';
+      manager.attribs['data-profile-panel'] = 'editor-styles';
+      editorHTML += DomUtils.getOuterHTML(manager);
+      replace(manager, '<div data-profile-protected-slot="editor-styles" style="min-height:500px"></div>');
+    }
+  }
   const privateKey = DomUtils.findOne((node) => node.attribs?.id === 'api_key_form', tree.children);
   let protectedHTML = '';
   if (privateKey) {
@@ -46,7 +77,7 @@ export function prepareProfileSurface(v, content) {
   });
   const parsed = parseDocument(String(frame));
   const node = DomUtils.findOne((node) => node.name === 'iframe', parsed.children);
-  return { document: node.attribs.srcdoc, protectedHTML, subscriptions };
+  return { document: node.attribs.srcdoc, protectedHTML, subscriptions, editorHTML };
 }
 
 export function markTrustedSurface(tree) {
@@ -70,7 +101,19 @@ export function markTrustedSurface(tree) {
 
 export function profileSurface(v, content) {
   const prepared = prepareProfileSurface(v, content);
-  return html`<section class="profile-surface-container" data-profile-surface-container>
+  return html`<section
+    class="profile-surface-container ${prepared.editorHTML ? 'wall_editor' : ''}"
+    data-profile-surface-container
+    ${
+      prepared.editorHTML
+        ? html`data-controller="hotkeys wall-editor" data-hotkeys-bindings-value='{"ctrl+s, command+s":
+          "wall-editor#save:prevent"}'
+          data-wall-editor-source-url-value="${'/users/' + encodeURIComponent(v.targetUser.username) + '/profile-source'}"
+          data-wall-editor-worker-url-value="${v.asset('monaco-worker.js')}"
+          data-wall-editor-save-url-value="${'/users/' + v.targetUser.id}"`
+        : empty
+    }
+  >
     <iframe
       class="profile-content__frame profile-surface__frame"
       title="${v.targetUser.username}'s profile"
@@ -78,12 +121,14 @@ export function profileSurface(v, content) {
       referrerpolicy="no-referrer"
       srcdoc="${prepared.document}"
       data-controller="profile-content"
+      ${prepared.editorHTML ? html`data-wall-editor-target="preview"` : empty}
       data-profile-content-surface-value="true"
       data-profile-content-appearance-value="true"
       data-profile-content-refresh-url-value="${v.surfaceRefreshUrl}"
       data-action="load->profile-content#loaded resize@window->profile-content#refreshAppearance resize@window->profile-content#positionOverlays"
     ></iframe>
     <div hidden data-profile-streams>${html([prepared.subscriptions])}</div>
+    ${html([prepared.editorHTML])}
     ${prepared.protectedHTML ? html`<section class="profile-protected-tools" data-profile-protected-tools>${html([prepared.protectedHTML])}</section>` : empty}
     <p class="profile-surface-status" data-profile-surface-status role="status"></p>
   </section>`;

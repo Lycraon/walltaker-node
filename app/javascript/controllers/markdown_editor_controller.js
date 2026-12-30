@@ -19,9 +19,11 @@ export default class extends Controller {
         ? source.content.slice(marker.length)
         : source.content;
       this.inputTarget.disabled = false;
-      this.statusTarget.textContent = 'Original source loaded.';
+      this.statusTarget.textContent = '';
+      this.statusTarget.hidden = true;
       this.updateCount();
     } catch (error) {
+      this.statusTarget.hidden = false;
       this.statusTarget.textContent = error.message || 'Source could not be loaded.';
     }
   }

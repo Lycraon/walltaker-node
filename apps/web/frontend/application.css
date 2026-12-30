@@ -52,7 +52,6 @@ h2.owned-links-heading {
 .wall_editor .editor { display: block; width: 100%; box-sizing: border-box; }
 .wall_editor textarea.editor { background: #1e1e1e; color: #d4d4d4; padding: 1rem; border: 0; resize: vertical; }
 .wall_editor [hidden] { display: none !important; }
-.wall_editor .preview .profile-content__frame { max-height: 480px; }
 
 /* Authored CSS never reaches these trusted appearance/navigation components. */
 body > header.profile-appearance { isolation: isolate; position: relative; z-index: 20; }
@@ -72,3 +71,10 @@ body.profile-surface-host { display:flex; flex-direction:column; height:100dvh; 
 .profile-surface-status:empty { display:none; }
 .profile-surface-host > .hang { flex:none; align-self:center; width:min(45rem,90%); }
 .profile-surface-host > .profile-host-footer { display:none; }
+
+.profile-editor-panel { position:absolute; z-index:3; box-sizing:border-box; }
+.profile-editor-panel[data-profile-panel="editor-controls"] { background:var(--bg); }
+.profile-editor-panel.editors { transform:none; margin:0; }
+.profile-editor-fallback { overflow:auto; display:block; }
+.profile-editor-fallback > .profile-surface__frame { display:none; }
+.profile-editor-fallback > .profile-editor-panel { position:static; width:95%; max-width:none; max-height:none; margin:1rem auto; transform:none; }

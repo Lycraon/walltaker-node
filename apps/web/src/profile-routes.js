@@ -70,7 +70,9 @@ async function profileValues(ctx, data) {
     orgasmForm,
     details: filtered.content,
     profileCss: css.content,
-    surfaceRefreshUrl: '/users/' + encodeURIComponent(data.targetUser.username) + '/profile-surface',
+    surfaceRefreshUrl:
+      '/users/' + encodeURIComponent(data.targetUser.username) + '/profile-surface' +
+      (data.editing && data.targetUser.advanced ? '?editing=1' : ''),
     renderedDetails: renderedProfile(filtered.content, data.targetUser.advanced),
     statistics: stats,
   };
@@ -83,7 +85,7 @@ async function renderUser(ctx, { editing = false, document = false } = {}) {
   if (editing && !data.isCurrent) return ctx.redirect(userPath(data.targetUser));
   ctx.visit = await startVisit(ctx);
   await page(ctx, 'profile-user', {
-    ...(await profileValues(ctx, data)),
+    ...(await profileValues(ctx, { ...data, editing })),
     editing,
     profileDocument: document,
     ...(editing && data.targetUser.advanced ? { stylesheets: ['profile-code-editor.css'] } : {}),
@@ -158,9 +160,15 @@ export function addProfileRoutes(router) {
     const source = await ctx.call('accounts', 'profile-source', actor(ctx));
     ctx.send(200, JSON.stringify(source), { 'content-type': 'application/json; charset=utf-8' });
   });
-  router.add('GET', '/users/:username/profile-surface', async ctx => {
+  router.add('GET', '/users/:username/profile-surface', async (ctx) => {
     const data = await userData(ctx, ctx.params.username, true);
-    await page(ctx, 'profile-surface-document', { ...(await profileValues(ctx, data)), profileSurface: true, csp: { surface: true } });
+    const editing = ctx.query.editing === '1';
+    if (editing && !data.isCurrent) throw new HttpError(403, 'Only the owner may preview the editor.');
+    await page(ctx, 'profile-surface-document', {
+      ...(await profileValues(ctx, { ...data, editing })),
+      profileSurface: true,
+      csp: { surface: true },
+    });
   });
   router.add('GET', '/users/:username/profile-document', (ctx) => renderUser(ctx, { document: true }));
   router.add('GET', '/users/:username/edit', (ctx) => renderUser(ctx, { editing: true }));

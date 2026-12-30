@@ -22,6 +22,20 @@ const query = (root, selector) => [
   ...root.querySelectorAll(selector),
 ];
 
+export async function refreshProfileSurface(frame, refreshURL) {
+  const refresh = safeURL(refreshURL, frame.ownerDocument.location.href, true);
+  if (!refresh) throw Error('Profile refresh is unavailable. Reload the page.');
+  const scroll = frame.contentWindow?.scrollY || 0;
+  const response = await fetch(refresh, {
+    headers: { accept: 'text/html' },
+    cache: 'no-store',
+    redirect: 'error',
+  });
+  if (!response.ok) throw Error('Saved. Reload the page to refresh your profile.');
+  frame.dataset.profileRestoreScroll = String(scroll);
+  frame.srcdoc = await response.text();
+}
+
 // The sandbox never receives popup or script permission. Only actual text
 // clicks are forwarded by trusted parent code; CSS backgrounds stay inert.
 export function bindProfileTextLinks(doc, host) {
@@ -83,6 +97,7 @@ export default class ProfileSurface {
     this.doc = frame.contentDocument;
     this.host = frame.ownerDocument;
     this.container = frame.closest('[data-profile-surface-container]');
+    this.container.classList.remove('profile-editor-fallback');
     this.status = this.container.querySelector('[data-profile-surface-status]');
     this.refreshURL = refreshURL;
     this.cleanups = [];
@@ -104,10 +119,23 @@ export default class ProfileSurface {
     this.observer = new ResizeObserver(this.sync);
     this.observer.observe(this.doc.body);
     this.privatePanel = this.container.querySelector('[data-profile-protected-tools]');
-    if (this.privatePanel) {
+    this.editorPanels = [...this.container.querySelectorAll('[data-profile-panel]')];
+    if (this.privatePanel || this.editorPanels.length) {
       this.panelObserver = new ResizeObserver(this.sync);
-      this.panelObserver.observe(this.privatePanel);
+      if (this.privatePanel) this.panelObserver.observe(this.privatePanel);
+      for (const panel of this.editorPanels) this.panelObserver.observe(panel);
     }
+    this.wheel = (event) => {
+      if (
+        !event.target.closest('[data-profile-panel]') ||
+        event.target.closest('.monaco-editor,input,textarea,select,dialog[open]') ||
+        this.container.classList.contains('profile-editor-fallback')
+      )
+        return;
+      event.preventDefault();
+      this.doc.defaultView.scrollBy(event.deltaX, event.deltaY);
+    };
+    this.container.addEventListener('wheel', this.wheel, { passive: false });
     this.position();
   }
   bind(root) {
@@ -443,22 +471,15 @@ export default class ProfileSurface {
         redirect: 'error',
       });
       if (!response.ok) throw Error('The change could not be saved. Check the entered value and try again.');
-      const refresh = safeURL(this.refreshURL, this.host.location.href, true);
-      if (!refresh) throw Error('Profile refresh is unavailable. Reload the page.');
-      const scroll = this.doc.defaultView.scrollY;
-      const next = await fetch(refresh, {
-        headers: { accept: 'text/html' },
-        cache: 'no-store',
-        redirect: 'error',
-      });
-      if (!next.ok) throw Error('Saved. Reload the page to refresh your profile.');
-      this.frame.dataset.profileRestoreScroll = String(scroll);
-      this.frame.srcdoc = await next.text();
+      await this.refresh();
     } catch (error) {
       this.status.textContent = error.message;
     } finally {
       this.busy = false;
     }
+  }
+  async refresh() {
+    await refreshProfileSurface(this.frame, this.refreshURL);
   }
   position() {
     const bounds = this.frame.getBoundingClientRect();
@@ -495,6 +516,42 @@ export default class ProfileSurface {
         this.privatePanel.style.maxWidth = width + 'px';
       }
     }
+    let fallback = false;
+    for (const panel of this.editorPanels) {
+      const slot = this.doc.querySelector(`[data-profile-protected-slot="${panel.dataset.profilePanel}"]`);
+      let visible = !!slot && slot.getBoundingClientRect().width > 0;
+      for (let node = slot; node && visible; node = node.parentElement) {
+        const style = this.doc.defaultView.getComputedStyle(node);
+        if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) < 0.5)
+          visible = false;
+      }
+      if (!visible) {
+        fallback = true;
+        break;
+      }
+    }
+    this.container.classList.toggle('profile-editor-fallback', fallback);
+    for (const panel of this.editorPanels) {
+      if (fallback) {
+        panel.hidden = false;
+        panel.removeAttribute('style');
+        continue;
+      }
+      const slot = this.doc.querySelector(`[data-profile-protected-slot="${panel.dataset.profilePanel}"]`);
+      const width = slot.getBoundingClientRect().width;
+      panel.style.width = width + 'px';
+      panel.style.maxWidth = width + 'px';
+      const measured = panel.scrollHeight;
+      if (measured > 0) panel.dataset.profilePanelHeight = String(measured);
+      slot.style.minHeight =
+        Math.ceil(
+          Number(panel.dataset.profilePanelHeight) ||
+            (panel.dataset.profilePanel === 'editor-fields' ? 600 : 40),
+        ) + 'px';
+      place(panel, slot, 16000);
+      panel.style.left = slot.getBoundingClientRect().left + 'px';
+      panel.style.maxWidth = width + 'px';
+    }
   }
   disconnect() {
     this.disposed = true;
@@ -504,6 +561,7 @@ export default class ProfileSurface {
     this.application?.stop();
     this.observer?.disconnect();
     this.panelObserver?.disconnect();
+    this.container.removeEventListener('wheel', this.wheel);
     this.doc.defaultView?.removeEventListener('scroll', this.sync);
     for (const cleanup of this.cleanups) cleanup();
   }

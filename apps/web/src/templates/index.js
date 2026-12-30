@@ -79,7 +79,7 @@ export function createTemplates(secretKeyBase) {
       );
     if (page === 'profile-surface-document') return prepareProfileSurface(view, profilePages['profile-user'](view)).document;
     if (profilePages[page]) {
-      if (page === 'profile-user' && !view.editing) {
+      if (page === 'profile-user' && (!view.editing || view.targetUser?.advanced)) {
         view = { ...view, profileSurface: true };
         const visual = profilePages[page](view);
         return String(layout({ ...view, surfaceHost: true, mainClass: 'profile-surface-main' }, profileSurface(view, visual), 'Walltaker ' + view.targetUser.username));
