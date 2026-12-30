@@ -1,4 +1,5 @@
 import { HttpError } from './errors.js';
+import { LIMITS } from '../../shared/user-content.mjs';
 import { renderPage, mergeGraphs } from './pages.js';
 import { startVisit, track } from './activity.js';
 
@@ -316,10 +317,13 @@ export function addSocialRoutes(router) {
   for (const method of ['PATCH', 'PUT'])
     router.add(method, '/leashes/:id', async (ctx) => {
       if (!(await ctx.authorize())) return;
+      const flair = field(ctx.body.leash?.flair, LIMITS.flair * 2);
+      if (Array.from(flair).length > LIMITS.flair)
+        throw new HttpError(422, `Flairs must be ${LIMITS.flair} characters or fewer.`);
       await mutation(
         ctx,
         'leash-update',
-        { leash_id: ctx.params.id, flair: field(ctx.body.leash?.flair, 1000) },
+        { leash_id: ctx.params.id, flair },
         '/leashes/' + ctx.params.id + '/edit',
         'Flair was successfully updated.',
       );

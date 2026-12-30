@@ -1,7 +1,7 @@
 // This module is shared by all write services and the read-only audit tool.
 // HTML parsing is injected so each service resolves its own declared parser.
 export const LIMITS = Object.freeze({
-  flair: 100,
+  flair: 30,
   terms: 4000,
   profile: 10000,
   comment: 2000,

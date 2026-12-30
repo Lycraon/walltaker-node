@@ -198,7 +198,11 @@ async function fixture(t, { anonymous = false, e621Service = null } = {}) {
       if (op === 'leashes')
         return { user: state.users.find((u) => u.username === input.username), leashes: state.leashes };
       if (op === 'leash') return { leash: state.leashes[0] };
-      if (op === 'leash-create' || op === 'leash-update' || op === 'leash-delete') return { leash_id: 41 };
+      if (op === 'leash-update') {
+        state.leashes[0].flair = input.flair;
+        return { leash_id: 41 };
+      }
+      if (op === 'leash-create' || op === 'leash-delete') return { leash_id: 41 };
       if (op === 'surrenders') return { surrenders: state.surrenders };
       if (op === 'surrender') {
         const s = state.surrenders.find((s) => String(s.id) === String(input.id));
@@ -415,6 +419,69 @@ test('notifications can be consumed only by their owner, and clear/read redirect
   });
   assert.equal(state.notifications.length, 0);
 });
+test('flair edits enforce the 30-character boundary before calling the backend', async (t) => {
+  const { state, get } = await fixture(t);
+  const body = await (await get('/leashes/41/edit')).text();
+  assert.match(body, /id="leash_flair" maxlength="30"/);
+  assert.match(body, /data-turbo-confirm="Are you sure you want to change Bob's flair\?"/);
+  for (const flair of ['x'.repeat(30), '😀'.repeat(30), '']) {
+    const response = await get('/leashes/41', form({ _method: 'patch', 'leash[flair]': flair }));
+    assert.equal(response.status, 303);
+    assert.equal(state.leashes[0].flair, flair);
+  }
+  const before = state.calls.filter((call) => call.op === 'leash-update').length;
+  for (const flair of ['x'.repeat(31), '😀'.repeat(31)]) {
+    const response = await get('/leashes/41', form({ _method: 'patch', 'leash[flair]': flair }));
+    assert.equal(response.status, 422);
+  }
+  assert.equal(state.calls.filter((call) => call.op === 'leash-update').length, before);
+});
+
+test(
+  'flair saves require the named browser confirmation; cancelling leaves the flair unchanged',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, baseUrl } = await fixture(t);
+    const browser = await chromium.launch({
+      executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith(baseUrl) ? route.continue() : route.abort(),
+    );
+    await page.goto(baseUrl + '/leashes/41/edit');
+    const input = page.locator('#leash_flair');
+    assert.equal(await input.getAttribute('maxlength'), '30');
+    await input.fill('x'.repeat(30));
+    await input.press('End');
+    await input.press('y');
+    assert.equal(await input.inputValue(), 'x'.repeat(30));
+    let waiting = page.waitForEvent('dialog');
+    let submitting = page.getByRole('button', { name: 'Save Flair for Bob' }).click();
+    let dialog = await waiting;
+    assert.equal(dialog.type(), 'confirm');
+    assert.equal(dialog.message(), "Are you sure you want to change Bob's flair?");
+    await dialog.dismiss();
+    await submitting;
+    assert.equal(state.leashes[0].flair, 'Pet');
+    assert.equal(state.calls.filter((call) => call.op === 'leash-update').length, 0);
+    waiting = page.waitForEvent('dialog');
+    submitting = input.press('Enter');
+    dialog = await waiting;
+    assert.equal(dialog.message(), "Are you sure you want to change Bob's flair?");
+    await dialog.accept();
+    await submitting;
+    await page.waitForFunction(() => document.querySelector('#leash_flair')?.value === 'x'.repeat(30));
+    assert.equal(state.leashes[0].flair, 'x'.repeat(30));
+    assert.equal(state.calls.filter((call) => call.op === 'leash-update').length, 1);
+  },
+);
+
 test('surrenders retain consent fields, surrendered-owner access, and full session transitions', async (t) => {
   const { state, get } = await fixture(t);
   const body = await (await get('/surrenders/new')).text();

@@ -1,3 +1,4 @@
+import { LIMITS } from '../../../shared/user-content.mjs';
 import { html, empty, icon, hidden, checked, button, userPath, timeAgo, plural, safeUrl } from './html.js';
 import { userSegment } from './profiles.js';
 import { card } from './wallpaper.js';
@@ -386,9 +387,13 @@ export function leashEdit(v) {
       <div class="accent-block__charm">${icon('eye')} Preview</div>
       <div data-controller="user-reference">${u.username}</div>
     </div>
-    <form method="post" action="/leashes/${l.id}">
+    <form
+      method="post"
+      action="/leashes/${l.id}"
+      data-turbo-confirm="Are you sure you want to change ${u.username}'s flair?"
+    >
       ${patch(v)}<label for="leash_flair" class="form__row">Flair text:</label
-      ><input type="text" name="leash[flair]" id="leash_flair" value="${l.flair || ''}" /><input
+      ><input type="text" name="leash[flair]" id="leash_flair" maxlength="${LIMITS.flair}" value="${l.flair || ''}" /><input
         type="submit"
         name="commit"
         value="Save Flair for ${u.username}"

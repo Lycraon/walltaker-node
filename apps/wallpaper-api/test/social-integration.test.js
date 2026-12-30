@@ -103,6 +103,10 @@ test(
           (await admin.query('SELECT friendship_id FROM leashes WHERE id=$1', [leash])).rows[0].friendship_id,
           f,
         );
+        const flair = '😀'.repeat(30);
+        await cmd('leash-update', { actor_id: 2, leash_id: leash, flair });
+        await denied(cmd('leash-update', { actor_id: 2, leash_id: leash, flair: flair + 'x' }), 422);
+        assert.equal((await admin.query('SELECT flair FROM leashes WHERE id=$1', [leash])).rows[0].flair, flair);
         const other = (await cmd('friend-request', { actor_id: 2, username: 'Dave' })).friendship_id;
         await cmd('friend-accept', { actor_id: 4, friendship_id: other });
         await denied(cmd('leash-create', { actor_id: 3, friendship_id: other }), 403);

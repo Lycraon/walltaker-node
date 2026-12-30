@@ -74,7 +74,8 @@ test('every backend write entry rejects concealed/oversized text before acquirin
     () => accounts('profile-rename', { request_key: 'test', name: bad }),
     () => social('comment-create', { content: bad }),
     () => social('message-send', { content: 'x'.repeat(4001) }),
-    () => social('leash-update', { flair: 'x'.repeat(101) }),
+    () => social('leash-update', { flair: 'x'.repeat(31) }),
+    () => social('leash-create', { flair: 'x'.repeat(31) }),
     () => moderation('user-update', { attributes: { details: bad } }),
     () => links('update', { attributes: { terms: bad } }),
     () => links('create', { attributes: { terms: 'x'.repeat(4001) } }),
@@ -82,4 +83,14 @@ test('every backend write entry rejects concealed/oversized text before acquirin
     () => createWallpaperWriter(pool)({ post_description: bad }),
   ];
   for (const call of calls) await assert.rejects(call(), { status: 422 });
+});
+
+test('flairs accept 30 Unicode code points and reject 31 without truncation', () => {
+  assert.equal(LIMITS.flair, 30);
+  for (const character of ['x', '界', '😀']) {
+    const flair = character.repeat(30);
+    assert.equal(policy.validate(flair, 'flair'), flair);
+    assert.throws(() => policy.validate(flair + character, 'flair'), { status: 422 });
+  }
+  assert.equal(policy.validate('', 'flair'), '');
 });

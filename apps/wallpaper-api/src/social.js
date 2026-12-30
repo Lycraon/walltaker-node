@@ -1,4 +1,5 @@
 import { validateCommandText } from './user-content.js';
+import { LIMITS } from '../../shared/user-content.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { CommandError } from './updates.js';
 import { writeActivityRecord } from './activity-common.js';
@@ -388,7 +389,7 @@ export function createSocial(pool, { activity = false, tagCatalog } = {}) {
       const l = await one(
         c,
         'INSERT INTO leashes(friendship_id,master_id,pet_id,flair,created_at,updated_at) VALUES($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id',
-        [f.id, master, u.id, string(input.flair ?? '', 100)],
+        [f.id, master, u.id, string(input.flair ?? '', LIMITS.flair)],
       );
       await notify(master, 9, `${u.username} has leashed themselves to you.`, '/users/' + u.username + '/leashes');
       changed(u.id, master);
@@ -400,7 +401,7 @@ export function createSocial(pool, { activity = false, tagCatalog } = {}) {
       if (op === 'leash-update')
         await c.query('UPDATE leashes SET flair=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
           l.id,
-          string(input.flair ?? '', 100),
+          string(input.flair ?? '', LIMITS.flair),
         ]);
       else await c.query('DELETE FROM leashes WHERE id=$1', [l.id]);
       changed(l.master_id, l.pet_id);
