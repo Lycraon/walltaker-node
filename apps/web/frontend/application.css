@@ -76,7 +76,8 @@ body.profile-surface-host { display:block; height:100dvh; overflow:hidden; }
 .profile-surface__frame { width:100%; height:100%; min-height:0; border:0; }
 .profile-surface-status { position:absolute; left:1rem; bottom:0; z-index:5; background:var(--bg); color:var(--text); }
 .profile-surface-status:empty { display:none; }
-.profile-surface-host > .hang { position:relative; z-index:20; width:min(45rem,90%); margin-inline:auto; background:transparent; }
+/* Keep hanging controls above the profile but below header popovers. */
+.profile-surface-host > .hang { position:relative; z-index:10; width:min(45rem,90%); margin-inline:auto; background:transparent; }
 .profile-surface-host > .profile-host-footer { display:none; }
 
 .profile-editor-panel { position:absolute; z-index:3; box-sizing:border-box; }
