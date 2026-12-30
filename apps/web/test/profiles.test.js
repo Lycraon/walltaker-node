@@ -73,6 +73,8 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
   };
   state.leashes = [];
   state.icons = [];
+  state.clients = [];
+  state.abilities = [];
   const graph = () =>
     structuredClone({
       users: state.users,
@@ -81,9 +83,10 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
       memberships: state.memberships,
       kinks: state.kinks,
       past_links: [],
-      abilities: [],
+      abilities: state.abilities,
       leashes: state.leashes,
       icons: state.icons,
+      clients: state.clients,
     });
   const backend = async (group, op, input) => {
     state.calls.push({ group, op, input });
@@ -1837,6 +1840,73 @@ test('owner cards follow native profile scrolling and remain customizable while 
       await page.waitForLoadState();
       await visual.locator('#kink_21').waitFor();
     }
+    assert.deepEqual(errors, []);
+  });
+
+test('the complete Ionicons collection loads locally and profile link icons retain component drawing styles',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { createRequire } = await import('node:module');
+    const { readdir } = await import('node:fs/promises');
+    const { dirname, join } = await import('node:path');
+    const require = createRequire(import.meta.url);
+    const names = (await readdir(join(dirname(require.resolve('ionicons/package.json')), 'dist/svg')))
+      .filter(name => name.endsWith('.svg')).map(name => name.slice(0, -4)).sort();
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.links[0].last_ping_user_agent = 'offline-icon-test';
+    state.clients = [{ id: 1, match_text: 'offline-icon-test', link_name: 'Desktop client', icon_name: 'desktop-outline' }];
+    state.abilities = [{ id: 1, link_id: 12, ability: 'can_be_set_by_porn_bot' }];
+    state.profiles[0].css_source = 'svg,path,rect,ellipse{fill:lime!important;stroke:lime!important;stroke-width:200px!important}';
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [], requests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => { if (/unpkg\.com|cdn\.jsdelivr\.net/.test(request.url())) requests.push(request.url()); });
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    await page.goto(base + '/users/Alice');
+    const host = page.frameLocator('.profile-shell__document');
+    const visual = host.frameLocator('.profile-surface__frame');
+    await visual.locator('.link--device-in-use ion-icon svg').waitFor();
+    assert.deepEqual(await page.evaluate(() => [...window.Ionicons.map.keys()].sort()), names, 'every icon is available locally, including names not used by current templates');
+    assert.ok(await page.evaluate(() => [...window.Ionicons.map.values()].every(url => url.startsWith(location.origin + '/node-assets/'))), 'every registered icon URL must use local assets');
+    const samples = ['infinite', 'dice-outline', 'desktop-outline', 'accessibility-outline', 'logo-tux'];
+    await host.locator('body').evaluate((body, names) => {
+      for (const name of names) {
+        const icon = body.ownerDocument.createElement('ion-icon');
+        icon.setAttribute('name', name);
+        icon.setAttribute('lazy', 'false');
+        icon.dataset.iconReference = '';
+        icon.style.cssText = 'color:rgb(80,90,100);--ionicon-stroke-width:40px';
+        body.append(icon);
+      }
+    }, samples);
+    const drawing = node => {
+      const root = node.shadowRoot;
+      return [...root.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line')].map(shape => {
+        const style = shape.ownerDocument.defaultView.getComputedStyle(shape);
+        return { tag: shape.tagName, fill: style.fill, stroke: style.stroke, width: style.strokeWidth };
+      });
+    };
+    for (const name of samples) {
+      const reference = host.locator(`[data-icon-reference][name="${name}"]`);
+      await reference.locator('svg').waitFor();
+      if (!['infinite', 'dice-outline', 'desktop-outline'].includes(name)) continue;
+      const icon = visual.locator(`.link ion-icon[name="${name}"]`).first();
+      await icon.locator('svg').waitFor();
+      await icon.evaluate(node => node.style.cssText = 'color:rgb(80,90,100);--ionicon-stroke-width:40px');
+      assert.deepEqual(await icon.evaluate(drawing), await reference.evaluate(drawing), name + ' must match the original component, including outline and stroke rules');
+      assert.ok(await icon.evaluate(node => node.shadowRoot && !node.querySelector('svg')), 'copied SVG styles stay isolated from authored CSS');
+    }
+    const parent = await (await page.locator('.profile-shell__document').elementHandle()).contentFrame();
+    await parent.evaluate(() => window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><ion-icon name="dice-outline"></ion-icon></turbo-frame></template></turbo-stream>'));
+    const streamed = visual.locator('turbo-frame#link_12 ion-icon[name="dice-outline"]');
+    await streamed.locator('svg .ionicon-fill-none').first().waitFor({ state: 'attached' });
+    assert.equal(await streamed.locator('svg .ionicon-fill-none').first().evaluate(node => getComputedStyle(node).fill), 'none');
+    assert.deepEqual(requests, [], 'Ionicons must not make any CDN requests');
     assert.deepEqual(errors, []);
   });
 

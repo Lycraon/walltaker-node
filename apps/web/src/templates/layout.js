@@ -237,8 +237,6 @@ export function layout(view, content, pageTitle) {
             ${user && (user.admin || ['PornLizardWarren', 'PornLizardKi', 'PornLizardTaylor'].includes(user.username)) ? html`<a href="/lizard_tools">${icon('sparkles')} Lizard Tools</a>` : empty}
           </small>
         </footer>
-        <script nonce="${view.cspNonce}" data-turbo-eval="false" type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-        <script nonce="${view.cspNonce}" data-turbo-eval="false" nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
       </body>
     </html>`;
 }

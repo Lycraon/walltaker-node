@@ -1,4 +1,5 @@
 import './content-security-policy.js';
+import './ionicons.js';
 import '@hotwired/turbo-rails';
 import '@github/relative-time-element';
 import 'iconify-icon';

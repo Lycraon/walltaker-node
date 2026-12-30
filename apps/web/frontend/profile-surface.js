@@ -18,6 +18,16 @@ const safeURL = (value, base, local = false) => {
 };
 
 const iconCache = new Map();
+// Match the component's drawing rules without running scripts in the profile.
+// A passive shadow root also keeps profile-wide SVG rules out of these icons.
+const staticIconStyle = `
+  :host { display:inline-block; width:1em; height:1em; contain:strict; fill:currentColor; box-sizing:content-box!important; }
+  svg { display:block; width:100%; height:100%; }
+  :host(ion-icon) svg { stroke:currentColor; }
+  .ionicon-fill-none { fill:none; }
+  .ionicon-stroke-width { stroke-width:var(--ionicon-stroke-width,32px); }
+  :host(.flip-rtl) svg { transform:scaleX(-1); }
+`;
 const query = (root, selector) => [
   ...(root.matches?.(selector) ? [root] : []),
   ...root.querySelectorAll(selector),
@@ -211,7 +221,10 @@ export default class ProfileSurface {
       const key = icon.localName + ':' + (icon.getAttribute('name') || icon.getAttribute('icon'));
       const copy = (svg) => {
         if (this.disposed || !icon.isConnected) return;
-        icon.replaceChildren(this.doc.importNode(svg, true));
+        const shadow = icon.shadowRoot || icon.attachShadow({ mode: 'open' });
+        const style = this.doc.createElement('style');
+        style.textContent = staticIconStyle;
+        shadow.replaceChildren(style, this.doc.importNode(svg, true));
       };
       if (iconCache.has(key)) {
         copy(iconCache.get(key));
@@ -264,6 +277,7 @@ export default class ProfileSurface {
         ]);
         const attrs = new Set([
           'viewbox',
+          'class',
           'width',
           'height',
           'd',

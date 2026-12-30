@@ -45,7 +45,7 @@ export function safeUrl(value, fallback = '#') {
   return fallback;
 }
 export const icon = (name, className = '') =>
-  html`<ion-icon role="presentation" name="${name}" class="${className}"></ion-icon>`;
+  html`<ion-icon role="presentation" aria-hidden="true" name="${name}" class="${className}"></ion-icon>`;
 export function timeAgo(value, now = Date.now()) {
   const seconds = Math.max(0, Math.round((now - new Date(value).getTime()) / 1000));
   if (!Number.isFinite(seconds)) return '';
