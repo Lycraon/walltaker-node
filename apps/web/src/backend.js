@@ -140,6 +140,8 @@ const groups = {
   moderation: {
     namespace: 'walltaker:moderation:commands:v1',
     operations: [
+      'csp-report',
+      'csp-reports',
       'bots',
       'bot-update',
       'bot-start',

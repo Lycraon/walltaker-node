@@ -40,6 +40,7 @@ test(
    UPDATE links SET expires=now()-interval '1 day' WHERE id=3;
    SELECT setval('links_id_seq',4);`);
       await admin.query(readRepositoryFile('db/migrations', '20261229000000_secure_user_content.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261230000000_add_csp_reporting.sql'));
       for (const name of [
         'provision-wallpaper-writer.sh',
         'provision-social.sh',

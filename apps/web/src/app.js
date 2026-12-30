@@ -10,7 +10,8 @@ import { createRoutes } from './routes.js';
 import { createBroadcastHandler } from './broadcasts.js';
 import { createTemplates } from './templates/index.js';
 import { serveAsset } from './native-assets.js';
-import { contentSecurityPolicy } from './content-security-policy.js';
+import { createCspCollector } from './csp-reports.js';
+import { contentSecurityPolicy, reportingHeaders } from './content-security-policy.js';
 
 export function clientIp(req, trustedProxyCidrs = []) {
   try {
@@ -79,6 +80,11 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
   const templates = createTemplates(config.secretKeyBase);
   const broadcasts = createBroadcastHandler(config);
   const codec = createFlashCodec(config.secretKeyBase);
+  const cspCollector = createCspCollector({
+    secretKeyBase: config.secretKeyBase,
+    logger,
+    collect: input => call('moderation', 'csp-report', input, {}),
+  });
   return async (req, res) => {
     const requestId = randomUUID();
     const cspNonce = randomBytes(32).toString('base64');
@@ -101,7 +107,8 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
       if (req.method === 'CONNECT' || req.method === 'TRACE') throw new HttpError(405, 'Unsupported request method.');
       // Unknown URLs fail locally, before forms or sessions are read.
       let route;
-      if (req.method === 'POST') {
+      if (path === '/csp-reports') route = { cspReport: true };
+      else if (req.method === 'POST') {
         try {
           route = router.match('POST', path);
         } catch (error) {
@@ -145,6 +152,12 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         ...config,
         baseUrl: effectiveBaseUrl,
       };
+      if (route.cspReport) {
+        await cspCollector(req, { baseUrl: effectiveBaseUrl, ip, release: config.publicEnv?.COMMIT_HASH || '' });
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+        return;
+      }
       ctx = {
         req,
         res,
@@ -243,6 +256,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
       ctx.flash.commit();
       const { status, body, headers } = ctx.response;
       const responseHeaders = {
+        ...reportingHeaders(effectiveBaseUrl),
         'cache-control': 'no-store',
         'x-frame-options': ctx.csp?.ancestors === 'self' ? 'SAMEORIGIN' : 'DENY',
         'referrer-policy': 'strict-origin-when-cross-origin',
@@ -276,6 +290,7 @@ export function createApp(config, { backend, router = createRoutes(), logger = c
         );
       // Failed submissions never serialize the submitted form or exception.
       res.writeHead(result.status, {
+        ...reportingHeaders(base.origin),
         'content-type': result.type,
         'cache-control': 'no-store',
         ...(error instanceof HttpError ? error.headers : {}),

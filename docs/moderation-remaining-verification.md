@@ -20,6 +20,7 @@ pages.
 | Report user           | `/users/<user_id>/reports/new`                                     | Signed in; open from a profile, submit a disposable report                                |
 | Report link           | `/links/<link_id>/reports/new`                                     | Signed in; open from a visible link, submit a disposable report                           |
 | Admin dashboard       | `/mod_tools`                                                       | Admin; navigation, counts and existing feature-toggle controls                            |
+| CSP violations        | `/mod_tools/csp_reports`                                           | Admin only; grouped reports, severity filters, safe text, capacity/rate counters; [reporting details](content-security-policy.md#administrator-reporting) |
 | PornBot & PornLizards | `/mod_tools/bots`                                                  | Admin; per-mode tags, timing, batch limits, worker status, Save, Start/Stop and Check now |
 | Invites               | `/mod_tools/invites`                                               | Admin; generate/delete, redeemed state, pagination and invite-only toggle                 |
 | Link emoji            | `/mod_tools/emoji_links`                                           | Admin; create/edit/delete on a disposable link                                            |

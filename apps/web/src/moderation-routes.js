@@ -101,6 +101,12 @@ export function addModerationRoutes(router) {
       if (!(await ctx.authorize('admin'))) return;
       await page(ctx, 'mod-dashboard', { dashboard: await mod(ctx, 'dashboard') });
     });
+  router.add('GET', '/mod_tools/csp_reports', async (ctx) => {
+    if (!(await ctx.authorize('admin'))) return;
+    await page(ctx, 'mod-csp-reports', {
+      cspReports: await mod(ctx, 'csp-reports', pick(ctx.query, ['page', 'filter'])),
+    });
+  });
   router.add('GET', '/mod_tools/bots', async (ctx) => {
     if (!(await ctx.authorize('admin'))) return;
     await page(ctx, 'mod-bots', { botData: await mod(ctx, 'bots') });

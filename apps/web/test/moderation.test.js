@@ -98,6 +98,7 @@ async function fixture(t, { anonymous = false, admin = true, lizard = false } = 
           }
         : { activity: {}, hours: [] };
     if (group === 'moderation') {
+      if (op === 'csp-reports') return {records:[],count:0,page:1,filter:'security',groups:0,capacity:20000,capacity_dropped:0,rate_dropped_today:0};
       if (op === 'content-source') {
         const source = state.originalSource || '<style>body{display:none}</style><script>window.sourceRan=true</script><iframe hidden src="https://example.test"></iframe>\u{e0061}';
         return { id: '91', kind: input.kind, field: input.field, revision: '10', source, characters: Array.from(source).length, bytes: Buffer.byteLength(source), invisible_count: 1, offset: 0, next_offset: Array.from(source).length, can_quarantine: true };
@@ -563,4 +564,22 @@ test('moderator original source cannot hide its viewer in Chromium', { skip: !pr
   await page.locator('[data-content-source-target="reveal"]').uncheck();
   await page.waitForFunction(() => document.querySelector('[data-content-source-target="output"]').textContent.includes(String.fromCodePoint(0xe0061)));
   assert.equal(await page.evaluate(() => window.sourceRan), undefined);
+});
+
+test('CSP report viewer is available only to administrators and advertises no automatic attribution', async (t) => {
+  const admin = await fixture(t);
+  const response = await admin.get('/mod_tools/csp_reports');
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /CSP violations/);
+  assert.match(body, /not proof of an attack/);
+  assert.match(await (await admin.get('/mod_tools')).text(), /action="\/mod_tools\/csp_reports"/);
+  const ordinary = await fixture(t, { admin: false });
+  assert.equal((await ordinary.get('/mod_tools/csp_reports')).status, 403);
+  const anonymous = await fixture(t, { anonymous: true });
+  assert.equal((await anonymous.get('/mod_tools/csp_reports')).headers.get('location'), '/login');
+  const lizard = await fixture(t, { admin: false, lizard: true });
+  assert.equal((await lizard.get('/mod_tools/csp_reports')).status, 403);
+  admin.state.delegated = true;
+  assert.equal((await admin.get('/mod_tools/csp_reports')).status, 403);
 });

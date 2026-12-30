@@ -28,4 +28,6 @@ SELECT
  format('GRANT SELECT,UPDATE (revoked_at) ON node_browser_sessions,node_browser_legacy_sessions TO %I', :'moderation_user') WHERE to_regclass('public.node_browser_sessions') IS NOT NULL \gexec
 SELECT format('GRANT SELECT,INSERT ON node_content_evidence TO %I', :'moderation_user') \gexec
 SELECT format('GRANT USAGE ON SEQUENCE node_content_evidence_id_seq TO %I', :'moderation_user') \gexec
+SELECT format('GRANT SELECT,INSERT,UPDATE ON node_csp_reports TO %I', :'moderation_user') \gexec
+SELECT format('GRANT SELECT,UPDATE ON node_csp_report_state TO %I', :'moderation_user') \gexec
 SQL

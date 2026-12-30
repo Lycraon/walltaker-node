@@ -1,3 +1,4 @@
+import { createCspStorage } from './csp-reports.js';
 import { sourcePage, quarantineContent } from './moderation-content.js';
 import { validateCommandText, userText } from './user-content.js';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -33,6 +34,7 @@ const canonical = (v) =>
         )
       : v;
 const READS = new Set([
+  'csp-reports',
   'content-source',
   'admin-session',
   'dashboard',
@@ -97,6 +99,7 @@ const settings = async (c) =>
   );
 
 export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, pornbotInterval = 600 }) {
+  const cspReports = createCspStorage({ pool, redis, baseUrl });
   async function paginated(c, from, args = [], order = 'id', rawPage, per = 100, select = '*') {
     const count = Number((await one(c, 'SELECT count(*) ' + from, args)).count),
       requested = page(rawPage);
@@ -128,6 +131,7 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
     };
   }
   async function read(c, op, input, u) {
+    if (op === 'csp-reports') return cspReports.list(c, input);
     if (op === 'content-source') return sourcePage(c, input);
     if (op === 'admin-session') return {};
     if (op === 'bots') return botAdministration(c, pornbotInterval);
@@ -722,6 +726,7 @@ export function createModeration({ pool, store, redis, secretKeyBase, baseUrl, p
   }
   return async (op, input = {}) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Invalid moderation request.');
+    if (op === 'csp-report') return cspReports.collect(input);
     if (!READS.has(op) && !WRITES.has(op) && !DOMAIN_SERVICE.has(op)) fail(404, 'Unknown moderation operation.');
     if (!READS.has(op) && !DOMAIN_SERVICE.has(op)) validateCommandText(op, input);
     const c = await pool.connect();

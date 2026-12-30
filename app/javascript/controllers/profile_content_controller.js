@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { observeProfileCsp } from '../../../apps/web/frontend/csp-reporting.js';
 import ProfileSurface, { bindProfileTextLinks } from '../../../apps/web/frontend/profile-surface.js';
 import { readAppearance, applyAppearance } from '../../../apps/web/frontend/profile-appearance.js';
 
@@ -17,6 +18,8 @@ export default class extends Controller {
       this.surface?.position();
       return;
     }
+    this.clearCspReporting?.();
+    this.clearCspReporting = observeProfileCsp(body.ownerDocument, this.element.ownerDocument);
     this.clearTextLinks?.();
     this.clearTextLinks = bindProfileTextLinks(body.ownerDocument, this.element.ownerDocument);
     this.loadedDocument = body.ownerDocument;
@@ -70,6 +73,7 @@ export default class extends Controller {
     }
   }
   disconnect() {
+    this.clearCspReporting?.();
     this.clearTextLinks?.();
     this.surface?.disconnect();
     this.observer?.disconnect();

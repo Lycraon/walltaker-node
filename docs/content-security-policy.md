@@ -73,11 +73,77 @@ CSP still prohibits changing the document's base URL.
 
 ## Verification and deployment
 
+### Administrator reporting
+
+Open **Mod Tools → CSP violations** (`/mod_tools/csp_reports`). This read-only
+page requires an administrator account, including at the backend RPC boundary;
+ordinary accounts, named lizard staff and delegated sessions cannot access it.
+Security directives are shown first. Filters separate media/style failures and
+browser-extension noise. Each group shows the affected page, directive, blocked
+resource, source location, first/last receipt, occurrence count and server release
+at receipt. The release is not necessarily the release of a cached browser page.
+
+Enforced HTTP policies send reports to `/csp-reports` using `report-uri` and,
+on HTTPS, `report-to csp` with `Reporting-Endpoints`. Both mechanisms are supplied
+for browser coverage; delivery can be delayed or unavailable. No script allowance
+is relaxed. The profile's `srcdoc` meta policy cannot configure native reporting,
+so trusted parent code observes CSP events and, where supported, buffered
+`ReportingObserver` entries from the script-disabled profile document. Early
+profile violations can be missed in browsers without buffered reporting. The
+profile never receives script or connection permissions for reporting.
+
+Reports are attacker-controlled telemetry: a report does not establish an attack,
+its author, or whether code ran. A victim's browser may report a malicious
+profile, extensions can trigger failures, and a sender can fabricate reports.
+Sanitization, sandbox restrictions and Turbo's script removal can block content
+without generating CSP telemetry. Do not use these counts to automatically ban
+users or infer that an unreported page is safe. Inspect original content through
+the existing safe source viewer when investigating.
+
+Collection accepts only the two browser report media types, at most 32 KiB and
+10 reports per request, with a three-second body deadline. It bypasses sessions
+and CSRF processing and does not associate reports with an account. Web request
+limits are 60 per client per minute and 600 globally; Redis also bounds stored
+reports across workers to 60 per client and 600 globally per minute. The client
+key is a minute-specific HMAC of the verified address and is never persisted.
+When Redis or storage is unavailable, reports are discarded and a generic
+storage failure is logged at most once per minute per worker.
+
+Only bounded, escaped metadata is retained. Policies, nonces, code samples,
+referrers, reporting-client IPs, user agents, URL credentials, queries and
+fragments are excluded. External resource URLs retain only their origin; local
+resources retain only approved asset paths. Sensitive/unknown page paths are
+redacted. Resource values are shown as text, never external clickable links.
+
+The additive migration creates `node_csp_reports` and `node_csp_report_state`.
+Repeated violations update aggregate counts and timestamps; storage admits at
+most 20,000 distinct groups. At capacity, existing groups continue counting and
+new groups are dropped, with a visible warning and cumulative capacity counter.
+Backend rate-limit drops have a daily counter; rejections at the web boundary
+are not included in that counter. Reports are best effort and counts are not
+unique attacks. There is no automatic deletion, web SQL interface, or email
+notification. Capacity maintenance is exclusively through Dokploy. Existing
+historical logs, content evidence and all retired `blazer_*` tables are untouched.
+
+Protocol references: [MDN report-to](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/report-to),
+[MDN report-uri](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/report-uri),
+[MDN Reporting-Endpoints](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Reporting-Endpoints),
+[MDN ReportingObserver](https://developer.mozilla.org/en-US/docs/Web/API/ReportingObserver/ReportingObserver).
+
+### Checks
+
 Run `npm test --workspace=@walltaker/web`. Set `WALLTAKER_TEST_BROWSER` to a
 Chromium executable to enable browser checks, including script injection, inline
 handlers, JavaScript URLs, eval/Function, Turbo head/body/frame updates, live
 WebSocket streams, proxied images and external wallpaper embedding. The existing
 profile and wallpaper browser regressions also run with this setting.
+Reporting checks exercise real browser delivery, the profile bridge, rate and
+body limits, escaping, and administrator-only access. The backend reporting
+integration test uses `TEST_CSP_DATABASE_URL` pointing to a fresh disposable
+database; it verifies aggregation, concurrent admission, capacity and grants.
+Never point integration test database variables at a site database. The existing
+database suite also validates baseline compatibility and preservation of forensic
+records with the reporting migration present.
 `WALLTAKER_TEST_CDN_BROWSER` additionally exercises guide highlighting against
 its existing integrity-checked CDN dependencies. The editor itself requires no CDN.
 

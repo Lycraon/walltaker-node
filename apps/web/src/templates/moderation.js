@@ -95,7 +95,7 @@ export function dashboard(v) {
     </section>
     <section>
       <h3>Analytics</h3>
-      ${get(v, 'System', '/mod_tools/analytics/system')}${get(v, 'Activity', '/mod_tools/analytics/activity', 'secondary')}
+      ${get(v, 'CSP violations', '/mod_tools/csp_reports')}${get(v, 'System', '/mod_tools/analytics/system')}${get(v, 'Activity', '/mod_tools/analytics/activity', 'secondary')}
     </section>`;
 }
 export function invites(v) {
@@ -693,7 +693,85 @@ export function lizard(v) {
       ${v.page > 1 ? html`<a href="?page=${v.page - 1}">Previous page</a>` : empty}${v.has_more ? html`<a href="?page=${v.page + 1}">Next page</a>` : empty}
     </nav>`;
 }
+function cspReports(v) {
+  const d = v.cspReports;
+  const pageLink = (page) =>
+    '/mod_tools/csp_reports?' + new URLSearchParams({ filter: d.filter, page: String(page) });
+  return html`${tools(html`<a href="/mod_tools">Mod Tools</a>`)}${heading('CSP violations', 'shield-checkmark')}
+    <p>
+      Browser-reported blocks are untrusted telemetry, not proof of an attack or the identity of an attacker.
+      Sanitized content and sandbox blocks may produce no CSP report. Extensions and broken resources can also
+      trigger reports.
+    </p>
+    <form method="get" action="/mod_tools/csp_reports">
+      <label
+        >Show
+        <select name="filter">
+          ${[
+            ['security', 'Security directives'],
+            ['resource', 'Images, styles, fonts and media'],
+            ['extension', 'Browser extensions'],
+            ['all', 'All reports'],
+          ].map(
+            ([value, label]) =>
+              html`<option value="${value}" ${d.filter === value ? html`selected` : empty}>${label}</option>`,
+          )}
+        </select></label
+      ><button type="submit">Filter</button>
+    </form>
+    <p>
+      ${d.groups} / ${d.capacity} groups stored. ${d.capacity_dropped} reports dropped at storage capacity.
+      ${d.rate_dropped_today} reports rate-limited today. Counts describe reports received, not unique
+      attacks.
+    </p>
+    ${Number(d.groups) >= d.capacity ? html`<p role="alert">Storage capacity reached. New groups are not recorded. Manage this dedicated telemetry table through Dokploy.</p>` : empty}
+    <table>
+      <thead>
+        <tr>
+          <th>Last / first seen</th>
+          <th>Page</th>
+          <th>Violation</th>
+          <th>Blocked resource / source</th>
+          <th>Reports</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${d.records.map(
+          (r) =>
+            html`<tr>
+              <td><time>${r.last_seen}</time><br /><small>First: ${r.first_seen}</small></td>
+              <td>
+                <code>${r.page_path}</code><br /><small
+                  >${r.context === 'profile' ? 'Profile sandbox' : 'Document'} · received on release
+                  ${r.release || 'unavailable'}</small
+                >
+              </td>
+              <td>
+                <code>${r.directive}</code><br />${r.disposition === 'report' ? 'Report only' : 'Blocked'} ·
+                ${r.severity}
+              </td>
+              <td>
+                <code>${r.blocked_resource || '(unspecified)'}</code><br /><code>${r.source_file}</code
+                >${r.line_number ? html`<small> line ${r.line_number}, column ${r.column_number}</small>` : empty}
+              </td>
+              <td>${r.occurrences}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+    ${!d.records.length ? html`<p>No reports match this filter.</p>` : empty}
+    <nav>
+      ${d.page > 1 ? html`<a href="${pageLink(d.page - 1)}">Previous</a>` : empty} Page ${d.page}
+      ${d.page * 50 < d.count ? html`<a href="${pageLink(d.page + 1)}">Next</a>` : empty}
+    </nav>
+    <p>
+      Policies, nonces, code samples, URL queries, referrers, reporting-client IP addresses and user agents
+      are not stored. Collection is limited to 20,000 groups and never deletes historical records.
+    </p>`;
+}
+
 export const moderationPages = {
+  'mod-csp-reports': cspReports,
   'mod-content-source': contentSource,
   'mod-bots': botTools,
   'mod-dashboard': dashboard,
