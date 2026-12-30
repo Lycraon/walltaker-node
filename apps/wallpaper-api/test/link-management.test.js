@@ -48,7 +48,11 @@ test('link text preserves valid Unicode and uses explicit size limits on creatio
   const edited = normalizeSettings({ friends_only: true }, saved, 300);
   for (const [key, value] of Object.entries(strings)) assert.equal(edited[key], value);
   assert.equal(edited.friends_only, true);
-  assert.throws(() => normalizeSettings({ ...saved, terms: 'x'.repeat(4001) }, {}, 300), { status: 422 });
+  for (const char of ['x', '😀']) {
+    const terms = char.repeat(4000);
+    assert.equal(normalizeSettings({ ...saved, terms }, {}, 300).terms, terms);
+    assert.throws(() => normalizeSettings({ ...saved, terms: terms + char }, {}, 300), { status: 422 });
+  }
   assert.throws(() => normalizeSettings({ ...saved, theme: 'x'.repeat(256) }, {}, 300), { status: 422 });
 });
 

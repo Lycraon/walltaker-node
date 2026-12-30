@@ -1,3 +1,4 @@
+import { LIMITS } from '../../../shared/user-content.mjs';
 import {
   html,
   empty,
@@ -579,7 +580,7 @@ export function form(v) {
         <p>Tell people about yourself! What do you like, what do you not like? Customize your link to fit you.</p>
         <div>
           <label for="link_terms" style="display: block">Description (Basic HTML supported)</label>
-          <textarea id="link_terms" name="link[terms]" cols="70" rows="5">${l.terms}</textarea>
+          <textarea id="link_terms" name="link[terms]" cols="70" rows="5" maxlength="${LIMITS.terms}">${l.terms}</textarea>
         </div>
         <div class="accent-block spaced">
           <div class="accent-block__charm">

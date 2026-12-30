@@ -442,7 +442,9 @@ test('eight-step wizard persists each choice, resumes, rejects stale steps and f
   for (const step of wizardSteps) {
     const show = await get('/links/12/wizard/' + step);
     assert.equal(show.status, 200, step);
-    assert.match(await show.text(), /wizard\.[a-f0-9]+\.css/);
+    const body = await show.text();
+    assert.match(body, /wizard\.[a-f0-9]+\.css/);
+    if (step === 'kinks') assert.match(body, /name="terms" aria-label="Link terms" maxlength="4000"/);
     if (step === 'orgasmic_conclusion') break;
     const choices = {
       intro: { gooner: 'false' },

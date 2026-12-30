@@ -110,3 +110,10 @@ The live browser script also checks actual Turbo forms, live comment delivery,
 all wizard pages, stylesheet cleanup and horizontal overflow at 1280/390 px.
 Live HTTP verification uses disposable accounts and checks resulting database
 rows; no production user account is modified.
+
+
+Wallpaper link descriptions retain basic HTML text formatting (including bold,
+italics, underline, lists, safe links and permitted text styles). Script handlers,
+embedded frames and arbitrary styles remain disallowed. New/Edit Link and the
+wizard use the same 4,000-character limit already enforced by the write service;
+HTML markup counts toward that source-text limit.

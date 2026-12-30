@@ -1,4 +1,5 @@
 // Native templates. Dialogue and choice labels preserve the original wizard pages.
+import { LIMITS } from '../../../shared/user-content.mjs';
 import { html, empty, hidden, button } from './html.js';
 import { card, errors } from './wallpaper.js';
 export const steps = ['intro', 'summon', 'control', 'kinks', 'gender', 'surprise', 'no_fun', 'orgasmic_conclusion'];
@@ -34,7 +35,7 @@ export function wizard(v) {
       : 'Please make sure your choices fit well on my device!');
   const termsForm = () =>
     html`<form method="post" action="${apply}" class="full-width">
-      ${hidden('authenticity_token', v.csrf)}<textarea name="terms" aria-label="Link terms" maxlength="255">
+      ${hidden('authenticity_token', v.csrf)}<textarea name="terms" aria-label="Link terms" maxlength="${LIMITS.terms}">
 ${v.choices?.terms ?? defaultTerms}</textarea
       ><button>I'm done!</button>
     </form>`;
