@@ -29,11 +29,8 @@ services:
       SECRET_KEY_BASE: node-proxy-test-secret
       E621_USER_AGENT: Walltaker-test (by test on e621)
   router:
-    image: nginx:stable-alpine
-    volumes:
-      - ../../../../infrastructure/network/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ../../../../infrastructure/network/nginx:/etc/nginx/walltaker:ro
-      - ../../../../infrastructure/network/nginx/15-trusted-proxies.sh:/docker-entrypoint.d/15-trusted-proxies.sh:ro
+    build:
+      context: ../../../../infrastructure/network/nginx
     depends_on: [node_web, wallpaper_api, e621_media, cable]
   test:
     image: node:24-alpine

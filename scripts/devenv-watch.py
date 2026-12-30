@@ -26,15 +26,15 @@ def action_for(path):
         return 'migrate'
     if path.startswith('apps/web/scripts/') and path.endswith('.js'):
         return 'restart_node_web'
-    if path.startswith('apps/router/'):
-        return 'reload_router'
+    if path.startswith('infrastructure/network/nginx/'):
+        return 'build_router'
     if path in {'scripts/devenv','scripts/compose','scripts/devenv-watch.py'}:
         return 'restart_watcher'
     return None
 
 def snapshot():
     paths=[ROOT/name for name in ['.env','.env.example','walltaker.env','docker-compose.yml','docker-compose-devenv.yml']]
-    for folder in ['apps','db','scripts']:
+    for folder in ['apps','db','scripts','infrastructure']:
         for parent,dirs,files in os.walk(ROOT/folder):
             dirs[:]=[name for name in dirs if name not in {'.git','node_modules','tmp','dist','log','vendor','__pycache__'}]
             paths.extend(Path(parent)/name for name in files)
@@ -50,6 +50,8 @@ def run(*args):
 
 def apply_changes(paths):
     actions={action_for(path) for path in paths}
+    if 'build_router' in actions:
+        run('build','router')
     builds={'build_media':('apps/e621-media/Dockerfile','walltaker-e621_media','apps/e621-media',192),
             'build_api':('apps/wallpaper-api/Dockerfile','walltaker-wallpaper_api','apps',192),
             'build_accounts':('apps/accounts/Dockerfile','walltaker-accounts','apps/accounts',192),
@@ -68,9 +70,8 @@ def apply_changes(paths):
         for action,service in [('build_media','e621_media'),('build_api','wallpaper_api'),('build_accounts','accounts'),('build_node_web','node_web'),('build_cable','cable')]:
             if action in actions or service=='node_web' and 'restart_node_web' in actions:
                 run('up','-d','--no-deps','--force-recreate',service)
-        if 'reload_router' in actions:
-            run('exec','-T','router','nginx','-t')
-            run('exec','-T','router','nginx','-s','reload')
+        if 'build_router' in actions:
+            run('up','-d','--no-deps','--force-recreate','router')
     return 'restart_watcher' in actions
 
 def main():

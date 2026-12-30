@@ -24,10 +24,11 @@ visitor [optionally through Cloudflare]
 Traefik's address on `dokploy-network` was `10.240.1.6`; the router's was
 `10.240.1.7`. Dokploy routing labels target **router port 8080**, not a Node
 service. The router additionally joins the project's frontend network. The
-running Nginx config is mounted from Dokploy's **Files** directory, not directly
-from this checkout. Updating only the checked-in `default.conf` will therefore
-not update that deployment. The web/API containers also have local build
-overrides; inspect the effective Compose configuration before a rollout.
+Nginx config at that audit was mounted from Dokploy's **Files** directory rather
+than directly from this checkout. Those legacy overrides must be removed when
+adopting the packaged router described below; a mount can hide configuration
+inside an image. The web/API containers also had local build overrides; inspect
+the effective Compose configuration before a rollout.
 
 For `devenv.playctrl.me`, DNS resolved outside Cloudflare's published ranges at
 audit time. In 300 sampled router access lines, all socket peers were Traefik;
@@ -59,12 +60,12 @@ with real Nginx and Traefik in the isolated integration tests below.
    including IPv6 `/128` addresses. Do not trust the entire shared Dokploy
    network. If a bridge/NAT or another proxy is observed instead, establish its
    sanitization and source-address guarantees before adding its exact address.
-4. Use the updated Compose router mounts: `default.conf`, the whole Nginx
-   support directory at `/etc/nginx/walltaker`, and the executable
-   `15-trusted-proxies.sh` at `/docker-entrypoint.d/15-trusted-proxies.sh`.
-   Remove/replace the old Dokploy Files mount so it cannot shadow the updated
-   config. Preserve executable mode on the script. Nginx must start through the
-   official image entrypoint, which generates its trust config before startup.
+4. Build the router image from `infrastructure/network/nginx`. Configuration,
+   the Cloudflare ranges and the executable startup script are packaged into
+   that image and validated at build time. Remove old router configuration
+   mounts from Dokploy patches/File Mounts so they cannot shadow those files.
+   Nginx must start through the official image entrypoint, which generates its
+   trust config using this deployment's environment before startup.
 5. Apply the Compose `ingress` network and all three application settings
    together. Nginx has the reserved `WALLTAKER_ROUTER_IP` address; web, API and
    cable trust **only that `/32`**, not the subnet. They share this network with
@@ -91,6 +92,58 @@ with real Nginx and Traefik in the isolated integration tests below.
 The repository does not restart or reconfigure the shared live Traefik service
 as part of applying code changes. Perform the configuration rollout with the
 application upgrade, after reviewing the effective deployment settings.
+
+## Router configuration survives Dokploy deployments
+
+The router no longer bind-mounts its configuration from the Git checkout.
+Dokploy can replace that checkout while keeping an unchanged container running,
+leaving the container's old directory mount empty. This can produce
+`open() "/etc/nginx/walltaker/proxy-headers.conf" failed` on `nginx -t` even
+though Nginx is still serving its previous in-memory configuration. Restarting
+without restoring the files can take the router offline.
+
+The router image contains `default.conf`, `proxy-headers.conf`, the reviewed
+Cloudflare ranges and an executable `15-trusted-proxies.sh`. A build validates
+the Nginx configuration without depending on backend services. Each container
+start regenerates the trust file from `WALLTAKER_INGRESS_PROXY_CIDRS`. It is not
+baked with another deployment's trusted peer. Runtime needs no source checkout,
+configuration bind mount or external download. Configuration edits rebuild the
+image; the local preview watcher also rebuilds before recreating the router.
+
+For production using the repository's `docker-compose.yml`, deploy the updated
+commit normally. Compose builds the router image and replaces the old container.
+If production has a Dokploy Compose patch, update only its router service to use:
+
+```yaml
+services:
+  router:
+    build:
+      context: ./infrastructure/network/nginx
+    environment:
+      WALLTAKER_INGRESS_PROXY_CIDRS: ${WALLTAKER_INGRESS_PROXY_CIDRS:-}
+```
+
+Preserve the router's existing ports, networks and dependencies. Remove a stale
+`image: nginx:stable-alpine` override and all router mounts targeting
+`/etc/nginx/conf.d/default.conf`, `/etc/nginx/walltaker` (including individual
+files below it), `/docker-entrypoint.d/15-trusted-proxies.sh`, or the generated
+`/etc/nginx/walltaker-trusted-proxies.conf`. Also remove custom startup overrides
+that bypass the official entrypoint. The snippet assumes the Compose file is at
+the Git repository root; adjust its build context if the patch relocates it.
+Dokploy patches and File Mounts are outside Git and must be reviewed separately.
+
+Keep the verified Traefik CIDR on the deployment running `router`. Separate
+database/Redis infrastructure deployments do not need it. No new environment
+variables or database migrations are introduced. Database/Redis services,
+volumes, historical visit IPs, and forensic records are unaffected by this fix.
+
+After deployment, open `/bin/sh` in `router` and run `nginx -t`, then verify
+`/etc/nginx/walltaker-trusted-proxies.conf` includes the configured Traefik peer.
+Keep the domain pointed at `router:8080`, and retain the Cloudflare trusted
+forwarding settings in Traefik. Test a fresh login and compare only the newly
+created visit with the testing browser's public address. Image packaging fixes
+missing configuration files; a different production proxy topology can still
+require separate forwarding diagnosis.
 
 ## How identity is established
 
@@ -164,6 +217,7 @@ node --test test/network/client-ip.test.js apps/wallpaper-api/test/app.test.js \
   apps/wallpaper-api/test/realtime.test.js apps/cable/test/gateway.test.js
 npx tsx --tsconfig apps/web/tsconfig.test.json --test apps/web/test/web.test.js
 scripts/test-proxies
+WALLTAKER_TEST_DOCKER_ROUTER=1 python3 -m unittest discover -s test/network -p '*_test.py'
 ```
 
 The proxy test uses disposable internal Docker networks, no host ports, an echo

@@ -52,11 +52,11 @@ class PreviewWatcherTest(unittest.TestCase):
         self.assertIn('--memory=192m',build.call_args.args[0]);run.assert_called_once_with('up','-d','--no-deps','--force-recreate','cable')
         self.assertIsNone(watcher.action_for('apps/cable/README.md'))
     @patch.object(watcher,'run')
-    def test_router_is_validated_before_reload(self,run):
-        watcher.apply_changes(['apps/router/default.conf'])
-        self.assertEqual([call('exec','-T','router','nginx','-t'),call('exec','-T','router','nginx','-s','reload')],run.call_args_list)
+    def test_router_configuration_rebuilds_image_before_recreation(self,run):
+        watcher.apply_changes(['infrastructure/network/nginx/proxy-headers.conf'])
+        self.assertEqual([call('build','router'),call('up','-d','--no-deps','--force-recreate','router')],run.call_args_list)
     @patch.object(watcher,'run',side_effect=subprocess.CalledProcessError(1,'nginx'))
-    def test_invalid_router_config_is_not_reloaded(self,run):
-        with self.assertRaises(subprocess.CalledProcessError):watcher.apply_changes(['apps/router/default.conf'])
+    def test_invalid_router_build_does_not_replace_running_container(self,run):
+        with self.assertRaises(subprocess.CalledProcessError):watcher.apply_changes(['infrastructure/network/nginx/default.conf'])
         run.assert_called_once()
 if __name__=='__main__':unittest.main()
