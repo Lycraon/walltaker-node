@@ -25,18 +25,21 @@ const post = (id, ext = 'jpg', url = `https://static1.e621.net/data/test/${id}.$
   description: 'A wallpaper',
 });
 
-function store() {
+function store(now = () => 0) {
   return {
     data: new Map(),
+    expires: new Map(),
     writes: [],
     pauses: [],
     slots: 0,
     async get(key) {
+      if (this.expires.has(key) && this.expires.get(key) <= now()) this.data.delete(key);
       return this.data.get(key) ?? null;
     },
     async set(key, value, ttl) {
       this.writes.push({ key, value, ttl });
       this.data.set(key, value);
+      this.expires.set(key, now() + ttl * 1000);
     },
     async takeSlot() {
       this.slots++;
@@ -144,39 +147,132 @@ test('numbered search counts the full policy query, clamps to the last page, and
   const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async (url) => {
     const parsed = new URL(url);
     calls.push(parsed);
-    return Response.json(parsed.pathname === '/posts/count.json' ? { count: 45, capped: false } : [post(1)]);
+    return Response.json(parsed.pathname === '/posts/count.json'
+      ? { count: 45, capped: false } : Array.from({ length: 45 }, (_, i) => post(i + 1)));
   } });
   const input = { tags: 'forest order:score', page: 750, limit: 15, policy: { ...policy, theme: 'trees', min_score: 50 } };
   const result = await service.search_page(input);
   assert.equal(result.page, 3);
   assert.equal(result.totalPages, 3);
-  assert.equal(result.posts[0].id, 1);
+  assert.deepEqual(result.posts.map((p) => p.id), Array.from({ length: 15 }, (_, i) => i + 31));
   assert.equal(calls[0].pathname, '/posts/count.json');
   assert.equal(calls[0].searchParams.get('tags'), calls[1].searchParams.get('tags'));
   assert.match(calls[0].searchParams.get('tags'), /trees.*score:>50.*-animated/);
-  assert.equal(calls[1].searchParams.get('page'), '3');
+  assert.equal(calls[1].searchParams.get('page'), '1');
+  assert.equal(calls[1].searchParams.get('limit'), '150');
   assert.equal(calls[1].searchParams.has('after'), false);
   await service.search_page({ ...input, page: 1 });
-  assert.equal(calls.filter((url) => url.pathname === '/posts/count.json').length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('numbered search handles empty, partial, capped and malformed counts', async () => {
   for (const [count, expected] of [[0, 1], [1, 1], [15, 1], [16, 2], [100000, 750]]) {
     const service = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async (url) => {
-      if (new URL(url).pathname === '/posts/count.json') return Response.json({ count, capped: count > 10000 });
+      const parsed = new URL(url);
+      if (parsed.pathname === '/posts/count.json') return Response.json({ count, capped: count > 10000 });
       assert.notEqual(count, 0, 'Empty searches must not request posts');
-      return Response.json([post(1)]);
+      const limit = Number(parsed.searchParams.get('limit'));
+      const offset = (Number(parsed.searchParams.get('page')) - 1) * limit;
+      return Response.json(Array.from({ length: Math.min(limit, count - offset) }, (_, i) => post(offset + i + 1)));
     } });
     const result = await service.search_page({ tags: 'cat', page: 750, limit: 15 });
     assert.equal(result.page, expected);
     assert.equal(result.totalPages, expected);
-    assert.equal(result.posts.length, count ? 1 : 0);
+    assert.equal(result.posts.length, count ? Math.min(15, count - (expected - 1) * 15) : 0);
   }
   for (const body of [{ count: -1, capped: false }, { count: '1', capped: false }, { count: 1 }, []]) {
     const cache = store();
     const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async () => Response.json(body) });
     await assert.rejects(service.search_page({ tags: 'cat', page: 1 }), { status: 503 });
     assert.equal(cache.writes.length, 0);
+  }
+});
+
+function numberedSearch(posts, cache = store()) {
+  const calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    if (parsed.pathname === '/posts/count.json') return Response.json({ count: posts.length, capped: false });
+    const limit = Number(parsed.searchParams.get('limit'));
+    const offset = (Number(parsed.searchParams.get('page')) - 1) * limit;
+    return Response.json(posts.slice(offset, offset + limit));
+  } });
+  return { service, calls, cache };
+}
+
+test('numbered pages reuse batches across page sizes, sort orders, backward navigation and blacklists', async () => {
+  const posts = Array.from({ length: 300 }, (_, i) => post(i + 1));
+  for (const tags of ['forest', 'forest order:score', 'forest order:random randseed:123']) {
+    const { service, calls } = numberedSearch(posts);
+    const input = { tags, limit: 15, policy };
+    const [first, filtered] = await Promise.all([
+      service.search_page(input),
+      service.search_page({ ...input, policy: { ...policy, blacklist: 'beach' } }),
+    ]);
+    assert.deepEqual(first.posts, filtered.posts);
+    assert.equal(calls.length, 2, 'Concurrent search modes must share the cold batch request');
+    const received = [];
+    for (let page = 1; page <= 20; page++) {
+      const result = await service.search_page({ ...input, page });
+      assert.equal(result.page, page);
+      assert.equal(result.totalPages, 20);
+      received.push(...result.posts.map((p) => p.id));
+    }
+    assert.deepEqual(received, posts.map((p) => p.id));
+    const back = await service.search_page({ ...input, page: 10 });
+    assert.deepEqual(back.posts.map((p) => p.id), posts.slice(135, 150).map((p) => p.id));
+    const crossed = await service.search_page({ ...input, page: 3, limit: 64 });
+    assert.deepEqual(crossed.posts.map((p) => p.id), posts.slice(128, 192).map((p) => p.id));
+    assert.deepEqual(filtered.posts.map((p) => p.id), posts.slice(0, 15).map((p) => p.id));
+    assert.equal(calls.length, 3, 'One count and two shared batches must serve all pages');
+    assert.deepEqual(calls.filter((url) => url.pathname === '/posts.json').map((url) => [
+      url.searchParams.get('page'), url.searchParams.get('limit'),
+    ]), [['1', '150'], ['2', '150']]);
+    assert.ok(calls.every((url) => url.searchParams.get('tags').startsWith(tags)));
+  }
+});
+
+test('numbered pages slice the last partial batch and keep media filtering on cached results', async () => {
+  const posts = Array.from({ length: 200 }, (_, i) => post(i + 1, i === 1 ? 'gif' : 'jpg'));
+  const { service, calls } = numberedSearch(posts);
+  const input = { tags: 'forest', limit: 64, policy };
+  const first = await service.search_page(input);
+  assert.deepEqual(first.posts.map((p) => p.id), posts.slice(0, 64).filter((p) => p.id !== 2).map((p) => p.id));
+  assert.deepEqual((await service.search_page(input)).posts, first.posts);
+  const last = await service.search_page({ ...input, page: 750 });
+  assert.equal(last.page, 4);
+  assert.equal(last.totalPages, 4);
+  assert.deepEqual(last.posts.map((p) => p.id), posts.slice(192).map((p) => p.id));
+  assert.equal(calls.length, 3);
+});
+
+test('positive counts and shared batches survive a minute and expire after 45 minutes', async () => {
+  let time = 0;
+  const cache = store(() => time);
+  const { service, calls } = numberedSearch(Array.from({ length: 150 }, (_, i) => post(i + 1)), cache);
+  const input = { tags: 'forest', policy };
+  await service.search_page(input);
+  time = 61000;
+  await service.search_page({ ...input, page: 2 });
+  assert.equal(calls.length, 2, 'A cached page must not need a count refresh after one minute');
+  time = 2700000;
+  await service.search_page({ ...input, page: 3 });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(cache.writes.map((row) => row.ttl), [2700, 2700, 2700, 2700]);
+});
+
+test('empty and random counts expire after one minute', async () => {
+  for (const [tags, posts] of [['empty', []], ['order:random randseed:123', [post(1)]]]) {
+    let time = 0;
+    const { service, calls, cache } = numberedSearch(posts, store(() => time));
+    await service.search_page({ tags });
+    await service.search_page({ tags });
+    assert.equal(calls.length, posts.length ? 2 : 1);
+    assert.ok(cache.writes.every((row) => row.ttl === 60));
+    time = 60000;
+    await service.search_page({ tags });
+    assert.equal(calls.length, posts.length ? 4 : 2);
   }
 });
 

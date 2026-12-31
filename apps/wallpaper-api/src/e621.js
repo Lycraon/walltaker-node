@@ -116,6 +116,21 @@ export function createE621Service({
     if (!Array.isArray(posts)) throw new E621Unavailable();
     return posts;
   };
+  const numberedPosts = async (query, page) => {
+    // UI pages may cross a batch boundary when their size does not divide 150.
+    // Slice before filtering so numbered pages retain their upstream positions.
+    const start = (page - 1) * query.limit, end = start + query.limit;
+    const posts = [];
+    for (let position = start; position < end;) {
+      const batchPage = Math.floor(position / BATCH_SIZE) + 1;
+      const base = (batchPage - 1) * BATCH_SIZE;
+      const items = await batch({ ...query, page: String(batchPage), limit: BATCH_SIZE });
+      posts.push(...items.slice(position - base, Math.min(end - base, BATCH_SIZE)));
+      if (items.length < BATCH_SIZE) break;
+      position = base + BATCH_SIZE;
+    }
+    return filterPosts(posts, query.videos);
+  };
   const scan = async (query, blocked, start = 0, backwards = false) => {
     // Positions count upstream posts, including those hidden by the blacklist.
     // Reusing numbered batches preserves sort order and unused cached results.
@@ -217,14 +232,17 @@ export function createE621Service({
           const body = await request('/posts/count.json?' + new URLSearchParams({ tags: query.tags }));
           if (!Number.isSafeInteger(body?.count) || body.count < 0 || typeof body.capped !== 'boolean')
             throw new E621Unavailable();
-          await store.set(keyFor(['count', query.tags]), body.count, 60);
+          // Keep positive counts as long as the result batches they describe.
+          // Empty and random searches retain a short lifetime.
+          await store.set(keyFor(['count', query.tags]), body.count,
+            !body.count || /order:random/i.test(query.tags) ? 60 : 2700);
           return body.count;
         });
         if (!Number.isSafeInteger(count) || count < 0) throw new E621Unavailable();
         // Numbered e621 pages stop at 750; cursor pagination ignores sort order.
         const totalPages = Math.max(1, Math.min(750, Math.ceil(count / query.limit)));
         const page = Math.min(input.cursor ? 1 : input.page || 1, totalPages);
-        const posts = count ? await search({ ...input, page }) : [];
+        const posts = count ? await numberedPosts(query, page) : [];
         return { posts, page, totalPages };
       });
     },
