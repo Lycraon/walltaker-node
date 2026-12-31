@@ -133,7 +133,7 @@ function communityFilter(v, mine) {
 }
 export function community(v) {
   return html`<turbo-frame id="link_lists"
-    >${tools(html`<a href="/browse">Back to browse</a>`, v.mine ? communityFilter(v, false) : v.user ? communityFilter(v, true) : empty)}
+    >${tools(html`<a href="/browse" data-turbo-frame="_top">Back to browse</a>`, v.mine ? communityFilter(v, false) : v.user ? communityFilter(v, true) : empty)}
     <h2>
       ${icon('documents', 'big')} Browse by ${v.mine ? 'my Kinks' : 'Kink'}<small
         >Links grouped by profile kinks of the link's user. This list doesn't take into account theme tags!</small

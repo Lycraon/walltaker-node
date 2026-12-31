@@ -477,6 +477,46 @@ test('profile, editor, style and interest pages all render with the Rails fallba
     assert.doesNotMatch(body, /undefined/);
   }
 });
+test('Back to browse leaves the interests frame while its filters remain in the frame',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { get, router } = await fixture(t);
+    router.add('GET', '/browse', ctx => ctx.send(200, '<!doctype html><h1>Browse destination</h1>', {
+      'content-type': 'text/html; charset=utf-8',
+    }));
+    const base = new URL((await get('/link_lists')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const filtered of [false, true]) {
+      await page.goto(base + '/link_lists');
+      if (filtered) {
+        const filtering = page.waitForResponse(response =>
+          new URL(response.url()).pathname === '/link_lists' && new URL(response.url()).searchParams.get('filter') === 'mine');
+        await page.getByRole('button', { name: 'Just my kinks', exact: true }).click();
+        const response = await filtering;
+        assert.equal((await response.request().allHeaders())['turbo-frame'], 'link_lists');
+        await page.getByRole('button', { name: 'All kinks', exact: true }).waitFor();
+        assert.equal(page.url(), base + '/link_lists');
+      }
+      const navigating = page.waitForResponse(response => new URL(response.url()).pathname === '/browse');
+      await page.getByRole('link', { name: 'Back to browse', exact: true }).click();
+      const response = await navigating;
+      assert.equal(response.status(), 200);
+      assert.equal((await response.request().allHeaders())['turbo-frame'], undefined,
+        'Back to browse must leave the link_lists frame');
+      await page.waitForURL(base + '/browse');
+      await page.getByRole('heading', { name: 'Browse destination', exact: true }).waitFor();
+      assert.equal(await page.getByText('Content missing', { exact: true }).count(), 0);
+    }
+    assert.deepEqual(errors, []);
+  });
+
 test('custom profile content stays inside its document and report controls remain in the outer shell', async (t) => {
   const { get } = await fixture(t, { anonymous: true });
   const shell = await get('/users/Alice');
