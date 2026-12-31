@@ -151,7 +151,7 @@ export function index(v) {
             <h5>#6 Blacklist</h5>
             <p>
               A list of E621 tags that must NOT appear on wallpapers people submit.
-              <strong>Tags are separated by spaces or commas.</strong>
+              <strong>Tags are separated by spaces.</strong>
             </p>
             <blockquote>
               <strong>female feral feline</strong> will prevent any posts with females presenting characters, feral

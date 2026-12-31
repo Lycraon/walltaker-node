@@ -234,14 +234,6 @@ export function selector(v, l) {
         </div>
       </dialog>
       ${linkFlashes(v)}
-      ${
-        (l.blacklist || '').split(/\s+/).filter(Boolean).length > 36
-          ? html` <div class="accent-block accent-block--warning spaced">
-              <div class="accent-block__charm">${icon('warning')} Link has long blacklist.</div>
-              <p>Some searches may fail! You'll have to search with a lower number of tags.</p>
-            </div>`
-          : empty
-      }
       <p>Enter some e621 tags, click search, then click any post to set ${owner(v, l)?.username}'s wallpaper.</p>
       ${l.theme ? html`<p class="subdued">The theme tag <strong>${icon('pricetag-outline')} ${l.theme}</strong> is being automatically applied.</p>` : empty}
       ${ability(v, l, 'can_show_videos') ? html`<p class="subdued">You can select <strong>${icon('videocam', 'video-icon')} videos</strong> on this link.</p>` : empty}
@@ -260,7 +252,7 @@ export function selector(v, l) {
           </div>
           <div><input type="submit" name="commit" value="Update Link" /></div>
           ${l.theme ? html`<p class="subdued center">The theme tag <strong>${icon('pricetag-outline')} ${l.theme}</strong> must be present.</p>` : empty}
-          ${v.searchSuffix ? html`<a href="https://e621.net/posts?tags=${encodeURIComponent(v.searchSuffix)}" target="_blank" rel="noopener" class="no-underline">Browse E621 with this blacklist ${icon('arrow-forward')}</a>` : html`<p class="subdued">Search is temporarily unavailable. Please try again shortly.</p>`}
+          ${v.searchSuffix ? html`<a href="https://e621.net/posts?tags=${encodeURIComponent(v.searchSuffix)}" target="_blank" rel="noopener" class="no-underline">Browse E621 (this link’s blacklist applies only in Walltaker) ${icon('arrow-forward')}</a>` : html`<p class="subdued">Search is temporarily unavailable. Please try again shortly.</p>`}
         </form>
         <figure class="half-page-break">
           <img src="${v.asset('images/e621postid.gif')}" alt="Finding the e621 post ID" />
@@ -357,7 +349,6 @@ export function show(v) {
     master = v.users.get(String(masterEdge?.master_id));
   const restricted = ability(v, l, 'is_master_only') && String(masterEdge?.master_id) !== String(v.user?.id),
     packProperty = ability(v, l, 'is_master_only') && master;
-  const blacklistCount = (l.blacklist || '').split(/\s+/).filter(Boolean).length;
   const forkCount = (v.graph.fork_counts || []).find((f) => String(f.link_id) === String(l.id))?.count || 0;
   return html` <div data-controller="presence" data-presence-id-value="${l.id}"></div>
     ${
@@ -402,24 +393,6 @@ export function show(v) {
           )
     }
     ${card(v, l)}
-    ${
-      isOwn && blacklistCount > 36
-        ? html` <div class="accent-block accent-block--warning spaced">
-            ${icon('warning', 'scare-charm')}
-            <div class="accent-block__charm">${icon('warning')} Configuration warning</div>
-            <p>
-              Your link has a really long blacklist! I know I ask that you fill out your blacklist as fully as you can,
-              but we can only make requests to e621 with a maximum number of tags. Your link still works, this is just a
-              warning.
-            </p>
-            <br />
-            <p>
-              ${blacklistCount} blacklist tags ${l.theme ? '+ 1 theme tag' : ''} = only
-              ${plural(45 - (blacklistCount + (l.theme ? 1 : 0)), 'tag')} a user can search with.
-            </p>
-          </div>`
-        : empty
-    }
     ${
       latest(v, l) && Date.now() - new Date(latest(v, l).created_at) < 120000
         ? html`<div class="accent-block">
@@ -635,8 +608,9 @@ export function form(v) {
           the most important settings for avoiding shock content.
         </p>
         <div>
-          <label for="link_blacklist" style="display: block">Blacklist (same format as e621.net)</label>
+          <label for="link_blacklist" style="display: block">Blacklist</label>
           <input type="text" id="link_blacklist" name="link[blacklist]" value="${l.blacklist}" />
+          <p class="subdued">Separate tags with spaces. Wildcards, rating: and type: entries are supported. Your blacklist does not use up search tags.</p>
         </div>
         <div class="link--form--min_score" data-controller="range">
           <label for="link_min_score">${icon('shield-outline')} Minimum score</label>
@@ -1011,12 +985,17 @@ export function e621Results(v) {
     ...(v.link ? { link: v.link.id, ...v.filters, random_seed: v.randomSeed } : { message_thread: v.thread_id }),
   };
   const pageLink = (page) => queryURL('/porn_search/search', { ...base, page_number: page });
+  const cursorLink = (cursor, page) => queryURL('/porn_search/search', { ...base, search_cursor: cursor, page_number: page });
   const totalPages = v.totalPages || 1;
   const firstPage = Math.max(1, v.pageNumber - 2),
     lastPage = Math.min(totalPages, v.pageNumber + 2);
   const pageSelector = () => html`<div class="pornsearch_results__buttons">
     ${
-      v.link
+      v.pagination
+        ? html`${nav('back', cursorLink(v.pagination.previousCursor, v.pageNumber - 1), !!v.pagination.previousCursor)}
+          <div class="e621-pages" role="navigation" aria-label="Search result pages"><span class="e621-pages__current" aria-current="page">${v.pageNumber}</span></div>
+          ${nav('next', cursorLink(v.pagination.nextCursor, v.pageNumber + 1), !!v.pagination.nextCursor)}`
+        : v.link
         ? html`${nav('back', pageLink(v.pageNumber - 1), v.pageNumber > 1)}
       <div class="e621-pages" role="navigation" aria-label="Search result pages">
         <span class="e621-pages__side e621-pages__side--left">${firstPage > 1 ? html`<span>…</span>` : empty}${Array.from({ length: v.pageNumber - firstPage }, (_, i) => html`<a href="${pageLink(firstPage + i)}">${firstPage + i}</a>`)}</span>
@@ -1027,7 +1006,7 @@ export function e621Results(v) {
     }
   </div>`;
   return html`<turbo-frame id="pornsearch_results" ${v.link ? html`data-porn-search-target="results"` : empty}
-    >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber })}"></template>` : empty}${
+    >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber, ...(v.pagination?.cursor ? { search_cursor: v.pagination.cursor } : {}) })}"></template>` : empty}${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
         : v.posts.length
@@ -1059,6 +1038,10 @@ export function e621Results(v) {
               </div>`
                   : empty
               }`
+          : v.pagination
+            ? html`${pageSelector()}<p>${v.pagination.scanLimited
+              ? 'No allowed posts were found in this batch. Continue to check more results.'
+              : 'No allowed posts were found. Try different search tags or go back to earlier results.'}</p>`
           : html`<p>
               <strong>Sorry</strong>
               ${v.link ? (v.link.theme ? html`that search may not have returned any results that match the theme tag (${v.link.theme}) that the link owner chose. Search with an empty tag list to see all theme-matching posts.` : html`that search returned nothing. This search obeys the e621 global blacklist, and also has some light filtering to prevent easy abuse.`) : html`that search did not return any results.`}

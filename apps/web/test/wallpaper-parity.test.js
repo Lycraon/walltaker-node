@@ -326,7 +326,10 @@ test('e621 uses original search field selectors, nested styled kink chips, stars
   assert.ok(String(kinkTools(v)).includes('id="kink_list"'));
   v.graph.abilities = [{ link_id: 12, ability: 'can_show_videos' }];
   const configured = { ...link, blacklist: Array.from({ length: 37 }, (_, i) => 'tag_' + i).join(' ') };
-  for (const paragraph of copy.pornSelector) assert.ok(text(selector(v, configured)).includes(paragraph), paragraph);
+  for (const paragraph of copy.pornSelector.filter((p) => !p.startsWith('Some searches may fail!')))
+    assert.ok(text(selector(v, configured)).includes(paragraph), paragraph);
+  assert.doesNotMatch(String(selector(v, configured)), /Link has long blacklist|Some searches may fail/);
+  assert.doesNotMatch(String(show(view({ link: configured }))), /Configuration warning|only.*tags a user can search/);
 });
 test('enabled profile kinks retain the edit/star/remove controls and card chip layout', () => {
   const v = view();

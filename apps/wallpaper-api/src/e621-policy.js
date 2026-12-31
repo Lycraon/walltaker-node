@@ -1,4 +1,5 @@
 import { CommandError } from './updates.js';
+import { validateBlacklist } from './e621-blacklist.js';
 
 export const validPostId = (id) =>
   (typeof id === 'string' || Number.isSafeInteger(id)) &&
@@ -31,7 +32,7 @@ export function buildSearch(input) {
   if (
     typeof policy !== 'object' ||
     Array.isArray(policy) ||
-    (policy.blacklist != null && (typeof policy.blacklist !== 'string' || policy.blacklist.length > 8192)) ||
+    (policy.blacklist != null && (typeof policy.blacklist !== 'string' || Array.from(policy.blacklist).length > 10000)) ||
     (policy.theme != null && (typeof policy.theme !== 'string' || policy.theme.length > 255)) ||
     (policy.min_score != null &&
       (!Number.isInteger(policy.min_score) || policy.min_score < 0 || policy.min_score > 300)) ||
@@ -43,18 +44,13 @@ export function buildSearch(input) {
   ) {
     throw new CommandError(422, 'Invalid search policy.');
   }
-  const blacklist = (policy.blacklist || '').toLowerCase().replace(/[^a-z_()\d: ]/g, '');
-  const denied = new Set(blacklist.split(/\s+/).filter(Boolean));
-  const query = [...new Set(tags.split(/\s+/).filter((tag) => tag && !denied.has(tag)))].join(' ');
+  // Each whitespace-separated entry blocks a tag independently. Preserve tag
+  // punctuation (for example male/male); these entries never enter the query.
+  const blacklist = [...new Set((policy.blacklist || '').toLowerCase().split(/\s+/).filter(Boolean)
+    .map((tag) => tag.replace(/^-+/, '')).filter(Boolean))].join(' ');
+  validateBlacklist(blacklist);
+  const query = [...new Set(tags.split(/\s+/).filter(Boolean))].join(' ');
   let suffix = '-flash ' + (policy.theme || '');
-  if (blacklist)
-    suffix +=
-      ' ' +
-      blacklist
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((tag) => '-' + tag)
-        .join(' ');
   if (policy.min_score) suffix += ' score:>' + policy.min_score;
   if (!policy.can_show_videos) suffix += ' -animated';
   if (policy.is_kink_aligned && !query.split(' ').some((tag) => policy.kinks.includes(tag))) {

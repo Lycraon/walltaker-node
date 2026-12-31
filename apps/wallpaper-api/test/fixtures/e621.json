@@ -33,10 +33,10 @@
       }
     },
     "expected": {
-      "tags": "foo -flash forest -blocked -gore score:>50 -animated",
+      "tags": "foo blocked -flash forest score:>50 -animated",
       "limit": 15,
       "page": null,
-      "suffix": "-flash forest -blocked -gore score:>50 -animated",
+      "suffix": "-flash forest score:>50 -animated",
       "blacklist": "blocked gore",
       "videos": false
     }
@@ -133,11 +133,11 @@
       }
     },
     "expected": {
-      "tags": "fox -flash  -malemale -gore -rating:e -script -animated",
+      "tags": "fox -flash  -animated",
       "limit": 150,
       "page": "b123",
-      "suffix": "-flash  -malemale -gore -rating:e -script -animated",
-      "blacklist": "malemale gore rating:e script",
+      "suffix": "-flash  -animated",
+      "blacklist": "male/male gore rating:e <script>",
       "videos": false
     }
   },

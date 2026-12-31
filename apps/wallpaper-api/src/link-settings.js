@@ -1,5 +1,6 @@
 import { userText } from './user-content.js';
 import { CommandError } from './updates.js';
+import { validateBlacklist } from './e621-blacklist.js';
 
 export class LinkValidationError extends CommandError {
   constructor(errors) {
@@ -93,6 +94,8 @@ export function normalizeSettings(attributes, previous, setCount) {
     try { userText(result[key], key === 'terms' ? 'terms' : key === 'blacklist' ? 'tags' : 'label'); }
     catch(error) { add(key, error.message); }
   }
+  try { validateBlacklist(result.blacklist); }
+  catch (error) { add('blacklist', error.message); }
   if (Object.keys(errors).length) throw new LinkValidationError(errors);
   return Object.fromEntries(settingFields.map((key) => [key, result[key]]));
 }
