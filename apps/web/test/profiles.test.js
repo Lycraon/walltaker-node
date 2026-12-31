@@ -2010,7 +2010,7 @@ test('the complete Ionicons collection loads locally and profile link icons reta
     assert.deepEqual(errors, []);
   });
 
-test('trusted icons and live card streams work across the profile boundary without exposing subscription tokens',
+test('trusted icons render locally and live card streams work across the profile boundary without exposing subscription tokens',
   {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t=>{
     const {chromium}=await import('playwright-core');
     const {state,get}=await fixture(t);
@@ -2021,24 +2021,52 @@ test('trusted icons and live card streams work across the profile boundary witho
     const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
     t.after(()=>browser.close());
     const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    const iconRequests = [], iconViolations = [];
+    page.on('request', request => {
+      if (/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/.test(request.url())) iconRequests.push(request.url());
+    });
+    await page.exposeFunction('recordIconViolation', uri => iconViolations.push(uri));
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', event => {
+      if (/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/.test(event.blockedURI)) window.recordIconViolation(event.blockedURI);
+    }));
     await page.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===base)return route.continue();
-      if(['api.iconify.design','api.simplesvg.com','api.unisvg.com'].includes(url.hostname))return route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({prefix:'mdi',icons:{'dog-service':{body:'<path d="M0 0h16v16H0z"/>',width:16,height:16}}})});
       return route.abort();
     });
     await page.goto(base+'/users/Alice');
     const host=page.frameLocator('iframe.profile-shell__document');
     const visual=host.frameLocator('iframe.profile-surface__frame');
     await visual.locator('.user-leash iconify-icon svg').waitFor();
+    const { mdiDogService, mdiDogSide } = await import('@mdi/js');
+    assert.equal(await visual.locator('.user-leash iconify-icon svg path').getAttribute('d'), mdiDogService);
+    assert.equal(await visual.locator('.user-leash iconify-icon svg').getAttribute('viewBox'), '0 0 24 24');
+    const parent=page.frames().find(frame=>frame.url().endsWith('/profile-document'));
+    await parent.evaluate(async () => {
+      const icon = document.createElement('iconify-icon');
+      icon.id = 'local-dog-side';
+      icon.setAttribute('icon', 'mdi:dog-side');
+      document.body.append(icon);
+      const missing = document.createElement('iconify-icon');
+      missing.setAttribute('icon', 'mdi:walltaker-unregistered-icon');
+      document.body.append(missing);
+      await new Promise(resolve => customElements.get('iconify-icon').loadIcons(
+        ['mdi:walltaker-unregistered-icon'], () => resolve(),
+      ));
+    });
+    await host.locator('#local-dog-side svg').waitFor();
+    assert.equal(await host.locator('#local-dog-side svg path').getAttribute('d'), mdiDogSide);
     assert.equal(await visual.locator('turbo-cable-stream-source').count(),0);
     assert.ok(await host.locator('[data-profile-streams] turbo-cable-stream-source').count()>0);
-    const parent=page.frames().find(frame=>frame.url().endsWith('/profile-document'));
-    await parent.evaluate(()=>window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><p>Live card refreshed</p><script>top.profileStreamExecuted=true</script><input name="authenticity_token" value="secret"></turbo-frame></template></turbo-stream>'));
+    await parent.evaluate(()=>window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><p>Live card refreshed</p><iconify-icon icon="mdi:dog-side"></iconify-icon><script>top.profileStreamExecuted=true</script><input name="authenticity_token" value="secret"></turbo-frame></template></turbo-stream>'));
     await visual.locator('turbo-frame#link_12').getByText('Live card refreshed').waitFor();
+    await visual.locator('turbo-frame#link_12 iconify-icon svg').waitFor();
+    assert.equal(await visual.locator('turbo-frame#link_12 iconify-icon svg path').getAttribute('d'), mdiDogSide);
     assert.equal(await visual.locator('.user-content #link_12').textContent(),'authored duplicate');
     assert.equal(await visual.locator('script,input[name=authenticity_token]').count(),0);
     assert.equal(await page.evaluate(()=>window.profileStreamExecuted),undefined);
+    assert.deepEqual(iconRequests, [], 'Iconify artwork must render without API requests');
+    assert.deepEqual(iconViolations, [], 'Iconify must not even attempt CSP-blocked API requests');
     assert.deepEqual(errors,[]);
   });
