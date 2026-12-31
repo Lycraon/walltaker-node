@@ -272,6 +272,43 @@ test('all wallpaper/search pages and lazy frames render natively without Rails',
   assert.match(full.headers.get('content-type'), /turbo-stream/);
   assert.match(await full.text(), /target="pornsearch_input"/);
 });
+test('Woogle result cards open the full link page outside the search results frame',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { get } = await fixture(t, { anonymous: true });
+    const base = new URL((await get('/search')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const directQuery of [false, true]) {
+      await page.goto(base + (directQuery ? '/search?q=forest' : '/search'));
+      if (!directQuery) {
+        await page.getByRole('textbox', { name: 'Search links', exact: true }).fill('forest');
+        const searched = page.waitForResponse(response => new URL(response.url()).pathname === '/search/query');
+        await page.getByRole('button', { name: 'Search Links', exact: true }).click();
+        const response = await searched;
+        assert.equal((await response.request().allHeaders())['turbo-frame'], 'link_search_results');
+        assert.equal(page.url(), base + '/search');
+      }
+      const card = page.locator('#link_search_results').getByRole('link', { name: 'Open link', exact: true });
+      await card.waitFor();
+      const opened = page.waitForResponse(response => new URL(response.url()).pathname === '/links/12');
+      await card.click();
+      const response = await opened;
+      assert.equal(response.status(), 200);
+      assert.equal((await response.request().allHeaders())['turbo-frame'], undefined,
+        'opening a result must navigate the whole page rather than request another search frame');
+      await page.waitForURL(base + '/links/12');
+      assert.equal(await page.getByText('Content missing', { exact: true }).count(), 0);
+    }
+    assert.deepEqual(errors, []);
+  });
+
 test('Try another link uses the authenticated identity and leaves HEAD/prefetch requests out of the cycle', async (t) => {
   const { state, get } = await fixture(t);
   for (const options of [{ method: 'HEAD' }, { headers: { purpose: 'prefetch' } }]) {
