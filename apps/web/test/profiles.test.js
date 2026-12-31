@@ -945,7 +945,7 @@ test(
       errors = [];
     page.setDefaultTimeout(10000);
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
     );
@@ -1940,6 +1940,86 @@ test('owner cards follow native profile scrolling and remain customizable while 
       await page.waitForLoadState();
       await visual.locator('#kink_21').waitFor();
     }
+    assert.deepEqual(errors, []);
+  });
+
+test('profile surfaces wait for their real document and recover after refresh and reconnect',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER, timeout: 30000 }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && /Error (?:connecting|disconnecting) controller/.test(message.text()))
+        errors.push(message.text());
+    });
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    await page.goto(base + '/users/Alice');
+    const host = page.frames().find(frame => frame.url().endsWith('/profile-document'));
+    await host.waitForFunction(() => {
+      const frame = document.querySelector('iframe.profile-surface__frame');
+      return window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content')?.surface;
+    });
+    const initial = await host.evaluate(async () => {
+      const source = document.querySelector('iframe.profile-surface__frame').getAttribute('srcdoc');
+      const container = document.createElement('section');
+      container.className = 'profile-surface-container';
+      container.setAttribute('data-profile-surface-container', '');
+      const frame = document.createElement('iframe');
+      frame.id = 'delayed-profile-surface';
+      frame.className = 'profile-content__frame profile-surface__frame';
+      frame.setAttribute('sandbox', 'allow-same-origin');
+      frame.setAttribute('data-controller', 'profile-content');
+      frame.setAttribute('data-profile-content-surface-value', 'true');
+      frame.setAttribute('data-action', 'load->profile-content#loaded');
+      const status = document.createElement('p');
+      status.setAttribute('data-profile-surface-status', '');
+      container.append(frame, status);
+      document.querySelector('main').append(container);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content');
+      return { source, initialized: !!controller.surface, hasLoadedDocument: !!controller.loadedDocument };
+    });
+    assert.equal(initial.initialized, false);
+    assert.equal(initial.hasLoadedDocument, false, 'the initial about:blank document must not initialize the surface');
+    assert.deepEqual(errors, []);
+    await host.evaluate(source => document.querySelector('#delayed-profile-surface').srcdoc = source, initial.source);
+    const ready = (fresh = false) => host.waitForFunction(needsFresh => {
+      const frame = document.querySelector('#delayed-profile-surface');
+      const surface = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content')?.surface;
+      return surface && !surface.disposed && surface.doc === frame.contentDocument && surface.chromeSpace?.isConnected &&
+        (!needsFresh || surface !== frame.surfaceBeforeRefresh);
+    }, fresh);
+    await ready();
+    const visual = page.frameLocator('iframe.profile-shell__document').frameLocator('#delayed-profile-surface');
+    await visual.locator('#kink_21').waitFor();
+    await visual.locator('ion-icon svg').first().waitFor({ state: 'attached' });
+    await host.evaluate(() => {
+      const frame = document.querySelector('#delayed-profile-surface');
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content');
+      const old = controller.surface;
+      controller.loaded();
+      if (controller.surface !== old) throw Error('Duplicate load replaced an initialized surface');
+      frame.surfaceBeforeRefresh = old;
+      frame.srcdoc = frame.getAttribute('srcdoc');
+    });
+    await ready(true);
+    await visual.locator('#kink_21').waitFor();
+    await host.evaluate(async () => {
+      const frame = document.querySelector('#delayed-profile-surface'), parent = frame.parentElement;
+      frame.remove();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      parent.prepend(frame);
+    });
+    await ready();
+    await visual.locator('#kink_21').waitFor();
     assert.deepEqual(errors, []);
   });
 

@@ -502,7 +502,7 @@ export default class ProfileSurface {
     await refreshProfileSurface(this.frame, this.refreshURL);
   }
   position() {
-    if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument) return;
+    if (this.disposed || !this.doc.defaultView || this.doc !== this.frame.contentDocument || !this.chromeSpace?.isConnected) return;
     // Never resize this iframe to its content: authored viewport units and
     // absolute decorations would then resize that content again indefinitely.
     const chromeHeight = Math.max(0, ...this.chrome.map(node => node.getBoundingClientRect().bottom + (this.chromeOffset || 0)));

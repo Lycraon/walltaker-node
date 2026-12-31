@@ -25,10 +25,7 @@ Styles/images/media under `app/assets` are ordinary build inputs.
 Audio/video support byte ranges. Old hashes remain readable during preview
 rebuilds. Root public files such as `/robots.txt`, `/favicon.ico` and the existing
 public CSS/help-image URLs use manifest-backed aliases with shorter caching.
-Ionicons and the Material Design icons used through Iconify are bundled locally.
-Iconify registers the two dog icons in `frontend/iconify.js`; new MDI icon names
-must be added there. Icon rendering does not require external API permissions.
-User-authored styles may still load external fonts under the profile CSP.
+Fonts and Ionicons retain their external providers.
 
 `src/broadcasts.js` renders an explicit allowlist of fragments using the same
 wallpaper, comment, message, notification, surrender and newsroom templates as
