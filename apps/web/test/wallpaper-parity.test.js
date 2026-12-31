@@ -387,6 +387,33 @@ test('profile and link kink hearts match the viewer’s list and follow any owne
   assert.doesNotMatch(String(ownProfile), /name="heart"/);
   assert.match(String(ownProfile), /action="\/kinks\/21\/star"/);
 });
+test('e621 omits unavailable media cards while retaining navigation and empty results', () => {
+  const available = { id: 1, file: { url: 'https://example.com/1.jpg' }, preview: { url: 'https://example.com/1.webp' } };
+  const hidden = { id: 2, file: { url: null }, preview: { url: null } };
+  const noPreview = { ...available, id: 3, preview: { url: null } };
+  const noOriginal = { ...available, id: 4, file: { url: null } };
+  for (const target of [link, null]) {
+    const v = view({ link: target, thread_id: 9, pageNumber: 1, totalPages: 2,
+      posts: [hidden, available, noPreview, noOriginal] });
+    const dom = parseDocument(String(e621Results(v)));
+    assert.deepEqual(elements(dom, (node) => node.name === 'img').map((node) => node.attribs.alt), ['Select post 1']);
+    assert.equal(elements(dom, (node) => node.name === 'form').length, 1);
+    assert.doesNotMatch(text(e621Results(v)), /Preview unavailable|Blacklisted/);
+
+    const emptyResult = String(e621Results({ ...v, posts: [hidden, noPreview, noOriginal] }));
+    assert.match(emptyResult, /that search (?:returned nothing|did not return any results)/);
+    assert.doesNotMatch(emptyResult, /<form|<img|Preview unavailable|Blacklisted/);
+    assert.match(emptyResult, /page_number=2/);
+    // Message searches must advance past the upstream results even when hidden.
+    if (!target) assert.match(emptyResult, /after=4/);
+  }
+  const filtered = String(e621Results(view({ posts: [hidden], pageNumber: 1,
+    pagination: { nextCursor: 'next', previousCursor: null, scanLimited: true } })));
+  assert.match(filtered, /No allowed posts were found in this batch/);
+  assert.match(filtered, /search_cursor=next/);
+  assert.doesNotMatch(filtered, /<form|<img|Preview unavailable|Blacklisted/);
+});
+
 test('e621 empty search results preserve the original theme/no-theme/thread wording', () => {
   for (const [target, expected] of [
     [

@@ -581,8 +581,17 @@ test('selection checks blacklists on cache hits without dropping explicit blocke
   assert.equal(calls.length, 1);
   assert.equal(calls[0].searchParams.get('limit'), '1');
   assert.equal(await service.select({ post_id: 123, policy: { ...policy, blacklist: 'rating:s' } }), null);
-  await service.search({ tags: 'forest', policy: { ...policy, blacklist: 'forest' } });
+  assert.deepEqual(await service.search({ tags: 'forest', policy: { ...policy, blacklist: 'forest' } }), []);
   assert.match(calls.at(-1).searchParams.get('tags'), /^forest /);
+});
+
+test('a required blacklisted search term stays in the upstream query and leaves no selectable results', async () => {
+  const { service, calls } = searchable([post(1), post(2)]);
+  const result = await service.search_page({ tags: 'forest canine', policy: { ...policy, blacklist: 'forest' } });
+  assert.deepEqual(result.posts, []);
+  assert.equal(result.nextCursor, null);
+  assert.match(calls[0].searchParams.get('tags'), /^forest canine /);
+  assert.doesNotMatch(calls[0].searchParams.get('tags'), /-forest/);
 });
 
 test('filtered pagination fills pages across batches and preserves score/random ordering and backward navigation', async () => {

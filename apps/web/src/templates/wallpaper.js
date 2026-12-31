@@ -979,6 +979,7 @@ export function kinkTools(v) {
   >`;
 }
 export function e621Results(v) {
+  const posts = v.posts.filter((post) => post.preview?.url && post.file?.url);
   const sentPostIds = new Set((v.sentPostIds || []).map(String));
   const base = {
     tags: v.tags,
@@ -1009,12 +1010,10 @@ export function e621Results(v) {
     >${v.link ? html`<template data-porn-search-target="query" data-search-state="${JSON.stringify({ ...base, page_number: v.pageNumber, ...(v.pagination?.cursor ? { search_cursor: v.pagination.cursor } : {}) })}"></template>` : empty}${
       v.unavailable
         ? html`<p role="alert">Search is temporarily unavailable. Please try again shortly.</p>`
-        : v.posts.length
+        : posts.length
           ? html`${pageSelector()}
               <div class="results">
-                ${v.posts.map((post) =>
-                  post.preview?.url
-                    ? html`<form
+                ${posts.map((post) => html`<form
                         class="button_to"
                         method="post"
                         action="${v.link ? linkPath(v.link) : '/porn_search/send_message_and_return/' + v.thread_id}"
@@ -1027,8 +1026,7 @@ export function e621Results(v) {
                           <img src="${v.media(post.preview.url)}" ${v.link && Number.isInteger(post.preview.width) && post.preview.width > 0 && Number.isInteger(post.preview.height) && post.preview.height > 0 ? html`width="${post.preview.width}" height="${post.preview.height}"` : empty} alt="Select post ${post.id}" />
                           ${v.link && sentPostIds.has(String(post.id)) ? sentBadge(v) : empty}
                         </button>
-                      </form>`
-                    : html`<strong>Blacklisted</strong>`,
+                      </form>`,
                 )}
               </div>${v.link ? pageSelector() : empty}${
                 v.link
@@ -1042,7 +1040,7 @@ export function e621Results(v) {
             ? html`${pageSelector()}<p>${v.pagination.scanLimited
               ? 'No allowed posts were found in this batch. Continue to check more results.'
               : 'No allowed posts were found. Try different search tags or go back to earlier results.'}</p>`
-          : html`<p>
+          : html`${(v.link && (v.pageNumber > 1 || totalPages > 1)) || (!v.link && v.posts.length) ? pageSelector() : empty}<p>
               <strong>Sorry</strong>
               ${v.link ? (v.link.theme ? html`that search may not have returned any results that match the theme tag (${v.link.theme}) that the link owner chose. Search with an empty tag list to see all theme-matching posts.` : html`that search returned nothing. This search obeys the e621 global blacklist, and also has some light filtering to prevent easy abuse.`) : html`that search did not return any results.`}
             </p>`
