@@ -2,7 +2,7 @@ http:
   routers:
     walltaker:
       rule: PathPrefix(`/`)
-      entryPoints: [web]
+      entryPoints: [web, stripped]
       service: walltaker
   services:
     walltaker:

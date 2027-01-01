@@ -28,6 +28,13 @@ entryPoints:
         - 2405:8100::/32
         - 2a06:98c0::/29
         - 2c0f:f248::/32
+  # Reproduce production: a proxy that drops the incoming XFF chain but still
+  # forwards Cloudflare's canonical header and appends its actual upstream IP.
+  stripped:
+    address: :8082
+    forwardedHeaders:
+      insecure: false
+      notAppendXForwardedFor: false
 providers:
   file:
     filename: /etc/traefik/routes.yml
