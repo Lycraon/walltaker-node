@@ -49,8 +49,5 @@
     "monaco-editor": "0.58.0",
     "postcss-value-parser": "4.2.0",
     "sanitize-html": "2.18.1"
-  },
-  "optionalDependencies": {
-    "@typescript/typescript-linux-x64": "7.0.2"
   }
 }
