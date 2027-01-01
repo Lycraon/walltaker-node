@@ -126,6 +126,17 @@ test('restored requests contain only search fields and use the current link', ()
     assert.equal(searchQuery(input), null);
 });
 
+test('filtered pagination cursors survive saved searches and malformed cursors are discarded', (t) => {
+  storage(t);
+  const cursor = 'a'.repeat(64) + ':150:f';
+  const query = searchQuery({ tags: 'forest', page_number: 2, search_cursor: cursor });
+  saveSearch(searchStorageKey, { ...searchFields, tags: 'forest' }, query);
+  assert.equal(readSavedSearch(searchStorageKey).query.search_cursor, cursor);
+  const url = new URL(savedSearchURL('12', query), 'https://example.test');
+  assert.equal(url.searchParams.get('search_cursor'), cursor);
+  assert.equal(searchQuery({ page_number: 1, search_cursor: 'invalid' }).search_cursor, undefined);
+});
+
 test('corrupt, unavailable and full browser storage does not break searching', (t) => {
   const data = storage(t);
   data.set('bad', 'not json');

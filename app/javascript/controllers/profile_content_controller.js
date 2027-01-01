@@ -10,21 +10,23 @@ export default class extends Controller {
     if (this.element.contentDocument?.readyState === 'complete') this.loaded();
   }
   loaded() {
-    this.observer?.disconnect();
     const body = this.element.contentDocument?.body;
     if (!body) return;
+    // A new iframe initially exposes a complete about:blank document, even
+    // before its srcdoc has been parsed. Wait for the trusted surface markup.
+    if (this.surfaceValue && !body.querySelector('[data-profile-chrome-space]')) return;
     if (this.loadedDocument === body.ownerDocument) {
       this.refreshAppearance();
       this.surface?.position();
       return;
     }
+    this.observer?.disconnect();
     this.clearCspReporting?.();
     this.clearCspReporting = observeProfileCsp(body.ownerDocument, this.element.ownerDocument);
     this.clearTextLinks?.();
     this.clearTextLinks = bindProfileTextLinks(body.ownerDocument, this.element.ownerDocument);
     this.surface?.disconnect();
     this.surface = null;
-    this.loadedDocument = body.ownerDocument;
     // A script-disabled sandbox suppresses native autoplay. The trusted parent
     // can start explicitly requested, muted media without enabling child scripts.
     for (const video of body.querySelectorAll('video[autoplay]')) {
@@ -39,6 +41,7 @@ export default class extends Controller {
       const restored = Number(this.element.dataset.profileRestoreScroll || 0);
       this.element.contentWindow.scrollTo(0, restored);
     }
+    this.loadedDocument = body.ownerDocument;
     this.refreshAppearance();
     this.headerObserver?.disconnect();
     const header = this.element.ownerDocument.querySelector('body > header');
@@ -53,8 +56,10 @@ export default class extends Controller {
       });
       this.headerObserver.observe(header, { childList: true, subtree: true });
     }
-    this.element.contentDocument.fonts?.ready.then(() => {
-      if (this.element.isConnected) this.refreshAppearance();
+    const document = body.ownerDocument;
+    document.fonts?.ready.then(() => {
+      if (this.element.isConnected && this.element.contentDocument === document && this.loadedDocument === document)
+        this.refreshAppearance();
     });
   }
   refreshAppearance() {
@@ -93,5 +98,7 @@ export default class extends Controller {
     this.surface?.disconnect();
     this.observer?.disconnect();
     this.clearAppearance?.();
+    this.surface = null;
+    this.loadedDocument = null;
   }
 }

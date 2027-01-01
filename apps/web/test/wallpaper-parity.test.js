@@ -326,7 +326,10 @@ test('e621 uses original search field selectors, nested styled kink chips, stars
   assert.ok(String(kinkTools(v)).includes('id="kink_list"'));
   v.graph.abilities = [{ link_id: 12, ability: 'can_show_videos' }];
   const configured = { ...link, blacklist: Array.from({ length: 37 }, (_, i) => 'tag_' + i).join(' ') };
-  for (const paragraph of copy.pornSelector) assert.ok(text(selector(v, configured)).includes(paragraph), paragraph);
+  for (const paragraph of copy.pornSelector.filter((p) => !p.startsWith('Some searches may fail!')))
+    assert.ok(text(selector(v, configured)).includes(paragraph), paragraph);
+  assert.doesNotMatch(String(selector(v, configured)), /Link has long blacklist|Some searches may fail/);
+  assert.doesNotMatch(String(show(view({ link: configured }))), /Configuration warning|only.*tags a user can search/);
 });
 test('enabled profile kinks retain the edit/star/remove controls and card chip layout', () => {
   const v = view();
@@ -384,6 +387,33 @@ test('profile and link kink hearts match the viewer’s list and follow any owne
   assert.doesNotMatch(String(ownProfile), /name="heart"/);
   assert.match(String(ownProfile), /action="\/kinks\/21\/star"/);
 });
+test('e621 omits unavailable media cards while retaining navigation and empty results', () => {
+  const available = { id: 1, file: { url: 'https://example.com/1.jpg' }, preview: { url: 'https://example.com/1.webp' } };
+  const hidden = { id: 2, file: { url: null }, preview: { url: null } };
+  const noPreview = { ...available, id: 3, preview: { url: null } };
+  const noOriginal = { ...available, id: 4, file: { url: null } };
+  for (const target of [link, null]) {
+    const v = view({ link: target, thread_id: 9, pageNumber: 1, totalPages: 2,
+      posts: [hidden, available, noPreview, noOriginal] });
+    const dom = parseDocument(String(e621Results(v)));
+    assert.deepEqual(elements(dom, (node) => node.name === 'img').map((node) => node.attribs.alt), ['Select post 1']);
+    assert.equal(elements(dom, (node) => node.name === 'form').length, 1);
+    assert.doesNotMatch(text(e621Results(v)), /Preview unavailable|Blacklisted/);
+
+    const emptyResult = String(e621Results({ ...v, posts: [hidden, noPreview, noOriginal] }));
+    assert.match(emptyResult, /that search (?:returned nothing|did not return any results)/);
+    assert.doesNotMatch(emptyResult, /<form|<img|Preview unavailable|Blacklisted/);
+    assert.match(emptyResult, /page_number=2/);
+    // Message searches must advance past the upstream results even when hidden.
+    if (!target) assert.match(emptyResult, /after=4/);
+  }
+  const filtered = String(e621Results(view({ posts: [hidden], pageNumber: 1,
+    pagination: { nextCursor: 'next', previousCursor: null, scanLimited: true } })));
+  assert.match(filtered, /No allowed posts were found in this batch/);
+  assert.match(filtered, /search_cursor=next/);
+  assert.doesNotMatch(filtered, /<form|<img|Preview unavailable|Blacklisted/);
+});
+
 test('e621 empty search results preserve the original theme/no-theme/thread wording', () => {
   for (const [target, expected] of [
     [

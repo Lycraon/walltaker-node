@@ -25,18 +25,21 @@ const post = (id, ext = 'jpg', url = `https://static1.e621.net/data/test/${id}.$
   description: 'A wallpaper',
 });
 
-function store() {
+function store(now = () => 0) {
   return {
     data: new Map(),
+    expires: new Map(),
     writes: [],
     pauses: [],
     slots: 0,
     async get(key) {
+      if (this.expires.has(key) && this.expires.get(key) <= now()) this.data.delete(key);
       return this.data.get(key) ?? null;
     },
     async set(key, value, ttl) {
       this.writes.push({ key, value, ttl });
       this.data.set(key, value);
+      this.expires.set(key, now() + ttl * 1000);
     },
     async takeSlot() {
       this.slots++;
@@ -48,7 +51,7 @@ function store() {
   };
 }
 
-test('Node query construction matches the actual Rails builder across all contract fixtures', () => {
+test('query construction keeps blacklist entries separate from upstream tags across contract fixtures', () => {
   for (const fixture of fixtures) assert.deepEqual(buildSearch(fixture.input), fixture.expected);
 });
 test('live tag validation includes ordinary zero-post tags and caches only the new policy', async () => {
@@ -144,39 +147,132 @@ test('numbered search counts the full policy query, clamps to the last page, and
   const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async (url) => {
     const parsed = new URL(url);
     calls.push(parsed);
-    return Response.json(parsed.pathname === '/posts/count.json' ? { count: 45, capped: false } : [post(1)]);
+    return Response.json(parsed.pathname === '/posts/count.json'
+      ? { count: 45, capped: false } : Array.from({ length: 45 }, (_, i) => post(i + 1)));
   } });
   const input = { tags: 'forest order:score', page: 750, limit: 15, policy: { ...policy, theme: 'trees', min_score: 50 } };
   const result = await service.search_page(input);
   assert.equal(result.page, 3);
   assert.equal(result.totalPages, 3);
-  assert.equal(result.posts[0].id, 1);
+  assert.deepEqual(result.posts.map((p) => p.id), Array.from({ length: 15 }, (_, i) => i + 31));
   assert.equal(calls[0].pathname, '/posts/count.json');
   assert.equal(calls[0].searchParams.get('tags'), calls[1].searchParams.get('tags'));
   assert.match(calls[0].searchParams.get('tags'), /trees.*score:>50.*-animated/);
-  assert.equal(calls[1].searchParams.get('page'), '3');
+  assert.equal(calls[1].searchParams.get('page'), '1');
+  assert.equal(calls[1].searchParams.get('limit'), '150');
   assert.equal(calls[1].searchParams.has('after'), false);
   await service.search_page({ ...input, page: 1 });
-  assert.equal(calls.filter((url) => url.pathname === '/posts/count.json').length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('numbered search handles empty, partial, capped and malformed counts', async () => {
   for (const [count, expected] of [[0, 1], [1, 1], [15, 1], [16, 2], [100000, 750]]) {
     const service = createE621Service({ store: store(), userAgent: 'test', fetchImpl: async (url) => {
-      if (new URL(url).pathname === '/posts/count.json') return Response.json({ count, capped: count > 10000 });
+      const parsed = new URL(url);
+      if (parsed.pathname === '/posts/count.json') return Response.json({ count, capped: count > 10000 });
       assert.notEqual(count, 0, 'Empty searches must not request posts');
-      return Response.json([post(1)]);
+      const limit = Number(parsed.searchParams.get('limit'));
+      const offset = (Number(parsed.searchParams.get('page')) - 1) * limit;
+      return Response.json(Array.from({ length: Math.min(limit, count - offset) }, (_, i) => post(offset + i + 1)));
     } });
     const result = await service.search_page({ tags: 'cat', page: 750, limit: 15 });
     assert.equal(result.page, expected);
     assert.equal(result.totalPages, expected);
-    assert.equal(result.posts.length, count ? 1 : 0);
+    assert.equal(result.posts.length, count ? Math.min(15, count - (expected - 1) * 15) : 0);
   }
   for (const body of [{ count: -1, capped: false }, { count: '1', capped: false }, { count: 1 }, []]) {
     const cache = store();
     const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async () => Response.json(body) });
     await assert.rejects(service.search_page({ tags: 'cat', page: 1 }), { status: 503 });
     assert.equal(cache.writes.length, 0);
+  }
+});
+
+function numberedSearch(posts, cache = store()) {
+  const calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'test', fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    if (parsed.pathname === '/posts/count.json') return Response.json({ count: posts.length, capped: false });
+    const limit = Number(parsed.searchParams.get('limit'));
+    const offset = (Number(parsed.searchParams.get('page')) - 1) * limit;
+    return Response.json(posts.slice(offset, offset + limit));
+  } });
+  return { service, calls, cache };
+}
+
+test('numbered pages reuse batches across page sizes, sort orders, backward navigation and blacklists', async () => {
+  const posts = Array.from({ length: 300 }, (_, i) => post(i + 1));
+  for (const tags of ['forest', 'forest order:score', 'forest order:random randseed:123']) {
+    const { service, calls } = numberedSearch(posts);
+    const input = { tags, limit: 15, policy };
+    const [first, filtered] = await Promise.all([
+      service.search_page(input),
+      service.search_page({ ...input, policy: { ...policy, blacklist: 'beach' } }),
+    ]);
+    assert.deepEqual(first.posts, filtered.posts);
+    assert.equal(calls.length, 2, 'Concurrent search modes must share the cold batch request');
+    const received = [];
+    for (let page = 1; page <= 20; page++) {
+      const result = await service.search_page({ ...input, page });
+      assert.equal(result.page, page);
+      assert.equal(result.totalPages, 20);
+      received.push(...result.posts.map((p) => p.id));
+    }
+    assert.deepEqual(received, posts.map((p) => p.id));
+    const back = await service.search_page({ ...input, page: 10 });
+    assert.deepEqual(back.posts.map((p) => p.id), posts.slice(135, 150).map((p) => p.id));
+    const crossed = await service.search_page({ ...input, page: 3, limit: 64 });
+    assert.deepEqual(crossed.posts.map((p) => p.id), posts.slice(128, 192).map((p) => p.id));
+    assert.deepEqual(filtered.posts.map((p) => p.id), posts.slice(0, 15).map((p) => p.id));
+    assert.equal(calls.length, 3, 'One count and two shared batches must serve all pages');
+    assert.deepEqual(calls.filter((url) => url.pathname === '/posts.json').map((url) => [
+      url.searchParams.get('page'), url.searchParams.get('limit'),
+    ]), [['1', '150'], ['2', '150']]);
+    assert.ok(calls.every((url) => url.searchParams.get('tags').startsWith(tags)));
+  }
+});
+
+test('numbered pages slice the last partial batch and keep media filtering on cached results', async () => {
+  const posts = Array.from({ length: 200 }, (_, i) => post(i + 1, i === 1 ? 'gif' : 'jpg'));
+  const { service, calls } = numberedSearch(posts);
+  const input = { tags: 'forest', limit: 64, policy };
+  const first = await service.search_page(input);
+  assert.deepEqual(first.posts.map((p) => p.id), posts.slice(0, 64).filter((p) => p.id !== 2).map((p) => p.id));
+  assert.deepEqual((await service.search_page(input)).posts, first.posts);
+  const last = await service.search_page({ ...input, page: 750 });
+  assert.equal(last.page, 4);
+  assert.equal(last.totalPages, 4);
+  assert.deepEqual(last.posts.map((p) => p.id), posts.slice(192).map((p) => p.id));
+  assert.equal(calls.length, 3);
+});
+
+test('positive counts and shared batches survive a minute and expire after 45 minutes', async () => {
+  let time = 0;
+  const cache = store(() => time);
+  const { service, calls } = numberedSearch(Array.from({ length: 150 }, (_, i) => post(i + 1)), cache);
+  const input = { tags: 'forest', policy };
+  await service.search_page(input);
+  time = 61000;
+  await service.search_page({ ...input, page: 2 });
+  assert.equal(calls.length, 2, 'A cached page must not need a count refresh after one minute');
+  time = 2700000;
+  await service.search_page({ ...input, page: 3 });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(cache.writes.map((row) => row.ttl), [2700, 2700, 2700, 2700]);
+});
+
+test('empty and random counts expire after one minute', async () => {
+  for (const [tags, posts] of [['empty', []], ['order:random randseed:123', [post(1)]]]) {
+    let time = 0;
+    const { service, calls, cache } = numberedSearch(posts, store(() => time));
+    await service.search_page({ tags });
+    await service.search_page({ tags });
+    assert.equal(calls.length, posts.length ? 2 : 1);
+    assert.ok(cache.writes.every((row) => row.ttl === 60));
+    time = 60000;
+    await service.search_page({ tags });
+    assert.equal(calls.length, posts.length ? 4 : 2);
   }
 });
 
@@ -282,6 +378,7 @@ test('legacy wrappers, flat basic tags and malformed extended media fail without
     { posts: [post(123)] },
     [{ id: 123, file: { ext: 'jpg', url: 'legacy' } }],
     [{ ...post(123), tags: ['forest'] }],
+    [{ ...post(123), rating: undefined }],
     [missingOriginal],
     [malformedPreview],
     [malformedTags],
@@ -324,7 +421,7 @@ test('image-only links stay filtered on cache hits and cannot share caches with 
   assert.equal(cache.writes[0].ttl, 2700);
   assert.deepEqual(
     cache.writes[0].value.map((p) => p.id),
-    [1, 4],
+    [1, 2, 3, 4],
   );
 });
 
@@ -383,7 +480,8 @@ test('post selection reapplies the full policy and refuses mismatched IDs and un
       .id,
     123,
   );
-  assert.match(urls[0].searchParams.get('tags'), /id:123 -flash forest -gore score:>50 -animated/);
+  assert.match(urls[0].searchParams.get('tags'), /id:123 -flash forest score:>50 -animated/);
+  assert.doesNotMatch(urls[0].searchParams.get('tags'), /gore/);
   assert.equal(urls[0].searchParams.get('limit'), '1');
   assert.equal(await service.select({ post_id: 456, policy }), null);
   assert.equal(await service.select({ post_id: 789, policy }), null);
@@ -493,4 +591,170 @@ test('Redis failures fail closed and never bypass the shared request gate', asyn
     fetchImpl: async () => assert.fail('Gate bypassed'),
   });
   await assert.rejects(service.search({ tags: 'fox' }), { status: 503 });
+});
+
+function searchable(posts, options = {}) {
+  const cache = store(), calls = [];
+  const service = createE621Service({ store: cache, userAgent: 'test', ...options, fetchImpl: async (url) => {
+    const request = new URL(url);
+    calls.push(request);
+    assert.equal(request.pathname, '/posts.json', 'Filtered searches must not request an unfiltered count');
+    const limit = Number(request.searchParams.get('limit'));
+    const id = /^id:(\d+)/.exec(request.searchParams.get('tags'))?.[1];
+    const offset = (Number(request.searchParams.get('page') || 1) - 1) * limit;
+    return Response.json(id ? posts.filter((p) => String(p.id) === id) : posts.slice(offset, offset + limit));
+  } });
+  return { service, calls, cache };
+}
+
+test('different blacklists share raw caches, including concurrent requests and policy edits', async () => {
+  const forest = post(1), beach = { ...post(2), tags: { general: ['beach'] } };
+  const { service, calls, cache } = searchable([forest, beach]);
+  const [a, b] = await Promise.all([
+    service.search({ tags: 'canine', policy: { ...policy, blacklist: 'forest' } }),
+    service.search({ tags: 'canine', policy: { ...policy, blacklist: 'beach' } }),
+  ]);
+  assert.deepEqual(a.map((p) => p.id), [2]);
+  assert.deepEqual(b.map((p) => p.id), [1]);
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0].searchParams.get('tags'), /forest|beach/);
+  assert.deepEqual(cache.writes[0].value.map((p) => p.id), [1, 2]);
+  assert.equal(cache.writes[0].ttl, 2700);
+  assert.deepEqual((await service.search({ tags: 'canine', policy: { ...policy, blacklist: 'forest beach' } })), []);
+  assert.equal(calls.length, 1);
+});
+
+test('all tag categories, punctuation, aliases, wildcards, ratings and filetypes are filtered locally', async () => {
+  const tagged = (id, tags, extra = {}) => ({ ...post(id), tags, ...extra });
+  const posts = [
+    tagged(1, { general: ['male/male'] }),
+    tagged(2, { artist: ['blocked.artist'] }),
+    tagged(3, { character: ['character_(series)'] }),
+    tagged(4, { copyright: ['blocked_series'] }),
+    tagged(5, { lore: ['blocked_lore'] }),
+    tagged(6, { species: ['fox'] }),
+    tagged(7, { meta: ['photo_test'] }),
+    tagged(8, { general: ['ordinary'] }, { rating: 'e' }),
+    { ...post(9, 'gif'), tags: { general: [] } },
+    tagged(10, { general: ['malemale', 'male/male_extra', 'unblocked.artist'] }),
+  ];
+  const { service, calls } = searchable(posts, { blacklistAliases: async (names) => {
+    assert.ok(names.includes('old_fox'));
+    return ['fox'];
+  } });
+  const result = await service.search({ tags: 'ordinary', policy: { ...policy, can_show_videos: true,
+    blacklist: 'MALE/MALE blocked.artist character_(series) blocked_series blocked_lore old_fox photo_* rating:explicit type:gif' } });
+  assert.deepEqual(result.map((p) => p.id), [10]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].searchParams.get('tags'), 'ordinary -flash ');
+});
+
+test('a thousand blacklist entries do not consume upstream search terms and saved length limits agree', async () => {
+  const blacklist = Array.from({ length: 1000 }, (_, i) => `tag_${i}`).join(' ');
+  const { service, calls } = searchable([post(1)]);
+  assert.equal((await service.search({ tags: 'forest', policy: { ...policy, blacklist } })).length, 1);
+  assert.equal(calls[0].searchParams.get('tags'), 'forest -flash  -animated');
+  assert.doesNotThrow(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(10000) } }));
+  assert.throws(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(10001) } }), { status: 422 });
+});
+
+test('wildcards preserve literal tag punctuation and handle repeated stars without regex backtracking', async () => {
+  const { service } = searchable([
+    { ...post(1), tags: { general: ['prefix_thing_(series)'] } },
+    { ...post(2), tags: { general: ['prefix_thing_xseriesx'] } },
+    { ...post(3), tags: { general: ['*ba'] } },
+    { ...post(4), tags: { general: ['a'.repeat(100)] } },
+  ]);
+  const result = await service.search({ policy: { ...policy,
+    blacklist: 'prefix_*_(series) *ba ' + 'a*'.repeat(50) + 'z' } });
+  assert.deepEqual(result.map((p) => p.id), [2, 4]);
+});
+
+test('selection checks blacklists on cache hits without dropping explicit blocked search terms', async () => {
+  const { service, calls } = searchable([post(123)]);
+  assert.ok(await service.select({ post_id: 123, policy: { ...policy, blacklist: 'beach' } }));
+  assert.equal(await service.select({ post_id: 123, policy: { ...policy, blacklist: 'forest' } }), null);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].searchParams.get('limit'), '1');
+  assert.equal(await service.select({ post_id: 123, policy: { ...policy, blacklist: 'rating:s' } }), null);
+  assert.deepEqual(await service.search({ tags: 'forest', policy: { ...policy, blacklist: 'forest' } }), []);
+  assert.match(calls.at(-1).searchParams.get('tags'), /^forest /);
+});
+
+test('a required blacklisted search term stays in the upstream query and leaves no selectable results', async () => {
+  const { service, calls } = searchable([post(1), post(2)]);
+  const result = await service.search_page({ tags: 'forest canine', policy: { ...policy, blacklist: 'forest' } });
+  assert.deepEqual(result.posts, []);
+  assert.equal(result.nextCursor, null);
+  assert.match(calls[0].searchParams.get('tags'), /^forest canine /);
+  assert.doesNotMatch(calls[0].searchParams.get('tags'), /-forest/);
+});
+
+test('filtered pagination fills pages across batches and preserves score/random ordering and backward navigation', async () => {
+  const posts = Array.from({ length: 490 }, (_, i) => ({ ...post(i + 1), tags: { general: [i % 3 ? 'blocked' : 'allowed'] } }));
+  for (const tags of ['forest order:score', 'forest order:random randseed:123']) {
+    const { service, calls } = searchable(posts);
+    const input = { tags, limit: 15, policy: { ...policy, blacklist: 'blocked' } };
+    const expected = posts.filter((p) => p.tags.general.includes('allowed')).map((p) => p.id);
+    let result = await service.search_page(input), page = 1;
+    const received = [];
+    while (true) {
+      assert.equal(result.page, page);
+      assert.equal(result.totalPages, null);
+      assert.deepEqual(result.posts.map((p) => p.id), expected.slice((page - 1) * 15, page * 15));
+      received.push(...result.posts.map((p) => p.id));
+      if (page === 5) {
+        const previous = await service.search_page({ ...input, page: page - 1, cursor: result.previousCursor });
+        assert.deepEqual(previous.posts.map((p) => p.id), expected.slice(45, 60));
+        const forward = await service.search_page({ ...input, page, cursor: previous.nextCursor });
+        assert.deepEqual(forward.posts.map((p) => p.id), result.posts.map((p) => p.id));
+      }
+      if (!result.nextCursor) break;
+      result = await service.search_page({ ...input, page: ++page, cursor: result.nextCursor });
+    }
+    assert.deepEqual(received, expected);
+    assert.equal(calls.length, 4);
+    for (const call of calls) assert.ok(call.searchParams.get('tags').includes(tags));
+  }
+});
+
+test('an entirely blocked scan has a bounded request budget and a usable continuation', async () => {
+  const posts = Array.from({ length: 470 }, (_, i) => ({ ...post(i + 1), tags: { general: [i < 450 ? 'blocked' : 'allowed'] } }));
+  const { service, calls } = searchable(posts);
+  const input = { tags: 'forest', policy: { ...policy, blacklist: 'blocked' } };
+  const first = await service.search_page(input);
+  assert.deepEqual(first.posts, []);
+  assert.equal(first.scanLimited, true);
+  assert.ok(first.nextCursor);
+  assert.equal(calls.length, 3);
+  const second = await service.search_page({ ...input, page: 2, cursor: first.nextCursor });
+  assert.deepEqual(second.posts.map((p) => p.id), Array.from({ length: 15 }, (_, i) => 451 + i));
+  const back = await service.search_page({ ...input, page: 1, cursor: second.previousCursor });
+  assert.deepEqual(back.posts, []);
+  assert.equal(back.previousCursor, null);
+  assert.ok(back.nextCursor);
+});
+
+test('saved cursors reset after blacklist/query changes, and malformed cursors fail before fetching', async () => {
+  const { service, calls } = searchable(Array.from({ length: 40 }, (_, i) => post(i + 1)));
+  const input = { tags: 'forest', policy: { ...policy, blacklist: 'beach' } };
+  const first = await service.search_page(input);
+  for (const changed of [{ ...input, tags: 'canine' }, { ...input, policy: { ...policy, blacklist: 'other' } }]) {
+    const result = await service.search_page({ ...changed, page: 2, cursor: first.nextCursor });
+    assert.equal(result.page, 1);
+    assert.equal(result.posts[0].id, 1);
+    assert.equal(result.cursor, null);
+  }
+  const before = calls.length;
+  for (const cursor of ['bad', [], 'a'.repeat(64) + ':112500:f'])
+    await assert.rejects(service.search_page({ ...input, cursor }), { status: 422 });
+  assert.equal(calls.length, before);
+});
+
+test('unsupported blacklist expressions and alias catalog failures cannot leak unfiltered results', async () => {
+  const { service, calls } = searchable([post(1)], { blacklistAliases: async () => { throw Error('database down'); } });
+  for (const blacklist of ['fav:someone', 'score:10', '~forest', '( forest )'])
+    await assert.rejects(service.search({ policy: { ...policy, blacklist } }), { status: 422 });
+  await assert.rejects(service.search({ policy: { ...policy, blacklist: 'old_fox' } }), { status: 503 });
+  assert.equal(calls.length, 0);
 });

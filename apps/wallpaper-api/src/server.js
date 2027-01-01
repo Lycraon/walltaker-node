@@ -33,6 +33,7 @@ import { createUserReader } from './users.js';
 import { createKeyAuthenticator, createSessionViewer } from './auth.js';
 import { createE621Service } from './e621.js';
 import { createE621Store } from './e621-store.js';
+import { createBlacklistAliases } from './e621-blacklist.js';
 import { createE621TagCatalog } from './e621-tag-catalog.js';
 import { createE621Handler } from './e621-handler.js';
 import { createLinkManager } from './link-manager.js';
@@ -172,7 +173,10 @@ const automationPool = process.env.AUTOMATION_DATABASE_URL
 automationPool?.on('error', (error) => console.error(`Automation database: ${error.code || error.name}`));
 if (automationPool) await automationPool.query('SELECT id FROM node_newsroom_states WHERE id=1');
 const e621Service = process.env.E621_USER_AGENT
-  ? createE621Service({ store: createE621Store(redis), userAgent: process.env.E621_USER_AGENT })
+  ? createE621Service({ store: createE621Store(redis), userAgent: process.env.E621_USER_AGENT,
+      blacklistAliases: socialPool ? createBlacklistAliases(socialPool) : async () => {
+        throw new Error('Blacklist alias catalog is not configured');
+      } })
   : undefined;
 const writeWallpaper = writerPool
   ? createWallpaperWriter(writerPool, {

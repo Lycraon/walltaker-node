@@ -20,6 +20,7 @@ export function normalizePost(post) {
     typeof post.files.meta.ext !== 'string' ||
     !object(post.files.original) ||
     !nullableUrl(post.files.original.url) ||
+    !['s', 'q', 'e'].includes(post.rating) ||
     !object(post.tags) ||
     Object.values(post.tags).some((tags) => !Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string'))
   ) {

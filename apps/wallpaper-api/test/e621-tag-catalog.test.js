@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { createE621TagCatalog, parseTagExports } from '../src/e621-tag-catalog.js';
+import { createBlacklistAliases } from '../src/e621-blacklist.js';
 import { readRepositoryFile } from './repository-files.js';
 
 const userAgent = 'Walltaker-Tag-Catalog-Test (https://github.com/Lycraon/walltaker-node)';
@@ -80,6 +81,7 @@ test('persistent streamed tag catalog, automatic status and live fallback', { sk
     await t.test('startup without a saved catalog preserves legacy flags when e621 is unavailable', async () => {
       const before = await statuses();
       const offline = createE621TagCatalog({ pool, store, userAgent, fetchImpl: async () => { throw Error('offline'); } });
+      await assert.rejects(createBlacklistAliases(pool)(['old_fox']), { status: 503 });
       await assert.rejects(offline.refresh());
       assert.deepEqual(await statuses(), before);
     });
@@ -94,6 +96,14 @@ test('persistent streamed tag catalog, automatic status and live fallback', { sk
       assert.equal((await admin.query('SELECT count(*) FROM kinks')).rows[0].count, '6');
       await assert.rejects(pool.query('SELECT api_key FROM users'), { code: '42501' });
       await assert.rejects(pool.query("UPDATE kinks SET name='changed'"), { code: '42501' });
+    });
+    await t.test('blacklists resolve aliases locally using the active generation', async () => {
+      const aliases = createBlacklistAliases(pool);
+      assert.deepEqual(new Set(await aliases(['old_fox', 'missing'])), new Set(['old_fox', 'fox']));
+      assert.deepEqual(await aliases(['missing']), []);
+      await admin.query(`INSERT INTO node_e621_tags(generation,name,alias_target)
+        SELECT generation,'older_fox','old_fox' FROM node_e621_tag_catalog`);
+      assert.deepEqual(new Set(await aliases(['older_fox'])), new Set(['older_fox', 'old_fox', 'fox']));
     });
     await t.test('restarts check only the export index when checksums have not changed', async () => {
       const next = transport(files);
