@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch --watch-preserve-output src/server.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "csv-parse": "^7.0.3",
@@ -21,5 +22,8 @@
     "postcss-value-parser": "4.2.0",
     "redis": "5.12.1",
     "sanitize-html": "^2.18.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.18"
   }
 }

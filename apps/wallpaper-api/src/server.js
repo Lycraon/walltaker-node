@@ -30,7 +30,7 @@ import { createWallpaperWriter } from './updates.js';
 import { createHistoryReader } from './history.js';
 import { createReactionWriter } from './reactions.js';
 import { createUserReader } from './users.js';
-import { createKeyAuthenticator, createSessionViewer } from './auth.js';
+import { createKeyAuthenticator, createSessionViewer } from './features/auth/auth.js';
 import { createE621Service } from './e621.js';
 import { createE621Store } from './e621-store.js';
 import { createE621TagCatalog } from './e621-tag-catalog.js';

@@ -6,7 +6,7 @@ import { createRepository } from '../src/repository.js';
 import { createRedisStore } from '../src/redis.js';
 import { createUserReader } from '../src/users.js';
 import { createReactionWriter } from '../src/reactions.js';
-import { createKeyAuthenticator } from '../src/auth.js';
+import { createKeyAuthenticator } from '../src/features/auth.js';
 import { setTimeout } from 'node:timers/promises';
 import { readRepositoryFile } from './repository-files.js';
 

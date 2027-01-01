@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { createApiServer } from '../src/app.js';
-import { createSessionViewer } from '../src/auth.js';
+import { createSessionViewer } from '../src/features/auth/auth.js';
 import { createReactionWriter } from '../src/reactions.js';
 import { readFileSync } from 'node:fs';
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/rails.json', import.meta.url)));

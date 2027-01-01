@@ -8,7 +8,7 @@ import { createBrowserSessions, createBrowserLimiter } from '../src/browser-sess
 import { createAccounts } from '../../accounts/src/accounts.js';
 import { createBrowserData } from '../src/browser-data.js';
 import { createSocial } from '../src/social.js';
-import { createSessionViewer } from '../src/auth.js';
+import { createSessionViewer } from '../src/features/auth/auth.js';
 import { readRepositoryFile } from './repository-files.js';
 pg.types.setTypeParser(1114, (v) => new Date(v + 'Z'));
 const fixtures = JSON.parse(readFileSync(new URL('./fixtures/browser-cookies.json', import.meta.url)));
