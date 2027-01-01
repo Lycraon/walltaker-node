@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { userStatus } from 'modules/user_status';
 
 const MEDALS = [
   { over: 50, colour: 'driftwood' },
@@ -30,9 +31,10 @@ export default class UserReferenceController extends Controller {
     this.flairEl.className = 'flair';
     this.element.appendChild(this.flairEl);
     if (username) {
-      fetch(`/api/users/${username}.json`)
-        .then((stream) => stream.json())
+      const request = (this.request = {});
+      userStatus(username, this.element.ownerDocument)
         .then((result) => {
+          if (this.request !== request) return;
           if (!this.hasHideOnlineValue) {
             this.online = !!result.online;
             this.flair = result.flair;
@@ -43,12 +45,16 @@ export default class UserReferenceController extends Controller {
           this.isSupporter = result.is_supporter ?? false;
         })
         .catch(() => {
-          this.online = false;
+          if (this.request === request) this.online = false;
         })
         .finally(() => {
-          this.refresh();
+          if (this.request === request && this.element.isConnected) this.refresh();
         });
     }
+  }
+
+  disconnect() {
+    this.request = null;
   }
 
   refresh() {

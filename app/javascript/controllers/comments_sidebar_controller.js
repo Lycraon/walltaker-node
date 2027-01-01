@@ -1,29 +1,49 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class CommentsSidebarController extends Controller {
-  static targets = ['toggle', 'badge', 'comment'];
+  static targets = [
+    'toggle',
+    'badge',
+    'comment',
+  ];
   hidden = true;
   unseen = 0;
   past_first_load = false;
 
   connect() {
+    this.past_first_load = false;
+    this.listeners = new AbortController();
     if (window.location.hash.includes('comments')) {
       this.setHidden(false);
     }
 
-    document.body.addEventListener('click', (e) => {
-      if (!this.hidden && !this.element.contains(e.target)) {
-        this.setHidden(true);
-      }
-    });
+    const body = this.element.ownerDocument.body;
+    body.addEventListener(
+      'click',
+      (e) => {
+        if (!this.hidden && !this.element.contains(e.target)) {
+          this.setHidden(true);
+        }
+      },
+      { signal: this.listeners.signal },
+    );
 
-    document.body.addEventListener('keydown', (e) => {
-      if (!this.hidden && e.key === 'Escape') {
-        this.setHidden(true);
-      }
-    });
+    body.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.hidden && e.key === 'Escape') {
+          this.setHidden(true);
+        }
+      },
+      { signal: this.listeners.signal },
+    );
 
-    setTimeout(() => (this.past_first_load = true), 500);
+    this.initialLoadTimer = setTimeout(() => (this.past_first_load = true), 500);
+  }
+
+  disconnect() {
+    this.listeners.abort();
+    clearTimeout(this.initialLoadTimer);
   }
 
   commentTargetConnected(comment) {

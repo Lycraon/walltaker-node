@@ -1,24 +1,41 @@
 import { Controller } from '@hotwired/stimulus';
 
 class NotificationsController extends Controller {
-  static targets = ['trigger', 'popover'];
+  static targets = [
+    'trigger',
+    'popover',
+  ];
 
   connect() {
-    document.body.addEventListener('click', (e) => {
-      if (!this.popoverTarget.contains(e.target) && !this.triggerTarget.contains(e.target)) {
-        this.close();
-      }
-    });
+    this.listeners = new AbortController();
+    const body = this.element.ownerDocument.body;
+    body.addEventListener(
+      'click',
+      (e) => {
+        if (!this.popoverTarget.contains(e.target) && !this.triggerTarget.contains(e.target)) {
+          this.close();
+        }
+      },
+      { signal: this.listeners.signal },
+    );
 
-    document.body.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        this.close();
-      }
-    });
+    body.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') {
+          this.close();
+        }
+      },
+      { signal: this.listeners.signal },
+    );
 
     this.shown = false;
     this.hasNotifs = this.popoverTarget.querySelectorAll('.notification').length > 0;
     this.set();
+  }
+
+  disconnect() {
+    this.listeners.abort();
   }
 
   close() {

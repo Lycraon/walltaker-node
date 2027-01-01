@@ -1,6 +1,5 @@
-// Action Cable provides the framework to deal with WebSockets in Rails.
-// You can generate new channels where WebSocket features live using the `bin/rails generate channel` command.
+import { cable } from '@hotwired/turbo-rails';
 
-import { createConsumer } from '@rails/actioncable';
-
-export default createConsumer();
+// Turbo may already be connecting streams when this module loads. Reuse its
+// pending consumer as well as its established one so presence adds no socket.
+export default await cable.getConsumer();
