@@ -1,12 +1,5 @@
 import { userText } from './user-content.js';
-import { PRESENCE_TTL as TTL, presenceKey } from './presence-leases.js';
-const JOIN = `redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[3]/1000-ARGV[2])
- local was_empty = redis.call('ZCARD', KEYS[1]) == 0
- redis.call('ZADD', KEYS[1], ARGV[3]/1000, ARGV[1]); redis.call('EXPIRE', KEYS[1], ARGV[2])
- if was_empty then return 1 else return 0 end`;
-const LEAVE = `local pruned = redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[3]/1000-ARGV[2])
- local removed = redis.call('ZREM', KEYS[1], ARGV[1])
- if removed+pruned > 0 and redis.call('ZCARD', KEYS[1]) == 0 then return 1 else return 0 end`;
+import { PRESENCE_TTL as TTL, presenceKey, ONLINE_LINKS, JOIN_PRESENCE, LEAVE_PRESENCE } from './presence-leases.js';
 export const VIEWER_EXPIRATIONS = 'node:viewer:v2:expirations';
 const VIEW = `local stale = redis.call('ZRANGEBYSCORE', KEYS[3], '-inf', ARGV[3]-ARGV[4]*1000)
  for _, token in ipairs(stale) do
@@ -54,6 +47,10 @@ export function headerIdentity(headers = {}) {
 
 export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
   const key = presenceKey;
+  const lease = (script, id, token) => redis.eval(script, {
+    keys: [key(id), ONLINE_LINKS],
+    arguments: [token, String(TTL), String(now()), String(id)],
+  });
   const notify = async (row) => {
     if (!row) return;
     await queue.enqueue(`presence-link:${row.id}`);
@@ -72,10 +69,7 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
   const service = {
     async join(id, token, identity) {
       if (identity != null) userText(identity, 'label');
-      const wasOffline = await redis.eval(JOIN, {
-        keys: [key(id)],
-        arguments: [token, String(TTL), String(now())],
-      });
+      const wasOffline = await lease(JOIN_PRESENCE, id, token);
       try {
         const row = (
           await pool.query(
@@ -87,29 +81,23 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
           )
         ).rows[0];
         if (!row) {
-          await redis.zRem(key(id), token);
+          await lease(LEAVE_PRESENCE, id, token);
           return false;
         }
         await notify(row);
         return true;
       } catch (error) {
-        await redis.zRem(key(id), token);
+        await lease(LEAVE_PRESENCE, id, token);
         throw error;
       }
     },
     async leave(id, token) {
-      const offline = await redis.eval(LEAVE, {
-        keys: [key(id)],
-        arguments: [token, String(TTL), String(now())],
-      });
+      const offline = await lease(LEAVE_PRESENCE, id, token);
       if (offline) await notify(await linkOwner(id));
     },
     async heartbeat(links, userId, connectionId) {
       for (const { id, token } of links) {
-        const online = await redis.eval(JOIN, {
-          keys: [key(id)],
-          arguments: [token, String(TTL), String(now())],
-        });
+        const online = await lease(JOIN_PRESENCE, id, token);
         const row = (
           await pool.query(
             `UPDATE links l SET last_ping=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
@@ -117,7 +105,7 @@ export function createRealtimePresence({ pool, redis, queue, now = Date.now }) {
             [id],
           )
         ).rows[0];
-        if (!row) await redis.zRem(key(id), token);
+        if (!row) await lease(LEAVE_PRESENCE, id, token);
         else if (online === 1) await notify(row);
       }
       if (userId) await service.view(userId, connectionId, 'heartbeat');

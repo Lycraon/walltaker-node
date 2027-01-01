@@ -262,10 +262,11 @@ export function createDiscovery({ pool, store, cache, rotation, now = Date.now }
   }
   return async (operation, input = {}) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) reject(400, 'Invalid request.');
-    if (operation === 'search') parseSearch(input);
+    const parsed = operation === 'search' ? parseSearch(input) : null;
     const time = new Date(now());
     const online =
-      (operation === 'dashboard' && input.viewer_id == null) || ['recent', 'viewers'].includes(operation)
+      (operation === 'dashboard' && input.viewer_id == null) || ['recent', 'viewers'].includes(operation) ||
+      (parsed && !parsed.only_online)
         ? []
         : await store.onlineIds();
     const c = await pool.connect();

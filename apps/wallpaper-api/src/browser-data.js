@@ -1,5 +1,6 @@
 import { browserEventSeeds } from './browser-events.js';
 import { browserGraph } from './browser-graph.js';
+import { browserContextGraph } from './browser-context.js';
 import { BROWSER_USER_FIELDS, browserId } from './browser-sessions.js';
 import { CommandError } from './updates.js';
 const rows = async (c, sql, args = []) => (await c.query(sql, args)).rows;
@@ -40,10 +41,12 @@ const access = (
   AND ((f.sender_id=${viewer} AND f.receiver_id=${alias}.user_id) OR(f.receiver_id=${viewer} AND f.sender_id=${alias}.user_id))))))`;
 
 export function createBrowserData({ pool, sessions, store, accounts }) {
-  return async (operation, input = {}, cookie = '') => {
-    const current = await sessions.resolve(cookie),
+  return async (operation, input = {}, cookie = '', context) => {
+    // Context is a trusted in-process result, never a field in the RPC input.
+    const current = operation === 'context-data' && context ? context : await sessions.resolve(cookie),
       actor = current.user,
       viewer = actor?.id || null;
+    if (operation === 'context-data' && !actor) return { graph: await browserContextGraph(null, current) };
     const c = await pool.connect();
     try {
       await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -59,9 +62,7 @@ export function createBrowserData({ pool, sessions, store, accounts }) {
       };
       const graph = async (internal = false) => browserGraph(c, seeds, { store, viewerId: viewer, internal });
       if (operation === 'context-data') {
-        seeds.users = actor ? [actor] : [];
-        if (current.surrender) seeds.surrenders = [current.surrender];
-        result.graph = await graph();
+        result.graph = await browserContextGraph(c, current);
       } else if (operation === 'user' || operation === 'profile-page' || operation === 'settings') {
         let target =
           operation === 'settings'

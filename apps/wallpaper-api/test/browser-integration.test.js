@@ -252,6 +252,47 @@ test(
         assert.equal(await viewer({ cookie: 'walltaker_session=bad' }), null);
       });
       await t.test(
+        'scoped context keeps interest hearts and surrender banners without loading route graphs',
+        async () => {
+          await admin.query(`INSERT INTO kinks(id,name,works_on_e621) VALUES(98,'context_interest',true);
+            INSERT INTO kink_havers(id,user_id,kink_id,is_starred,created_at,updated_at) VALUES(98,42,98,true,now(),now());
+            INSERT INTO friendships(id,sender_id,receiver_id,confirmed,created_at,updated_at) VALUES(98,42,43,true,now(),now());
+            INSERT INTO surrenders(id,user_id,controller_user_id,friendship_id,pending,accepted_consequences,expires_at,created_at,updated_at,token)
+            VALUES(98,42,43,98,true,true,now()+interval '1 hour',now(),now(),'context-test')`);
+          const queries = [];
+          const scoped = createBrowserData({ pool: { async connect() {
+            const c = await pool.connect();
+            return { query: (...args) => { queries.push(args[0]); return c.query(...args); }, release: () => c.release() };
+          } }, sessions, accounts, store });
+          try {
+            const graph = (await scoped('context-data', {}, cookie(alice))).graph;
+            assert.equal(graph.users.find((u) => u.id === '43').username, 'Bob');
+            assert.equal(graph.memberships[0].kink_id, '98');
+            assert.equal(graph.kinks[0].name, 'context_interest');
+            assert.deepEqual(graph.surrender_valid, ['98']);
+            assert.equal(graph.surrenders[0].pending, true);
+            assert.equal(graph.profiles, undefined);
+            assert.equal(graph.past_links, undefined);
+            assert.equal(graph.links, undefined);
+            assert.equal(graph.clients, undefined);
+            assert.equal(queries.length, 5, 'Context executes only three data queries inside its transaction');
+            for (const sql of [
+              'UPDATE friendships SET confirmed=false WHERE id=98',
+              "UPDATE friendships SET confirmed=true WHERE id=98;UPDATE users SET deleted_at=now() WHERE id=43",
+              'UPDATE users SET deleted_at=NULL WHERE id=43;UPDATE users SET admin=true WHERE id=42',
+            ]) {
+              await admin.query(sql);
+              assert.deepEqual((await scoped('context-data', {}, cookie(alice))).graph.surrender_valid, []);
+            }
+            await admin.query("UPDATE users SET admin=false WHERE id=42;UPDATE surrenders SET expires_at=now()-interval '1 second' WHERE id=98");
+            assert.deepEqual((await scoped('context-data', {}, cookie(alice))).graph.surrenders, []);
+            assert.deepEqual((await scoped('context-data', {}, '')).graph.users, []);
+          } finally {
+            await admin.query('UPDATE users SET admin=false WHERE id=42;UPDATE users SET deleted_at=NULL WHERE id=43;DELETE FROM surrenders WHERE id=98;DELETE FROM friendships WHERE id=98;DELETE FROM kink_havers WHERE id=98;DELETE FROM kinks WHERE id=98');
+          }
+        },
+      );
+      await t.test(
         'delegation preserves consent, returns to the controller and immediately rejects revoked proof',
         async () => {
           await admin.query(
@@ -268,6 +309,9 @@ test(
           );
           assert.equal(assumed.user.id, '42');
           assert.equal((await sessions.resolve(cookie(assumed))).surrender.id, '99');
+          const delegatedContext = (await data('context-data', {}, cookie(assumed))).graph;
+          assert.equal(delegatedContext.users.find((u) => u.id === '43').username, 'Bob');
+          assert.deepEqual(delegatedContext.surrender_valid, ['99']);
           await assert.rejects(sessions.request('authorize', { mode: 'admin' }, cookie(assumed)), { status: 403 });
           const returned = await sessions.request('surrender-return', { request_key: randomUUID() }, cookie(assumed));
           assert.equal(returned.user.id, '43');

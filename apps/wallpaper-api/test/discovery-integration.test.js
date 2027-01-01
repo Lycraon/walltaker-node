@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createDiscovery, createDiscoveryCache, parseSearch } from '../src/discovery.js';
 import { createDiscoveryRotation } from '../src/discovery-rotation.js';
 import { createRedisStore } from '../src/redis.js';
+import { JOIN_PRESENCE, ONLINE_LINKS, PRESENCE_TTL, presenceKey } from '../src/presence-leases.js';
 import { readRepositoryFile } from './repository-files.js';
 
 test('discovery validation bounds query complexity, preserves selectors and validates paging', () => {
@@ -304,10 +305,18 @@ test(
    const empty=await read('search',{query:'paginationmarker',page:4});assert.deepEqual(empty.links,[]);assert.equal(empty.total,12);
    const selected=await read('search',{query:'!candidate',page:2});assert.equal(selected.query,'!candidate');assert.ok(selected.total>5);assert.equal(selected.page,2);
    assert.equal((await read('search',{query:'paginationmarker',only_online:true})).total,0);
-   await redis.zAdd('link:20:ws_client_leases', {score:Date.now()/1000,value:'discovery-test'});
+   await redis.eval(JOIN_PRESENCE, { keys:[presenceKey('20'),ONLINE_LINKS], arguments:['discovery-test',String(PRESENCE_TTL),String(Date.now()),'20'] });
    const live=await read('search',{query:'paginationmarker',only_online:true});assert.equal(live.total,1);assert.deepEqual(live.graph.connected,['20']);
    assert.deepEqual((await read('search',{query:'paginationmarker'})).graph.connected,['20']);
    await redis.del('link:20:ws_client_leases');assert.deepEqual((await read('search',{query:'paginationmarker'})).graph.connected,[]);
+  });
+  await t.test('searches load the online population only when an online filter is requested',async()=>{
+   let lookups=0;
+   const selective=createDiscovery({pool,store:{connected:async()=>new Set(),onlineIds:async()=>{lookups++;return[];}},now:()=>clock});
+   assert.equal((await selective('search',{query:'paginationmarker'})).total,12);
+   assert.equal(lookups,0);
+   await selective('search',{query:'paginationmarker',only_online:true});
+   assert.equal(lookups,1);
   });
   await t.test('subsequent reads immediately remove newly hidden, expired, deleted and disconnected links',async()=>{
    const live=await read('browse');assert.ok(ids(live.links).includes(4));assert.deepEqual(live.graph.connected,['4']);

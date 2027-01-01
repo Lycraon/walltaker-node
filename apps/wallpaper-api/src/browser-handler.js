@@ -57,7 +57,7 @@ export function createBrowserHandler({ secretKeyBase, sessions, data }) {
         throw new CommandError(400, 'JSON object required.');
       const cookie = request.headers.cookie || '';
       let result = await (sessionOps.has(op) ? sessions.request(op, input, cookie) : data(op, input, cookie));
-      if (op === 'context') result = { ...result, ...(await data('context-data', {}, cookie)) };
+      if (op === 'context') result = { ...result, ...(await data('context-data', {}, cookie, result)) };
       else if (result.cookies && result.user) {
         const nextCookie = result.cookies
           .filter((item) => [SESSION_COOKIE, CSRF_COOKIE].includes(item.name))

@@ -64,6 +64,7 @@ await redis.connect();
 const repository = createRepository(pool);
 const store = createRedisStore(redis);
 await Promise.all([repository.health(), store.health()]);
+await store.initializePresenceIndex();
 const discoveryPool = process.env.DISCOVERY_DATABASE_URL
   ? new pg.Pool({
       connectionString: process.env.DISCOVERY_DATABASE_URL,
