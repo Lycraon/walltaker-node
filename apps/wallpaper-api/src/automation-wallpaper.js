@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { automationKey, enqueueAutomation } from './automation-queue.js';
 import { CommandError } from './updates.js';
 import { botSettings, currentBot, lockBot } from './bot-settings.js';
+import { effectiveBlacklist } from '../../shared/e621-blacklist.mjs';
 
 export async function automationLink(c, id) {
   return (
     await c.query(
-      `SELECT l.*,u.username AS owner_username,u.mascot,u.pervert,
+      `SELECT l.*,u.username AS owner_username,u.mascot,u.pervert,u.global_blacklist,
     COALESCE((SELECT jsonb_agg(ability ORDER BY ability) FROM link_abilities WHERE link_id=l.id),'[]') AS abilities,
     COALESCE((SELECT jsonb_agg(k.name ORDER BY k.name) FROM kink_havers kh JOIN kinks k ON k.id=kh.kink_id WHERE kh.user_id=u.id),'[]') AS kinks,
     (SELECT id FROM past_links WHERE link_id=l.id ORDER BY id DESC LIMIT 1) AS latest_past_id,
@@ -17,7 +18,7 @@ export async function automationLink(c, id) {
   ).rows[0];
 }
 export const e621Policy = (row) => ({
-  blacklist: row.blacklist,
+  blacklist: effectiveBlacklist(row.blacklist, row.global_blacklist),
   theme: row.theme,
   min_score: row.min_score,
   can_show_videos: row.abilities.includes('can_show_videos'),
@@ -28,7 +29,7 @@ export const wallpaperPolicy = (row) =>
   Object.fromEntries(
     ['user_id', 'blacklist', 'theme', 'min_score', 'friends_only', 'never_expires', 'expires'].map((key) => [
       key,
-      row[key],
+      key === 'blacklist' ? effectiveBlacklist(row.blacklist, row.global_blacklist) : row[key],
     ]),
   );
 export const selectionFingerprint = (row) =>

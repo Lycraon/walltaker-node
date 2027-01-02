@@ -121,6 +121,7 @@ const groups = {
       'username',
       'password',
       'colour',
+      'global-blacklist',
       'account-delete',
       'reset-complete',
       'mascot',

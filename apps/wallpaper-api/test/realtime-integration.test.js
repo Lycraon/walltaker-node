@@ -34,6 +34,7 @@ test(
       UPDATE users SET deleted_at=now() WHERE id=3;
       INSERT INTO links(id,user_id,custom_url,post_description) VALUES(1,1,'slug',repeat('description',30)),(2,2,NULL,''),(3,3,NULL,NULL);
       CREATE ROLE node_realtime LOGIN PASSWORD 'test';`);
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
       const script = readRepositoryFile('scripts', 'provision-realtime.sh');
       for (const line of script.split('\n')) {
         const match = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);

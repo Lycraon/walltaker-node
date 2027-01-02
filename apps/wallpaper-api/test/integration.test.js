@@ -42,6 +42,8 @@ test(
       GRANT SELECT (id,username,deleted_at) ON users TO node_reader;
       GRANT SELECT ON links TO node_reader;
     `);
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
+      await admin.query('GRANT SELECT(global_blacklist) ON users TO node_reader');
       const connectionGrants = readRepositoryFile('scripts','provision-wallpaper-api-reader.sh')
         .split('\n')
         .filter((line) => line.includes(' ON link_abilities TO ') || line.includes(' ON node_link_events TO '));
@@ -122,7 +124,7 @@ test(
       GRANT USAGE ON SCHEMA public TO node_writer;
       GRANT SELECT (id,user_id,blacklist,theme,min_score,friends_only,never_expires,expires) ON links TO node_writer;
       GRANT UPDATE (e621_post_id,post_url,post_thumbnail_url,post_description,set_by_id,response_type,response_text,updated_at) ON links TO node_writer;
-      GRANT SELECT (id,deleted_at,set_count,system_account), UPDATE (set_count,updated_at) ON users TO node_writer;
+      GRANT SELECT (id,deleted_at,set_count,system_account,global_blacklist), UPDATE (set_count,updated_at) ON users TO node_writer;
       GRANT INSERT, SELECT(id), DELETE ON past_links TO node_writer;
       GRANT USAGE ON SEQUENCE past_links_id_seq,node_wallpaper_events_id_seq TO node_writer;
       GRANT SELECT, INSERT ON node_wallpaper_events TO node_writer;
@@ -174,6 +176,17 @@ test(
       near(await boost(),240);
       assert.ok((await admin.query('SELECT last_active_at FROM node_browse_boosts WHERE user_id=3')).rows[0].last_active_at);
         assert.equal(await scalar('SELECT count(*) AS value FROM node_wallpaper_events WHERE delivered_at IS NULL'), 1);
+      });
+      await t.test('global rules appear in the public link policy and invalidate stale selections without rewriting link settings', async () => {
+        try {
+          await admin.query("UPDATE users SET global_blacklist='global_tag' WHERE id=1");
+          assert.equal((await repository.find('30001')).blacklist, 'global_tag');
+          await assert.rejects(write(command('global-policy-stale')), { status: 409 });
+          assert.equal((await admin.query('SELECT blacklist FROM links WHERE id=30001')).rows[0].blacklist, '');
+          assert.equal((await admin.query("SELECT count(*) FROM node_wallpaper_events WHERE request_key='global-policy-stale'")).rows[0].count, '0');
+        } finally {
+          await admin.query("UPDATE users SET global_blacklist='' WHERE id=1");
+        }
       });
       await t.test('concurrent retries record exactly one history entry and setter credit', async () => {
         const before = await scalar('SELECT count(*) AS value FROM past_links');

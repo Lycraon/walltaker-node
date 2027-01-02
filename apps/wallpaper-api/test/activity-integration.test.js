@@ -41,6 +41,7 @@ test(
    SELECT setval('links_id_seq',4);`);
       await admin.query(readRepositoryFile('db/migrations', '20261229000000_secure_user_content.sql'));
       await admin.query(readRepositoryFile('db/migrations', '20261230000000_add_csp_reporting.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
       for (const name of [
         'provision-wallpaper-writer.sh',
         'provision-social.sh',

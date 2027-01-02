@@ -27,6 +27,8 @@ test(
       const options = { directory, logger: { log() {} } };
       await migrate(pool, options);
       await migrate(pool, { ...options, check: true });
+      assert.deepEqual((await pool.query('SELECT DISTINCT global_blacklist,filter_browse_by_global_blacklist FROM users')).rows,
+        [{ global_blacklist: '', filter_browse_by_global_blacklist: false }]);
       assert.equal(
         (await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,
         'requires_api_key',
@@ -124,7 +126,13 @@ async function applicationSnapshot(pool) {
     records.push({
       table: relname,
       oid,
-      rows: (await pool.query(`SELECT row_to_json(t)::text AS record FROM public."${relname}" t ORDER BY 1`)).rows.map(row => relname === 'profiles' ? { record: JSON.stringify({ ...JSON.parse(row.record), css_source: JSON.parse(row.record).css_source ?? '' }) } : row),
+      rows: (await pool.query(`SELECT row_to_json(t)::text AS record FROM public."${relname}" t ORDER BY 1`)).rows.map(row => {
+        const value = JSON.parse(row.record);
+        if (relname === 'profiles') return { record: JSON.stringify({ ...value, css_source: value.css_source ?? '' }) };
+        if (relname === 'users') return { record: JSON.stringify({ ...value, global_blacklist: value.global_blacklist ?? '',
+          filter_browse_by_global_blacklist: value.filter_browse_by_global_blacklist ?? false }) };
+        return row;
+      }),
     });
   }
   return records;

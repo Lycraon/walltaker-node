@@ -13,7 +13,7 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database_name', :'writer_u
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'writer_user') \gexec
 SELECT format('GRANT SELECT (id, user_id, blacklist, theme, min_score, friends_only, never_expires, expires) ON links TO %I', :'writer_user') \gexec
 SELECT format('GRANT UPDATE (e621_post_id, post_url, post_thumbnail_url, post_description, set_by_id, response_type, response_text, updated_at) ON links TO %I', :'writer_user') \gexec
-SELECT format('GRANT SELECT (id, deleted_at, set_count, system_account) ON users TO %I', :'writer_user') \gexec
+SELECT format('GRANT SELECT (id, deleted_at, set_count, system_account, global_blacklist) ON users TO %I', :'writer_user') \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE (expires_at, reaction_expires_at, last_active_at) ON node_browse_boosts TO %I', :'writer_user') \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE (last_past_link_id) ON node_browse_reactions TO %I', :'writer_user') \gexec
 SELECT format('GRANT UPDATE (set_count, updated_at) ON users TO %I', :'writer_user') \gexec

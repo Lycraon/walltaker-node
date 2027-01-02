@@ -14,7 +14,7 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database_name', :'account_
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'account_user') \gexec
 SELECT format('GRANT SELECT ON users,profiles,invite_codes,site_settings,surrenders,friendships TO %I', :'account_user') \gexec
 SELECT format('GRANT INSERT (username,email,password_digest,details,created_at,updated_at) ON users TO %I', :'account_user') \gexec
-SELECT format('GRANT UPDATE (username,username_changed_at,password_digest,password_reset_token,password_reset_sent_at,api_key,profile_id,advanced,colour_preference,mascot,pervert,deleted_username,deleted_at,updated_at) ON users TO %I', :'account_user') \gexec
+SELECT format('GRANT UPDATE (username,username_changed_at,password_digest,password_reset_token,password_reset_sent_at,global_blacklist,api_key,profile_id,advanced,colour_preference,mascot,pervert,deleted_username,deleted_at,updated_at) ON users TO %I', :'account_user') \gexec
 SELECT format('GRANT SELECT,INSERT,UPDATE,DELETE ON profiles TO %I', :'account_user') \gexec
 SELECT format('GRANT UPDATE (redeemed_by_id,redeemed_at,updated_at) ON invite_codes TO %I', :'account_user') \gexec
 SELECT format('GRANT INSERT (user_id,notification_type,text,link,created_at,updated_at) ON notifications TO %I', :'account_user') \gexec

@@ -78,6 +78,18 @@ export function settings(v) {
     : '';
   return html`<h2>${icon('person')} ${u.username}${u.username.toLowerCase().endsWith('s') ? "'" : "'s"} settings</h2>
     <div class="accent-block">
+      <div class="accent-block__charm">${icon('eye-off')} Global Blacklist</div>
+      <form method="post" action="/settings" data-turbo="false">
+        ${csrf(v)}${hidden('settings_action', 'global-blacklist')}
+        <div class="form__group">
+          <label for="user_global_blacklist">e621 tags</label>
+          <textarea id="user_global_blacklist" name="user[global_blacklist]" maxlength="10000" rows="4">${u.global_blacklist || ''}</textarea>
+          <p class="subdued">Separate tags with spaces. These rules apply in addition to every link’s own blacklist and hide matching media while you browse. Wildcards, rating: and type: entries are supported.</p>
+        </div>
+        <input type="submit" value="Save global blacklist" class="accent-block__button" />
+      </form>
+    </div>
+    <div class="accent-block">
       <div class="accent-block__charm"><ion-icon role="img" name="color-palette"></ion-icon> Theme Mode</div>
       <form method="post" action="/settings" data-turbo="false">
         ${csrf(v)}

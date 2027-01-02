@@ -1,4 +1,5 @@
 import './content-security-policy.js';
+import './global-media.js';
 import './ionicons.js';
 import '@hotwired/turbo-rails';
 import '@github/relative-time-element';
@@ -6,6 +7,8 @@ import './iconify.js';
 import '@stefanjudis/sparkly-text';
 import 'channels/web_presence_channel';
 import { application } from 'controllers/application';
+import GlobalMedia from 'controllers/global_media_controller';
+application.register('global-media', GlobalMedia);
 import Age from 'controllers/age_controller';
 import Notifications from 'controllers/notifications_controller';
 import DiscordInvite from 'controllers/discord_invite_controller';

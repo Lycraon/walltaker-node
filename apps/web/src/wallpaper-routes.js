@@ -93,6 +93,8 @@ export function linkPolicy(data) {
     .map((k) => k.name);
   return {
     ...pick(link, ['blacklist', 'theme', 'min_score']),
+    blacklist: link.effective_blacklist ??
+      graph.links?.find(row => String(row.id) === String(link.id))?.effective_blacklist ?? link.blacklist,
     can_show_videos: abilities.has('can_show_videos'),
     is_kink_aligned: abilities.has('is_kink_aligned'),
     kinks,
@@ -167,15 +169,18 @@ async function save(ctx, creating = false) {
         post.rating,
       count_self: false,
       ahoy_visit_id: ctx.visit?.id || null,
-      expected_policy: pick(link, [
-        'user_id',
-        'blacklist',
-        'theme',
-        'min_score',
-        'friends_only',
-        'never_expires',
-        'expires',
-      ]),
+      expected_policy: {
+        ...pick(link, [
+          'user_id',
+          'blacklist',
+          'theme',
+          'min_score',
+          'friends_only',
+          'never_expires',
+          'expires',
+        ]),
+        blacklist: link.effective_blacklist ?? link.blacklist,
+      },
       ...(ctx.auth.user ? { activity: { ...actor(ctx), visit: ctx.visit } } : {}),
     });
     ctx.flash.set('notice', 'Link was successfully updated.');

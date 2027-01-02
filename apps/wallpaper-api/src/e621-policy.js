@@ -32,7 +32,7 @@ export function buildSearch(input) {
   if (
     typeof policy !== 'object' ||
     Array.isArray(policy) ||
-    (policy.blacklist != null && (typeof policy.blacklist !== 'string' || Array.from(policy.blacklist).length > 10000)) ||
+    (policy.blacklist != null && (typeof policy.blacklist !== 'string' || Array.from(policy.blacklist).length > 20000)) ||
     (policy.theme != null && (typeof policy.theme !== 'string' || policy.theme.length > 255)) ||
     (policy.min_score != null &&
       (!Number.isInteger(policy.min_score) || policy.min_score < 0 || policy.min_score > 300)) ||

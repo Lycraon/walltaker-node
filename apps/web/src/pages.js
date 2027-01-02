@@ -50,6 +50,7 @@ export async function viewModel(ctx, { graph = {}, ...values } = {}) {
     profileMediaIssuers.set(ctx.config.secretKeyBase, profileIssue);
   }
   return {
+    globalBlacklist: ctx.auth.global_blacklist_policy || null,
     user: ctx.auth.user,
     surrender: ctx.auth.surrender,
     flags: ctx.auth.flags || {},

@@ -73,6 +73,8 @@ test(
     `);
     for(const name of ['20261223030000_add_browse_boosts.sql','20261223040000_add_browse_reaction_boosts.sql'])
       await admin.query(readRepositoryFile('db/migrations',name));
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
+      await admin.query('GRANT SELECT(global_blacklist) ON users TO reaction_reader');
     for(const line of readRepositoryFile('scripts','provision-wallpaper-writer.sh').split('\n')) {
       if(!line.includes(' ON node_browse_'))continue;
       await admin.query(/^SELECT format\('([^']+)'/.exec(line)[1].replace('%I','reaction_writer'));

@@ -116,6 +116,7 @@ async function fixture(t, { anonymous = false, inviteOnly = false, delegated = f
         user.username_changed_at = new Date().toISOString();
       }
       if (op === 'colour') user.colour_preference = ['auto', 'light', 'dark'].indexOf(input.colour_preference);
+      if (op === 'global-blacklist') user.global_blacklist = input.global_blacklist;
       if (['password', 'account-delete'].includes(op)) {
         if (input.current_password !== state.password) throw new HttpError(422, 'Current password is incorrect.');
         if (op === 'password') {
@@ -155,6 +156,17 @@ async function fixture(t, { anonymous = false, inviteOnly = false, delegated = f
       fetch('http://localhost:' + server.address().port + path, { redirect: 'manual', ...options }),
   };
 }
+test('settings save a global list through the account service and ignore crafted browse-toggle fields', async t => {
+  const { state, get } = await fixture(t);
+  assert.match(await (await get('/settings')).text(), /name="user\[global_blacklist\]"/);
+  const result = await get('/settings', post({ settings_action: 'global-blacklist',
+    'user[global_blacklist]': 'gore rating:q', 'user[filter_browse_by_global_blacklist]': '1' }));
+  assert.equal(result.headers.get('location'), '/settings');
+  assert.equal(state.users[0].global_blacklist, 'gore rating:q');
+  const call = state.calls.find(call => call.group === 'accounts' && call.op === 'global-blacklist');
+  assert.equal(call.input.actor_id, 7);
+  assert.equal(call.input.filter_browse_by_global_blacklist, undefined);
+});
 test('account pages render natively without Rails; settings and key changes require login', async (t) => {
   const { get } = await fixture(t, { anonymous: true });
   for (const path of ['/signup', '/users/new', '/i-forgor', '/i-forgor/commit/token']) {

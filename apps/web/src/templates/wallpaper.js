@@ -1,4 +1,5 @@
 import { LIMITS } from '../../../shared/user-content.mjs';
+import { protectedMedia, currentMedia } from './global-media.js';
 import {
   html,
   empty,
@@ -86,7 +87,7 @@ export function card(v, l) {
     (l.last_ping &&
       Date.now() - new Date(l.last_ping) <
         ((l.last_ping_user_agent || '').includes('widgetExtension') ? 1200000 : 60000));
-  const tags = (l.blacklist || '')
+  const tags = (l.effective_blacklist ?? l.blacklist ?? '')
     .split(/[\s,]+/)
     .filter(Boolean)
     .map((t) => t.replace(/^-/, ''))
@@ -105,7 +106,7 @@ export function card(v, l) {
       </div>
   ` : empty }
       <div class="link" data-feed-number="${decor?.emoji || l.id}">
-        ${l.post_thumbnail_url ? html`<div class="link--backdrop"><img src="${v.media(l.post_thumbnail_url)}" alt="" /></div>` : empty}
+        ${l.post_thumbnail_url ? protectedMedia(v, currentMedia(v, l), html`<div class="link--backdrop"><img src="${v.media(l.post_thumbnail_url)}" alt="" /></div>`, 'card') : empty}
         <div class="link--presence">
           <strong class="${online ? 'online' : 'offline'}"
             >${online ? 'Online' : l.last_ping || l.live_client_started_at ? html`<abbr title=">1 minute since last ping">Offline</abbr>` : html`<abbr title="New link with nothing currently connected">New</abbr>`}${connected ? icon('pulse-sharp') : empty}</strong
@@ -160,7 +161,7 @@ export function details(v, l) {
     </h2>
     ${
       l.post_url && l.post_thumbnail_url
-        ? html`<figure
+        ? protectedMedia(v, currentMedia(v, l), html`<figure
             data-controller="embiggen-toggle"
             data-embiggen-toggle-thumbnail-value="${thumbnail}"
             data-embiggen-toggle-original-value="${original}"
@@ -193,7 +194,7 @@ export function details(v, l) {
               </div>
               ${paragraphs(l.post_description)}
             </figcaption>
-          </figure>`
+          </figure>`, 'detail')
         : empty
     }</turbo-frame
   >`;
@@ -611,6 +612,7 @@ export function form(v) {
           <label for="link_blacklist" style="display: block">Blacklist</label>
           <input type="text" id="link_blacklist" name="link[blacklist]" value="${l.blacklist}" />
           <p class="subdued">Separate tags with spaces. Wildcards, rating: and type: entries are supported. Your blacklist does not use up search tags.</p>
+          <p class="subdued">Your <a href="/settings">global blacklist</a> is applied in addition to these link-specific rules.</p>
         </div>
         <div class="link--form--min_score" data-controller="range">
           <label for="link_min_score">${icon('shield-outline')} Minimum score</label>

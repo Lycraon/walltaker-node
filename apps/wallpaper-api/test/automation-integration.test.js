@@ -53,6 +53,7 @@ test(
     UPDATE users SET deleted_at=now() WHERE id=4;
     INSERT INTO links(id,user_id,never_expires,friends_only,min_score,blacklist,theme,last_ping,created_at,updated_at) SELECT n,CASE WHEN n=5 THEN 4 ELSE 1 END,true,false,0,'','',now(),now(),now() FROM generate_series(1,8)n;
     SELECT setval('links_id_seq',8);`);
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
       for (const name of ['provision-wallpaper-writer.sh', 'provision-automation.sh']) {
         const script = readRepositoryFile('scripts', name);
         for (const line of script.split('\n')) {

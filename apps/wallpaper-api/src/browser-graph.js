@@ -1,4 +1,5 @@
 import { BROWSER_USER_FIELDS, browserId } from './browser-sessions.js';
+import { effectiveBlacklist } from '../../shared/e621-blacklist.mjs';
 const unique = (values) => [...new Set(values.filter(browserId).map(String))];
 const rows = async (c, sql, args = []) => (await c.query(sql, args)).rows;
 
@@ -166,7 +167,11 @@ export async function browserGraph(c, seeds = {}, { store, viewerId = null, inte
     ...ids('surrenders', 'controller_user_id'),
     ...ids('surrenders', 'user_id'),
   ]);
-  merge('users', await fetchIds('users', allUsers, BROWSER_USER_FIELDS));
+  const policyUsers = await fetchIds('users', allUsers, BROWSER_USER_FIELDS + ',global_blacklist');
+  merge('users', policyUsers.map(({ global_blacklist, ...user }) => user));
+  const globalBlacklists = new Map(policyUsers.map(user => [String(user.id), user.global_blacklist]));
+  for (const link of graph.links)
+    link.effective_blacklist = effectiveBlacklist(link.blacklist, globalBlacklists.get(String(link.user_id)));
   if (allUsers.length) {
     merge(
       'memberships',

@@ -13,7 +13,7 @@ SELECT format('ALTER ROLE %I SET default_transaction_read_only = on', :'api_user
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database_name', :'api_user') \gexec
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (id, expires, terms, blacklist, post_url, post_thumbnail_url, created_at, updated_at, response_type, response_text, post_description, last_ping, last_ping_user_agent, user_id, set_by_id, friends_only, never_expires) ON links TO %I', :'api_user') \gexec
-SELECT format('GRANT SELECT (id, username, deleted_at) ON users TO %I', :'api_user') \gexec
+SELECT format('GRANT SELECT (id, username, deleted_at, global_blacklist) ON users TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (set_count, is_reporter, is_cutie, is_supporter) ON users TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (custom_url) ON links TO %I', :'api_user') \gexec
 SELECT format('GRANT SELECT (link_id, ability) ON link_abilities TO %I', :'api_user') \gexec

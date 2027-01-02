@@ -70,18 +70,20 @@ async function fixture(t) {
       if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'ping', message: Date.now() / 1000 }));
   }, 1000);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser;
   t.after(async () => {
+    await browser?.close();
     clearInterval(pingTimer);
     for (const socket of sockets.clients) socket.terminate();
     sockets.close();
+    server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   });
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     executablePath: process.env.WALLTAKER_TEST_BROWSER,
     headless: true,
     args: ['--no-sandbox'],
   });
-  t.after(() => browser.close());
   const context = await browser.newContext();
   const base = `http://127.0.0.1:${server.address().port}`;
   const errors = [];

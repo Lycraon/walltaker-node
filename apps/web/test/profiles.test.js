@@ -8,6 +8,8 @@ import { Router } from '../src/router.js';
 import { addProfileRoutes } from '../src/profile-routes.js';
 import { addModerationRoutes } from '../src/moderation-routes.js';
 import { HttpError } from '../src/errors.js';
+import { blacklistRules } from '../../shared/e621-blacklist.mjs';
+import { createBroadcastRenderer } from '../src/broadcasts.js';
 import {
   MARKDOWN_MARKER,
   filterProfileDomains,
@@ -82,7 +84,7 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
       links: state.links,
       memberships: state.memberships,
       kinks: state.kinks,
-      past_links: [],
+      past_links: state.past_links || [],
       abilities: state.abilities,
       leashes: state.leashes,
       icons: state.icons,
@@ -97,6 +99,7 @@ async function fixture(t, { anonymous = false, implementation = null } = {}) {
           graph: graph(),
           csrf_token: 'valid',
           flags: {},
+          global_blacklist_policy: state.globalBlacklist || null,
         };
       if (op === 'csrf') return { verified: input.tokens.includes('valid') };
       if (op === 'authorize') {
@@ -2189,4 +2192,49 @@ test('trusted icons render locally and live card streams work across the profile
     assert.deepEqual(iconRequests, [], 'Iconify artwork must render without API requests');
     assert.deepEqual(iconViolations, [], 'Iconify must not even attempt CSP-blocked API requests');
     assert.deepEqual(errors,[]);
+  });
+
+test('global media hiding survives isolated profile surfaces and their shared live card updates',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER, timeout: 30000 }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    state.globalBlacklist = blacklistRules('blocked_tag');
+    Object.assign(state.links[0], { post_url: 'https://example.test/blocked.png', post_thumbnail_url: 'https://example.test/blocked.png' });
+    state.past_links = [{ id: 101, e621_post_id: 101, link_id: 12, user_id: 7, tags: 'blocked_tag rating:e',
+      post_url: state.links[0].post_url, created_at: now }];
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [], mediaRequests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      if (url.startsWith('https://example.test/')) mediaRequests.push(url);
+      return url.startsWith(base) ? route.continue() : route.abort();
+    });
+    await page.goto(base + '/users/Alice');
+    const visual = page.frameLocator('.profile-shell__document').frameLocator('.profile-surface__frame');
+    await visual.locator('#link_12 [data-global-media-blocked="true"]').waitFor({ state: 'attached' });
+    assert.equal(await visual.locator('#link_12 img').count(), 0);
+    assert.deepEqual(mediaRequests, []);
+    const render = createBroadcastRenderer({ baseUrl: base, secretKeyBase: 'global-profile-test' });
+    const host = page.frames().find(frame => frame.url().endsWith('/profile-document'));
+    const send = async () => {
+      const card = await render({ template: 'links/link', graph: { users: state.users, links: state.links,
+        past_links: state.past_links }, locals: { link: 12 } });
+      await host.evaluate(card => window.Turbo.renderStreamMessage(`<turbo-stream action="replace" target="link_12"><template>${card}</template></turbo-stream>`), card);
+    };
+    state.links[0].terms = 'Updated terms';
+    await send();
+    await visual.locator('#link_12').getByText('Updated terms', { exact: true }).waitFor();
+    assert.equal(await visual.locator('#link_12 img').count(), 0);
+    assert.deepEqual(mediaRequests, []);
+    Object.assign(state.links[0], { post_url: 'https://example.test/allowed.png', post_thumbnail_url: 'https://example.test/allowed.png' });
+    Object.assign(state.past_links[0], { post_url: state.links[0].post_url, tags: 'forest rating:s' });
+    await send();
+    await visual.locator('#link_12 img').waitFor({ state: 'attached' });
+    assert.deepEqual(errors, []);
   });

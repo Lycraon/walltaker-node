@@ -1,5 +1,6 @@
 import { validateCommandText } from './user-content.js';
 import { createHash } from 'node:crypto';
+import { effectiveBlacklist } from '../../shared/e621-blacklist.mjs';
 
 export class CommandError extends Error {
   constructor(status, message) {
@@ -91,13 +92,16 @@ export function createWallpaperWriter(
       }
       const row = (
         await client.query(
-          `SELECT l.id, l.user_id, l.blacklist, l.theme, l.min_score,
+          `SELECT l.id, l.user_id, l.blacklist, l.theme, l.min_score,u.global_blacklist,
         l.friends_only, l.never_expires, l.expires FROM links l
-        JOIN users u ON u.id = l.user_id WHERE l.id = $1 AND u.deleted_at IS NULL FOR UPDATE OF l`,
+        JOIN users u ON u.id = l.user_id WHERE l.id = $1 AND u.deleted_at IS NULL FOR UPDATE OF l FOR KEY SHARE OF u`,
           [command.link_id],
         )
       ).rows[0];
       if (!row) throw new CommandError(404, 'This link does not exist.');
+      // Account settings hold FOR UPDATE on this user. Keep those changes
+      // behind this commit without contending with ordinary setter credits.
+      row.blacklist = effectiveBlacklist(row.blacklist, row.global_blacklist);
       if (policyFields.some((key) => policyValue(key, row[key]) !== command.expected_policy[key])) {
         throw new CommandError(409, 'Link settings changed while selecting this wallpaper. Please retry.');
       }

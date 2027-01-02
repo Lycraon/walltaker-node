@@ -1,22 +1,10 @@
 import { MAX_ALIAS_DEPTH } from './e621-tag-policy.js';
 import { CommandError } from './updates.js';
+import { normalizeBlacklist, validateBlacklistEntries, blacklistRules, mediaMetadata, matchesBlacklist } from '../../shared/e621-blacklist.mjs';
 
 export function validateBlacklist(blacklist) {
-  for (const entry of (blacklist || '').toLowerCase().split(/\s+/).filter(Boolean)) {
-    const tag = entry.replace(/^-+/, '');
-    if (
-      tag.includes(':') &&
-      !/^(?:rating:(?:s|q|e|safe|questionable|explicit)|(?:type|filetype):(?:jpg|png|gif|webp|bmp|mp4|webm|swf))$/.test(
-        tag,
-      )
-    )
-      throw new CommandError(
-        422,
-        'Blacklist supports tags, wildcards, rating: and type: entries. Other metatags cannot be filtered locally.',
-      );
-    if (tag.startsWith('~') || tag === '(' || tag === ')')
-      throw new CommandError(422, 'Blacklist entries must be individual tags separated by spaces.');
-  }
+  try { validateBlacklistEntries(blacklist || ''); }
+  catch (error) { throw new CommandError(422, error.message); }
 }
 
 // Resolve all blacklist aliases in one local query, without making one upstream
@@ -49,47 +37,14 @@ export function createBlacklistAliases(pool) {
   };
 }
 
-// Avoid regex backtracking for user-supplied patterns with many wildcards.
-function wildcardMatches(pattern, value) {
-  let p = 0,
-    v = 0,
-    star = -1,
-    retry = 0;
-  while (v < value.length) {
-    if (pattern[p] === '*') {
-      star = p++;
-      retry = v;
-    } else if (pattern[p] === value[v]) {
-      p++;
-      v++;
-    } else if (star >= 0) {
-      p = star + 1;
-      v = ++retry;
-    } else return false;
-  }
-  while (pattern[p] === '*') p++;
-  return p === pattern.length;
+export async function resolvedBlacklistRules(blacklist, aliases = async () => []) {
+  validateBlacklist(blacklist);
+  const normalized = normalizeBlacklist(blacklist || '');
+  const names = normalized.split(' ').filter(tag => tag && !tag.includes('*') && !tag.includes(':'));
+  return blacklistRules(normalized, names.length ? await aliases(names) : []);
 }
 
-export async function blacklistMatcher(blacklist, aliases = async () => []) {
-  validateBlacklist(blacklist);
-  const entries = blacklist.split(/\s+/).filter(Boolean);
-  const exact = new Set(entries.filter((tag) => !tag.includes('*') && !tag.includes(':')));
-  if (exact.size) for (const tag of await aliases([...exact])) exact.add(tag);
-  const patterns = entries.filter((tag) => tag.includes('*') && !tag.includes(':'));
-  const ratings = new Set(
-    entries
-      .filter((tag) => tag.startsWith('rating:'))
-      .map((tag) => ({ safe: 's', questionable: 'q', explicit: 'e' })[tag.slice(7)] || tag.slice(7)),
-  );
-  const types = new Set(entries.filter((tag) => /^(?:type|filetype):/.test(tag)).map((tag) => tag.split(':')[1]));
-  return (post) => {
-    if (ratings.has(post.rating) || types.has(post.file.ext)) return true;
-    return Object.values(post.tags).some((tags) =>
-      tags.some((tag) => {
-        const name = tag.toLowerCase();
-        return exact.has(name) || patterns.some((pattern) => wildcardMatches(pattern, name));
-      }),
-    );
-  };
+export async function blacklistMatcher(blacklist, aliases) {
+  const rules = await resolvedBlacklistRules(blacklist, aliases);
+  return post => matchesBlacklist(rules, mediaMetadata(post));
 }

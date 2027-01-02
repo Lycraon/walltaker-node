@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { AccountError, invalid, validId, text, contentPolicy } from './errors.js';
 import { validatePassword } from './passwords.js';
+import { normalizeBlacklist, validateBlacklistEntries } from '../../shared/e621-blacklist.mjs';
 
 const MARKER = '<!-- walltaker:markdown -->\n';
 const PUBLIC_USER = [
@@ -190,6 +191,7 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         return {
           user: {
             ...safeUser(user),
+            global_blacklist: user.global_blacklist || '',
             email: surrender ? null : user.email,
             api_key: surrender ? null : user.api_key,
           },
@@ -319,6 +321,7 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         'account-delete',
         'api-key',
         'colour',
+        'global-blacklist',
         'mascot',
         'pervert',
         'reset-request',
@@ -452,7 +455,7 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
         result = { user_id: user.id };
       } else {
         ({ user, surrender } = await actor(client, input, {
-          settings: ['username', 'password', 'colour', 'account-delete'].includes(operation),
+          settings: ['username', 'password', 'colour', 'global-blacklist', 'account-delete'].includes(operation),
           allowSurrendered: ['mascot', 'pervert'].includes(operation),
         }));
         if (!user) throw new AccountError(403, 'Not authorized.');
@@ -517,6 +520,17 @@ export function createAccounts({ pool, passwords, secretKeyBase }) {
             user.id,
             randomBytes(6).toString('base64'),
           ]);
+        } else if (operation === 'global-blacklist') {
+          const value = text(input.global_blacklist, 'global_blacklist', 10000);
+          try {
+            validateBlacklistEntries(value);
+          } catch (error) {
+            invalid('global_blacklist', error.message);
+          }
+          await client.query('UPDATE users SET global_blacklist=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1', [
+            user.id, normalizeBlacklist(value),
+          ]);
+          notificationId = await notification(client, user, surrender, 'updated your global blacklist');
         } else if (operation === 'colour') {
           const colour = ['auto', 'light', 'dark'].indexOf(input.colour_preference);
           if (colour < 0) invalid('colour_preference', 'is invalid.');

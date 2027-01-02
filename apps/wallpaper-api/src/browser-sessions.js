@@ -22,7 +22,7 @@ export function createBrowserSessions({ pool, secretKeyBase, baseUrl, accounts, 
     csrf = createBrowserCsrf(secretKeyBase, { now });
   const user = (id) =>
     browserId(id)
-      ? one(pool, `SELECT ${BROWSER_USER_FIELDS} FROM users WHERE id=$1 AND deleted_at IS NULL`, [id])
+      ? one(pool, `SELECT ${BROWSER_USER_FIELDS},global_blacklist FROM users WHERE id=$1 AND deleted_at IS NULL`, [id])
       : null;
   const flags = async () =>
     Object.fromEntries(

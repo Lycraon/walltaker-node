@@ -86,6 +86,7 @@ test(
         user_id bigint,operation text,previous_username text,notification_id bigint,result jsonb,delivered_at timestamptz,
         delivery_attempts integer DEFAULT 0,available_at timestamptz DEFAULT now(),created_at timestamptz,updated_at timestamptz);
       CREATE ROLE node_accounts LOGIN PASSWORD 'test';`);
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
       const script = readRepositoryFile('scripts', 'provision-accounts.sh');
       for (const line of script.split('\n')) {
         const match = /^SELECT format\('(GRANT [^']+)', (.+)\) \\gexec$/.exec(line);
@@ -106,6 +107,23 @@ test(
       const alice = (await signup('Alice')).user_id;
       const bob = (await signup('Bob')).user_id;
       const user = async (id = alice) => (await admin.query('SELECT * FROM users WHERE id=$1', [id])).rows[0];
+      await t.test('global blacklist settings normalize rules, remain private, enforce ownership and leave browse filtering disabled', async () => {
+        const input = { actor_id: alice, request_key: 'global-blacklist-once',
+          global_blacklist: ' -GORE gore\n rating:q', filter_browse_by_global_blacklist: true };
+        await manage('global-blacklist', input);
+        assert.equal((await manage('global-blacklist', input)).replayed, true);
+        assert.equal((await user()).global_blacklist, 'gore rating:q');
+        assert.equal((await user()).filter_browse_by_global_blacklist, false);
+        const settings = await manage('browser-private-user', { actor_id: alice });
+        assert.equal(settings.user.global_blacklist, 'gore rating:q');
+        assert.equal(JSON.stringify(await manage('user', { username: 'Alice' })).includes('global_blacklist'), false);
+        await assert.rejects(command('global-blacklist', { actor_id: alice, target_id: bob, global_blacklist: 'gore' }), { status: 403 });
+        for (const value of ['score:>10', '~gore', 'a'.repeat(10001)])
+          await assert.rejects(command('global-blacklist', { actor_id: alice, global_blacklist: value }), { status: 422 });
+        await command('global-blacklist', { actor_id: alice, global_blacklist: 'a'.repeat(6000) });
+        assert.equal((await user()).global_blacklist.length, 6000);
+        await command('global-blacklist', { actor_id: alice, global_blacklist: '' });
+      });
       await t.test(
         'signup rejects invalid data, duplicate case-folded identities and privilege injection',
         async () => {

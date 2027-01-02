@@ -1,4 +1,5 @@
 import { html, empty, icon, userPath, safeUrl, timeAgo, plural, button, json } from './html.js';
+import { protectedMedia } from './global-media.js';
 
 function clientsTable(clients) {
   return html`<table class="wallpaper-clients">
@@ -111,10 +112,10 @@ function dashboard(view) {
             ${(data.recent_posts || []).map((post) => {
               const owner = view.users.get(String(post.user_id));
               return html`<a href="${userPath(owner)}"
-                ><img
+                >${protectedMedia(view, post, html`<img
                   src="${view.media(post.post_thumbnail_url)}"
                   alt="Recent wallpaper for ${owner?.username || 'a user'}"
-              /></a>`;
+              />`, 'preview')}</a>`;
             })}
           </turbo-frame>
         </div>

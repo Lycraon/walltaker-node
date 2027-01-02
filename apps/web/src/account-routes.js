@@ -125,7 +125,7 @@ export function addAccountRoutes(router) {
     const data = await settingsData(ctx),
       input = object(ctx.body.user),
       action = text(ctx.body.settings_action),
-      operation = ['username', 'password'].includes(action) ? action : 'colour';
+      operation = ['username', 'password', 'global-blacklist'].includes(action) ? action : 'colour';
     const fields =
       operation === 'username'
         ? { username: text(input.username) }
@@ -135,7 +135,9 @@ export function addAccountRoutes(router) {
               password: text(input.password),
               password_confirmation: text(input.password_confirmation),
             }
-          : { colour_preference: text(input.colour_preference) };
+          : operation === 'global-blacklist'
+            ? { global_blacklist: text(input.global_blacklist, 10000) }
+            : { colour_preference: text(input.colour_preference) };
     try {
       await ctx.call('accounts', operation, { ...command(ctx, operation), target_id: data.targetUser.id, ...fields });
     } catch (error) {
@@ -151,7 +153,7 @@ export function addAccountRoutes(router) {
           ? 'Username changed successfully!'
           : 'Settings changed successfully!',
     );
-    ctx.redirect(operation === 'password' ? '/settings' : userPath((await settingsData(ctx)).targetUser));
+    ctx.redirect(['password', 'global-blacklist'].includes(operation) ? '/settings' : userPath((await settingsData(ctx)).targetUser));
   });
   router.add('DELETE', '/settings', async (ctx) => {
     if (!(await ctx.authorize())) return;

@@ -187,7 +187,7 @@ export function createContentPolicy(parseHTML) {
       'api_key',
       'expected_content',
     ]);
-    function walk(object, depth = 0) {
+    function walk(object, depth = 0, policy = false) {
       if (depth > 12) throw new ContentValidationError('Content nesting is too deep.');
       if (!object || typeof object !== 'object') return;
       for (const [field, value] of Object.entries(object)) {
@@ -222,7 +222,7 @@ export function createContentPolicy(parseHTML) {
                               ? 'label'
                               : /url$/.test(field)
                                 ? 'url'
-                                : /^(?:tags|blacklist|normal_tags|perverted_tags)$/.test(field)
+                                : /^(?:tags|blacklist|global_blacklist|normal_tags|perverted_tags)$/.test(field)
                                   ? 'tags'
                                   : 'generic';
           validate(
@@ -230,9 +230,11 @@ export function createContentPolicy(parseHTML) {
             kind,
             field === 'text' && /reaction/.test(operation)
               ? { maxCharacters: 255, maxBytes: 1020 }
-              : undefined,
+              : policy && field === 'blacklist'
+                ? { maxCharacters: 20000, maxBytes: 80000 }
+                : undefined,
           );
-        } else walk(value, depth + 1);
+        } else walk(value, depth + 1, policy || field === 'policy' || field === 'expected_policy');
       }
     }
     walk(input);

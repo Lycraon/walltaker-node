@@ -3,6 +3,8 @@ import { browserGraph } from './browser-graph.js';
 import { browserContextGraph } from './browser-context.js';
 import { BROWSER_USER_FIELDS, browserId } from './browser-sessions.js';
 import { CommandError } from './updates.js';
+import { createBlacklistAliases, resolvedBlacklistRules } from './e621-blacklist.js';
+import { blacklistRules } from '../../shared/e621-blacklist.mjs';
 const rows = async (c, sql, args = []) => (await c.query(sql, args)).rows;
 const one = async (c, sql, args = []) => (await rows(c, sql, args))[0];
 const fail = (status, message) => {
@@ -40,7 +42,7 @@ const access = (
  ((${alias}.never_expires=true OR ${alias}.expires>CURRENT_TIMESTAMP) AND (${alias}.friends_only=false OR EXISTS(SELECT 1 FROM friendships f WHERE f.confirmed=true
   AND ((f.sender_id=${viewer} AND f.receiver_id=${alias}.user_id) OR(f.receiver_id=${viewer} AND f.sender_id=${alias}.user_id))))))`;
 
-export function createBrowserData({ pool, sessions, store, accounts }) {
+export function createBrowserData({ pool, sessions, store, accounts, blacklistAliases }) {
   return async (operation, input = {}, cookie = '', context) => {
     // Context is a trusted in-process result, never a field in the RPC input.
     const current = operation === 'context-data' && context ? context : await sessions.resolve(cookie),
@@ -63,6 +65,16 @@ export function createBrowserData({ pool, sessions, store, accounts }) {
       const graph = async (internal = false) => browserGraph(c, seeds, { store, viewerId: viewer, internal });
       if (operation === 'context-data') {
         result.graph = await browserContextGraph(c, current);
+        if (actor.global_blacklist) {
+          try {
+            result.global_blacklist_policy = await resolvedBlacklistRules(
+              actor.global_blacklist, blacklistAliases || createBlacklistAliases(c),
+            );
+          } catch (error) {
+            if (error.status !== 503) throw error;
+            result.global_blacklist_policy = { ...blacklistRules(actor.global_blacklist), unavailable: true };
+          }
+        }
       } else if (operation === 'user' || operation === 'profile-page' || operation === 'settings') {
         let target =
           operation === 'settings'

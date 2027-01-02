@@ -1,4 +1,4 @@
-import { html, empty, icon, userPath, safeUrl, timeAgo, button } from './html.js';
+import { html, empty, icon, userPath, safeUrl, timeAgo, button, json } from './html.js';
 import { notification } from './social.js';
 
 export function ageWarning() {
@@ -142,6 +142,7 @@ export function layout(view, content, pageTitle) {
         <meta property="og:image" content="${view.baseUrl}${asset('images/mascot/KiHead.png')}">
         <meta name="theme-color" content="#ffb300">
         <meta name="walltaker-base-url" content="${view.baseUrl}">
+        <meta name="walltaker-global-blacklist" content="${json(view.globalBlacklist || null)}">
         <meta name="csp-nonce" content="${view.cspNonce}" />
         <meta name="csrf-param" content="authenticity_token">
         <meta name="csrf-token" content="${csrf}">

@@ -280,6 +280,12 @@ export function createNativeDelivery({
     } else if (kind === 'account') {
       if (event.previous_username) await queue.enqueue('user:' + event.previous_username);
       await updateUser(event.user_id);
+      if (event.operation === 'global-blacklist') {
+        for (const link of graph.links.filter(row => String(row.user_id) === String(event.user_id))) {
+          await linkPage(graph, link.id);
+          await queue.enqueue('link:' + link.id);
+        }
+      }
       if (['username', 'account-delete'].includes(event.operation)) {
         await feed('recent');
         const viewer = graph.users.find((u) => String(u.id) === String(event.user_id));

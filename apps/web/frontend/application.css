@@ -86,3 +86,33 @@ body.profile-surface-host { display:block; height:100dvh; overflow:hidden; }
 .profile-editor-fallback { overflow:auto; display:block; box-sizing:border-box; padding-top:var(--profile-chrome-height); }
 .profile-editor-fallback > .profile-surface__frame { display:none; }
 .profile-editor-fallback > .profile-editor-panel { position:static; width:95%; max-width:none; max-height:none; margin:1rem auto; transform:none; }
+/* Media originals stay inert until allowed or explicitly revealed. */
+.global-media,
+.global-media__display {
+  display: contents;
+}
+.global-media__label {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 72px;
+  min-width: 96px;
+  padding: 0.5rem;
+  background: var(--accent-bg, #222);
+  color: var(--text, #eee);
+}
+.global-media__warning {
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.global-media__reveal {
+  background: transparent;
+  border: 0;
+  color: var(--accent, inherit);
+  cursor: pointer;
+  text-decoration: underline;
+}
+#user_global_blacklist {
+  box-sizing: border-box;
+  width: 100%;
+}

@@ -36,6 +36,9 @@ test(
       await admin.query(
         'CREATE TABLE node_moderation_events(id bigserial PRIMARY KEY,request_key varchar(160) UNIQUE,payload_digest varchar(64),operation text,user_id bigint,result jsonb,effects jsonb,delivered_at timestamp,delivery_attempts integer DEFAULT 0,available_at timestamp DEFAULT now(),created_at timestamp,updated_at timestamp)',
       );
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261225000000_add_e621_tag_catalog.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261226000000_add_e621_tag_validity.sql'));
       const script = readRepositoryFile('scripts', 'provision-browser.sh');
       for (const line of script.split('\n')) {
         const m = /^SELECT format\('(GRANT [^']+)', (.+?)\) \\gexec$/.exec(line);
@@ -78,6 +81,24 @@ test(
       const login = async (name = 'Alice', remember = false) =>
         sessions.request('login', { identifier: name, password: 'valid', remember });
       let alice, bob;
+      await t.test('global preferences resolve aliases for media hiding and merge with current link rules', async () => {
+        const proof = await login();
+        const singleConnection = new pg.Pool({ connectionString: url.href, max: 1, connectionTimeoutMillis: 1000 });
+        try {
+          await admin.query("UPDATE users SET global_blacklist='old_alias' WHERE id=42; UPDATE node_e621_tag_catalog SET fingerprint='global-test' WHERE id=true; INSERT INTO node_e621_tags(generation,name,alias_target) VALUES(0,'old_alias','blocked_tag'),(0,'blocked_tag',NULL)");
+          const constrained = createBrowserData({ pool: singleConnection, sessions, accounts, store });
+          const [context] = await Promise.all([constrained('context-data', {}, cookie(proof)), constrained('context-data', {}, cookie(proof))]);
+          assert.deepEqual(context.global_blacklist_policy.exact.sort(), ['blocked_tag', 'old_alias']);
+          const link = (await data('link', { identifier: '1', purpose: 'search' }, cookie(proof))).graph.links.find(row => row.id === '1');
+          assert.equal(link.effective_blacklist, 'old_alias');
+          assert.equal(link.blacklist, null);
+          await admin.query("UPDATE node_e621_tag_catalog SET fingerprint=NULL WHERE id=true");
+          assert.equal((await data('context-data', {}, cookie(proof))).global_blacklist_policy.unavailable, true);
+        } finally {
+          await singleConnection.end();
+          await admin.query("UPDATE users SET global_blacklist='' WHERE id=42; UPDATE node_e621_tag_catalog SET fingerprint=NULL WHERE id=true; DELETE FROM node_e621_tags");
+        }
+      });
       await t.test(
         'browser role cannot read credentials or modify business records or acknowledge receipts',
         async () => {

@@ -1,4 +1,5 @@
 import { Application } from '@hotwired/stimulus';
+import GlobalMedia from '../../../app/javascript/controllers/global_media_controller.js';
 import UserReference from '../../../app/javascript/controllers/user_reference_controller.js';
 import DashboardChart from './dashboard-chart.js';
 import ApiKeyForm from '../../../app/javascript/controllers/api_key_form_controller.js';
@@ -126,6 +127,7 @@ export default class ProfileSurface {
     this.application.register('user-reference', UserReference);
     this.application.register('dashboard-chart', DashboardChart);
     this.application.register('api-key-form', ApiKeyForm);
+    this.application.register('global-media', GlobalMedia);
     this.sync = () => this.position();
     this.chrome = [...this.host.querySelectorAll('body > header, body > .hang')];
     this.chromeSpace = this.doc.querySelector('[data-profile-chrome-space]');

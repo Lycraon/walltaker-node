@@ -649,13 +649,14 @@ test('all tag categories, punctuation, aliases, wildcards, ratings and filetypes
   assert.equal(calls[0].searchParams.get('tags'), 'ordinary -flash ');
 });
 
-test('a thousand blacklist entries do not consume upstream search terms and saved length limits agree', async () => {
+test('a thousand blacklist entries do not consume upstream search terms and combined lists retain bounded length', async () => {
   const blacklist = Array.from({ length: 1000 }, (_, i) => `tag_${i}`).join(' ');
   const { service, calls } = searchable([post(1)]);
   assert.equal((await service.search({ tags: 'forest', policy: { ...policy, blacklist } })).length, 1);
   assert.equal(calls[0].searchParams.get('tags'), 'forest -flash  -animated');
   assert.doesNotThrow(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(10000) } }));
-  assert.throws(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(10001) } }), { status: 422 });
+  assert.doesNotThrow(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(20000) } }));
+  assert.throws(() => buildSearch({ policy: { ...policy, blacklist: 'a'.repeat(20001) } }), { status: 422 });
 });
 
 test('wildcards preserve literal tag punctuation and handle repeated stars without regex backtracking', async () => {

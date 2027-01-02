@@ -29,6 +29,9 @@ test(
    INSERT INTO messages(id,message_thread_id,from_user_id,content,created_at,updated_at) VALUES(1,1,2,'Message text',now(),now());`);
       // Browser tables are required only by its grants; render delivery never reads auth credentials.
       await admin.query(readFileSync(new URL('./fixtures/browser-schema.sql', import.meta.url), 'utf8'));
+      await admin.query(readRepositoryFile('db/migrations', '20270102000000_add_global_blacklist.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261225000000_add_e621_tag_catalog.sql'));
+      await admin.query(readRepositoryFile('db/migrations', '20261226000000_add_e621_tag_validity.sql'));
       for (const file of ['provision-browser.sh', 'provision-delivery.sh'])
         for (const line of readRepositoryFile('scripts', file).split('\n')) {
           const match = /^SELECT format\('(GRANT [^']+)', (.+?)\) \\gexec$/.exec(line);
@@ -87,6 +90,18 @@ test(
             [JSON.stringify(effects)],
           )
         ).rows[0].id;
+      await t.test('global blacklist changes refresh owned link cards and native client policies', async () => {
+        try {
+          await admin.query("UPDATE users SET global_blacklist='blocked_tag' WHERE id=1");
+          const event = (await admin.query("INSERT INTO node_account_events(request_key,payload_digest,operation,user_id,result,created_at,updated_at) VALUES('global-policy',repeat('a',64),'global-blacklist',1,'{}',now(),now()) RETURNING id")).rows[0];
+          await delivery.deliver('account', event.id);
+          assert.ok(queued.includes('link:1'));
+          assert.ok(published.some(item => JSON.parse(item.data).includes('blocked_tag')));
+          assert.ok((await admin.query('SELECT delivered_at FROM node_account_events WHERE id=$1', [event.id])).rows[0].delivered_at);
+        } finally {
+          await admin.query("UPDATE users SET global_blacklist='' WHERE id=1");
+        }
+      });
       await t.test(
         'delivery role cannot read credentials, edit business data, forge events or change event identity',
         async () => {

@@ -10,7 +10,7 @@ SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERI
 SELECT format('ALTER ROLE %I PASSWORD %L', :'automation_user', :'automation_password') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database_name', :'automation_user') \gexec
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'automation_user') \gexec
-SELECT format('GRANT SELECT (id,username,deleted_at,system_account,mascot,pervert) ON users TO %I', :'automation_user') \gexec
+SELECT format('GRANT SELECT (id,username,deleted_at,system_account,mascot,pervert,global_blacklist) ON users TO %I', :'automation_user') \gexec
 SELECT format('GRANT SELECT ON links,link_abilities,kinks,kink_havers,past_links,node_wallpaper_events,scoops TO %I', :'automation_user') \gexec
 SELECT format('GRANT UPDATE (was_shown,updated_at) ON scoops TO %I', :'automation_user') \gexec
 SELECT format('GRANT SELECT,INSERT,UPDATE ON node_automation_jobs,node_automation_schedules TO %I', :'automation_user') \gexec
@@ -28,7 +28,7 @@ SELECT format('GRANT SELECT (job_id),DELETE ON solid_queue_ready_executions,soli
 -- Wallpaper persistence remains with the existing writer role. The additional
 -- reads recheck consent/policy before an automated write commits.
 SELECT format('GRANT SELECT ON links,link_abilities,kinks,kink_havers TO %I', :'writer_user') \gexec
-SELECT format('GRANT SELECT (username,mascot,pervert) ON users TO %I', :'writer_user') \gexec
+SELECT format('GRANT SELECT (username,mascot,pervert,global_blacklist) ON users TO %I', :'writer_user') \gexec
 SELECT format('GRANT SELECT,INSERT ON node_automation_jobs TO %I', :'writer_user') \gexec
 SELECT format('GRANT SELECT ON node_bot_settings TO %I', :'writer_user') \gexec
 SELECT format('GRANT USAGE ON SEQUENCE node_automation_jobs_id_seq TO %I', :'writer_user') \gexec

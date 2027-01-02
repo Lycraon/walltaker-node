@@ -8,6 +8,7 @@ import { html, empty, userPath, safeUrl } from './templates/html.js';
 import { card, details, comment, viewingUsers } from './templates/wallpaper.js';
 import { message, newsDesk, newsBackdrop } from './templates/social.js';
 import { headerNotifications, surrenderBanner } from './templates/layout.js';
+import { protectedMedia } from './templates/global-media.js';
 
 // Broadcasts share the actual browser templates. No generated view manifests,
 // template-language evaluator, database connection or browser identity is used.
@@ -18,6 +19,7 @@ export function createBroadcastRenderer(config) {
       users = new Map((graph.users || []).map((u) => [String(u.id), u]));
     for (const record of graph.leashes || []) if (typeof record.flair === 'string') record.flair = displayText(record.flair, 'flair');
     const view = {
+      sharedBroadcast: true,
       user: null,
       surrender: null,
       graph,
@@ -87,8 +89,7 @@ export function createBroadcastRenderer(config) {
           >${(locals.recent_posts || []).map((id) => {
             const p = find('past_links', id);
             return html`<a href="${userPath(users.get(String(p.user_id)))}"
-              ><img src="${view.media(p.post_thumbnail_url)}" alt="Recent wallpaper"
-            /></a>`;
+              >${protectedMedia(view, p, html`<img src="${view.media(p.post_thumbnail_url)}" alt="Recent wallpaper" />`, 'preview')}</a>`;
           })}</turbo-frame
         >`;
         break;
