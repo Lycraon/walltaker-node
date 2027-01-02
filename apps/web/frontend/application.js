@@ -2,7 +2,7 @@ import './content-security-policy.js';
 import './ionicons.js';
 import '@hotwired/turbo-rails';
 import '@github/relative-time-element';
-import 'iconify-icon';
+import './iconify.js';
 import '@stefanjudis/sparkly-text';
 import 'channels/web_presence_channel';
 import { application } from 'controllers/application';

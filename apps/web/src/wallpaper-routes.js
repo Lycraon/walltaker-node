@@ -114,12 +114,12 @@ async function updateTest(ctx, link, graph) {
     else if (count > 0)
       ctx.flash.set(
         count > 30 ? 'notice' : 'alert',
-        `Only ${count} ${count === 1 ? 'post' : 'posts'} can be selected with these settings. You may not get many wallpapers.${count === 99 ? '🎈' : ''}`,
+        `Found ${count} selectable ${count === 1 ? 'post' : 'posts'} in the results checked. More may be available.`,
       );
     else
       ctx.flash.set(
         'alert',
-        'No posts are selectable with these settings! Check if your theme tag is an aliased tag, or if your blacklist is impossible.',
+        'No selectable posts were found in the results checked. Try different search tags or review your theme and blacklist.',
       );
   } catch (error) {
     if (error.status !== 503) throw error;
@@ -269,7 +269,8 @@ async function e621(ctx, results = false) {
       : String(randomBytes(4).readUInt32BE());
   let posts = [],
     sentPostIds = [],
-    unavailable = false;
+    unavailable = false,
+    pagination = null;
   if (results)
     try {
       if (data.link) {
@@ -278,8 +279,10 @@ async function e621(ctx, results = false) {
           page: pageNumber,
           limit: 15,
           policy: data.policy,
+          cursor: input.search_cursor || null,
         });
         ({ posts, page: pageNumber, totalPages } = result);
+        if (result.totalPages === null) pagination = result;
         if (ctx.auth.user && posts.length) {
           const sent = await ctx.call('browser', 'sent-posts', {
             link_id: data.link.id,
@@ -305,6 +308,7 @@ async function e621(ctx, results = false) {
     randomSeed,
     pageNumber,
     totalPages,
+    pagination,
     posts,
     sentPostIds,
     unavailable,

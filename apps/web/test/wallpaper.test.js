@@ -77,8 +77,10 @@ async function fixture(
         return Response.json({ count: state.searchCount ?? 1, capped: false });
       assert.equal(request.searchParams.get('mode'), 'extended');
       assert.equal(request.searchParams.has('v1'), false);
+      const limit = Number(request.searchParams.get('limit'));
+      const offset = (Number(request.searchParams.get('page') || 1) - 1) * limit;
       return Response.json(
-        (state.searchPages?.[request.searchParams.get('page') || '1'] || state.searchPosts || [post]).map((result) => ({
+        (state.searchStream?.slice(offset, offset + limit) || state.searchPages?.[request.searchParams.get('page') || '1'] || state.searchPosts || [post]).map((result) => ({
           id: result.id,
           files: {
             meta: { ext: 'png' },
@@ -86,7 +88,7 @@ async function fixture(
             preview: { ...result.preview, jpg: result.preview.url, webp: null },
             sample: { jpg: post.sample.url, webp: null },
           },
-          tags: post.tags,
+          tags: result.tags || post.tags,
           rating: post.rating,
           description: post.description,
         })),
@@ -270,6 +272,43 @@ test('all wallpaper/search pages and lazy frames render natively without Rails',
   assert.match(full.headers.get('content-type'), /turbo-stream/);
   assert.match(await full.text(), /target="pornsearch_input"/);
 });
+test('Woogle result cards open the full link page outside the search results frame',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { get } = await fixture(t, { anonymous: true });
+    const base = new URL((await get('/search')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const directQuery of [false, true]) {
+      await page.goto(base + (directQuery ? '/search?q=forest' : '/search'));
+      if (!directQuery) {
+        await page.getByRole('textbox', { name: 'Search links', exact: true }).fill('forest');
+        const searched = page.waitForResponse(response => new URL(response.url()).pathname === '/search/query');
+        await page.getByRole('button', { name: 'Search Links', exact: true }).click();
+        const response = await searched;
+        assert.equal((await response.request().allHeaders())['turbo-frame'], 'link_search_results');
+        assert.equal(page.url(), base + '/search');
+      }
+      const card = page.locator('#link_search_results').getByRole('link', { name: 'Open link', exact: true });
+      await card.waitFor();
+      const opened = page.waitForResponse(response => new URL(response.url()).pathname === '/links/12');
+      await card.click();
+      const response = await opened;
+      assert.equal(response.status(), 200);
+      assert.equal((await response.request().allHeaders())['turbo-frame'], undefined,
+        'opening a result must navigate the whole page rather than request another search frame');
+      await page.waitForURL(base + '/links/12');
+      assert.equal(await page.getByText('Content missing', { exact: true }).count(), 0);
+    }
+    assert.deepEqual(errors, []);
+  });
+
 test('Try another link uses the authenticated identity and leaves HEAD/prefetch requests out of the cycle', async (t) => {
   const { state, get } = await fixture(t);
   for (const options of [{ method: 'HEAD' }, { headers: { purpose: 'prefetch' } }]) {
@@ -606,7 +645,71 @@ test('e621 results mark only this sender’s previous sends to the current recip
   assert.equal(state.calls.filter((call) => call.op === 'sent-posts').length, calls);
 });
 
+test('blocked batches keep next/back controls and filter cached posts before rendering', async (t) => {
+  const { state, get } = await fixture(t);
+  state.searchStream = Array.from({ length: 470 }, (_, i) => ({
+    ...post, id: 2000 + i, tags: { general: [i < 450 ? 'gore' : 'forest'] },
+  }));
+  const first = await (await get('/porn_search/search?link=12&tags=forest')).text();
+  assert.match(first, /No allowed posts were found in this batch/);
+  assert.doesNotMatch(first, /data-post-id=/);
+  const links = [...first.matchAll(/href="([^"]+)"/g)].map((match) => match[1].replaceAll('&amp;', '&'));
+  const continuation = links.find((url) => url.includes('page_number=2') && url.includes('search_cursor='));
+  assert.ok(continuation);
+  const second = await (await get(continuation)).text();
+  assert.deepEqual([...second.matchAll(/data-post-id="(\d+)"/g)].map((match) => Number(match[1])),
+    Array.from({ length: 15 }, (_, i) => 2450 + i));
+  state.link.blacklist = 'forest';
+  const changed = await (await get(continuation)).text();
+  assert.match(changed, /aria-current="page">1</);
+  assert.doesNotMatch(changed, /data-post-id="245/);
+});
+
 // Optional real-Turbo regression: WALLTAKER_TEST_BROWSER=/path/to/chromium
+test(
+  'filtered search cursors survive Turbo pagination and reloads without showing blocked thumbnails',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER },
+  async (t) => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t, { anonymous: true });
+    state.searchStream = Array.from({ length: 470 }, (_, i) => ({
+      ...post, id: 2000 + i, tags: { general: [i < 450 ? 'gore' : 'forest'] },
+    }));
+    const base = new URL((await get('/links/12')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', (route) => route.request().resourceType() === 'image'
+      ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>' })
+      : new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+    await page.goto(base + '/links/12');
+    await page.locator('#tags').fill('forest');
+    await page.getByRole('button', { name: 'Search E621', exact: true }).click();
+    await page.getByText('No allowed posts were found in this batch.', { exact: false }).waitFor();
+    assert.equal(await page.locator('[data-post-id]').count(), 0);
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.locator('[data-post-id="2450"]').waitFor();
+    assert.equal(await page.locator('[data-post-id]').count(), 15);
+    assert.equal(await page.locator('[aria-current="page"]').first().textContent(), '2');
+    await page.reload();
+    await page.locator('[data-post-id="2450"]').waitFor();
+    assert.equal(await page.locator('[aria-current="page"]').first().textContent(), '2');
+    await page.getByRole('link', { name: 'back', exact: true }).first().click();
+    await page.getByText('No allowed posts were found.', { exact: false }).waitFor();
+    assert.equal(await page.locator('[data-post-id]').count(), 0);
+    await page.getByRole('link', { name: 'next', exact: true }).click();
+    await page.locator('[data-post-id="2450"]').waitFor();
+    state.link.blacklist = 'forest';
+    await page.reload();
+    await page.locator('[data-post-id="2000"]').waitFor();
+    assert.equal(await page.locator('[aria-current="page"]').first().textContent(), '1');
+    assert.equal(await page.locator('[data-post-id="2450"]').count(), 0);
+  },
+);
+
 test(
   'sent badges follow theme colors, preserve selection and appear on retained results after sending',
   { skip: !process.env.WALLTAKER_TEST_BROWSER },
@@ -699,6 +802,7 @@ test(
   async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t, { anonymous: true });
+    state.link.blacklist = '';
     state.memberships = [
       { id: 1, user_id: 7, kink_id: 21 },
       { id: 2, user_id: 7, kink_id: 22 },
@@ -932,8 +1036,9 @@ test(
   async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t, { anonymous: true });
+    state.link.blacklist = '';
     state.searchCount = 91;
-    state.otherLinks = [{ ...initial, id: 13 }];
+    state.otherLinks = [{ ...initial, id: 13, blacklist: '' }];
     state.similarLinkId = 13;
     state.pastLinks = [{ id: 1, link_id: 12, created_at: new Date().toISOString() }];
     state.memberships = [{ id: 1, user_id: 7, kink_id: 21 }];
@@ -1047,7 +1152,7 @@ test(
     state.link.blacklist = 'updated_blacklist';
     await page.goBack();
     await page.waitForURL(base + '/links/alias');
-    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
     assert.deepEqual(await fields(page), sharedDraft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.policy.blacklist, 'updated_blacklist');
@@ -1057,7 +1162,7 @@ test(
     context = await newContext({ storageState: saved });
     page = await context.newPage();
     await page.goto(base + '/links/12');
-    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '2');
+    await page.waitForFunction(() => document.querySelector('[aria-current="page"]')?.textContent === '1');
     assert.deepEqual(await fields(page), sharedDraft);
     assert.equal(state.calls.findLast((call) => call.op === 'search_page').input.tags, sharedTags);
     assert.equal(await filtersButton().getAttribute('aria-expanded'), 'true');
@@ -1148,6 +1253,7 @@ test(
   async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t, { anonymous: true });
+    state.link.blacklist = '';
     const preview = (id, height) => ({
       ...post,
       id,
@@ -1369,6 +1475,7 @@ test(
   async (t) => {
     const { chromium } = await import('playwright-core');
     const { state, get } = await fixture(t, { anonymous: true });
+    state.link.blacklist = '';
     state.memberships = [
       { id: 1, user_id: 7, kink_id: 21 },
       { id: 2, user_id: 7, kink_id: 22 },

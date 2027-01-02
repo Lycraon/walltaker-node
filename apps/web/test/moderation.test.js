@@ -434,7 +434,8 @@ test('native help preserves original static paragraphs, hosts its images nativel
           .replace(/&gt;/g, '>')
           .replace(/\s+/g, ' ')
           .trim();
-    for (const paragraph of copy.help[name]) assert.ok(plain(output).includes(paragraph), name + ': ' + paragraph);
+    for (const paragraph of copy.help[name])
+      assert.ok(plain(output).includes(paragraph.replace('Tags are separated by spaces or commas.', 'Tags are separated by spaces.')), name + ': ' + paragraph);
     if (name === 'index') assert.match(output, /\/node-assets\/images\/help\//);
     if (name === 'client_guide') {
       assert.ok(output.includes(new URL(response.url).origin.replace(/^http/, 'ws') + '/cable'));

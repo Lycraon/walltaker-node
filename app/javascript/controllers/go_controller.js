@@ -18,6 +18,7 @@ export default class GoController extends Controller {
       this.element.className = 'link--anchor-shade-container';
       const controls = this.element.querySelector(':scope > .link--anchor-shade') || getControls();
       controls.href = this.toValue;
+      controls.dataset.turboFrame = '_top';
       if (!controls.parentElement) {
         this.element.prepend(controls);
       }

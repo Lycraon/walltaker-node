@@ -14,3 +14,7 @@ if [[ "$logs" != *'198.51.100.77 - '*'peer='* ]]; then
   echo 'Nginx did not record the normalized address and original socket peer' >&2
   exit 1
 fi
+if [[ "$logs" != *'198.51.100.78 - '*'peer=192.0.2.3'* ]]; then
+  echo 'Nginx did not log the recovered Cloudflare visitor and original ingress peer' >&2
+  exit 1
+fi

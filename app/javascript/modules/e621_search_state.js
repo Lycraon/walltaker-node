@@ -46,6 +46,8 @@ export function searchQuery(value) {
   result.page_number = value.page_number;
   if (typeof value.random_seed === 'string' && /^\d{1,10}$/.test(value.random_seed))
     result.random_seed = value.random_seed;
+  if (typeof value.search_cursor === 'string' && /^[a-f0-9]{64}:\d{1,6}:[fb]$/.test(value.search_cursor))
+    result.search_cursor = value.search_cursor;
   return result;
 }
 
@@ -114,7 +116,7 @@ export function saveSearch(key, draft, query, advancedFiltersExpanded = false) {
 
 export function savedSearchURL(linkId, query) {
   const params = new URLSearchParams({ link: linkId });
-  for (const name of [...Object.keys(searchFields), 'page_number', 'random_seed'])
+  for (const name of [...Object.keys(searchFields), 'page_number', 'random_seed', 'search_cursor'])
     if (query[name] != null && query[name] !== '') params.set(name, String(query[name]));
   return '/porn_search/search?' + params;
 }

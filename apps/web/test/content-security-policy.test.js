@@ -197,7 +197,8 @@ test('document CSP uses unpredictable request nonces on trusted scripts and prot
 
 test('policy scopes sockets and framing exceptions without relaxing script restrictions', () => {
   const policy = contentSecurityPolicy('test', 'https://walltaker.example:8443');
-  assert.match(policy, /connect-src 'self' wss:\/\/walltaker.example:8443 /);
+  assert.match(policy, /connect-src 'self' wss:\/\/walltaker.example:8443;/);
+  assert.doesNotMatch(policy, /api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/);
   assert.doesNotMatch(policy, /connect-src[^;]*(?: https:;| wss:;| ws:;|\*)/);
   assert.match(policy, /frame-src 'self';/);
   const profile = contentSecurityPolicy('test', 'https://walltaker.example', {

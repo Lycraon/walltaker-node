@@ -477,6 +477,46 @@ test('profile, editor, style and interest pages all render with the Rails fallba
     assert.doesNotMatch(body, /undefined/);
   }
 });
+test('Back to browse leaves the interests frame while its filters remain in the frame',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { get, router } = await fixture(t);
+    router.add('GET', '/browse', ctx => ctx.send(200, '<!doctype html><h1>Browse destination</h1>', {
+      'content-type': 'text/html; charset=utf-8',
+    }));
+    const base = new URL((await get('/link_lists')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    for (const filtered of [false, true]) {
+      await page.goto(base + '/link_lists');
+      if (filtered) {
+        const filtering = page.waitForResponse(response =>
+          new URL(response.url()).pathname === '/link_lists' && new URL(response.url()).searchParams.get('filter') === 'mine');
+        await page.getByRole('button', { name: 'Just my kinks', exact: true }).click();
+        const response = await filtering;
+        assert.equal((await response.request().allHeaders())['turbo-frame'], 'link_lists');
+        await page.getByRole('button', { name: 'All kinks', exact: true }).waitFor();
+        assert.equal(page.url(), base + '/link_lists');
+      }
+      const navigating = page.waitForResponse(response => new URL(response.url()).pathname === '/browse');
+      await page.getByRole('link', { name: 'Back to browse', exact: true }).click();
+      const response = await navigating;
+      assert.equal(response.status(), 200);
+      assert.equal((await response.request().allHeaders())['turbo-frame'], undefined,
+        'Back to browse must leave the link_lists frame');
+      await page.waitForURL(base + '/browse');
+      await page.getByRole('heading', { name: 'Browse destination', exact: true }).waitFor();
+      assert.equal(await page.getByText('Content missing', { exact: true }).count(), 0);
+    }
+    assert.deepEqual(errors, []);
+  });
+
 test('custom profile content stays inside its document and report controls remain in the outer shell', async (t) => {
   const { get } = await fixture(t, { anonymous: true });
   const shell = await get('/users/Alice');
@@ -945,7 +985,7 @@ test(
       errors = [];
     page.setDefaultTimeout(10000);
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.addInitScript(() => { try { localStorage.setItem('age', 'true'); } catch {} });
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
     );
@@ -1943,6 +1983,86 @@ test('owner cards follow native profile scrolling and remain customizable while 
     assert.deepEqual(errors, []);
   });
 
+test('profile surfaces wait for their real document and recover after refresh and reconnect',
+  { skip: !process.env.WALLTAKER_TEST_BROWSER, timeout: 30000 }, async t => {
+    const { chromium } = await import('playwright-core');
+    const { state, get } = await fixture(t);
+    state.users[0].advanced = true;
+    const base = new URL((await get('/users/Alice')).url).origin;
+    const browser = await chromium.launch({ executablePath: process.env.WALLTAKER_TEST_BROWSER,
+      headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(), errors = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && /Error (?:connecting|disconnecting) controller/.test(message.text()))
+        errors.push(message.text());
+    });
+    await page.addInitScript(() => localStorage.setItem('age', 'true'));
+    await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    await page.goto(base + '/users/Alice');
+    const host = page.frames().find(frame => frame.url().endsWith('/profile-document'));
+    await host.waitForFunction(() => {
+      const frame = document.querySelector('iframe.profile-surface__frame');
+      return window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content')?.surface;
+    });
+    const initial = await host.evaluate(async () => {
+      const source = document.querySelector('iframe.profile-surface__frame').getAttribute('srcdoc');
+      const container = document.createElement('section');
+      container.className = 'profile-surface-container';
+      container.setAttribute('data-profile-surface-container', '');
+      const frame = document.createElement('iframe');
+      frame.id = 'delayed-profile-surface';
+      frame.className = 'profile-content__frame profile-surface__frame';
+      frame.setAttribute('sandbox', 'allow-same-origin');
+      frame.setAttribute('data-controller', 'profile-content');
+      frame.setAttribute('data-profile-content-surface-value', 'true');
+      frame.setAttribute('data-action', 'load->profile-content#loaded');
+      const status = document.createElement('p');
+      status.setAttribute('data-profile-surface-status', '');
+      container.append(frame, status);
+      document.querySelector('main').append(container);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content');
+      return { source, initialized: !!controller.surface, hasLoadedDocument: !!controller.loadedDocument };
+    });
+    assert.equal(initial.initialized, false);
+    assert.equal(initial.hasLoadedDocument, false, 'the initial about:blank document must not initialize the surface');
+    assert.deepEqual(errors, []);
+    await host.evaluate(source => document.querySelector('#delayed-profile-surface').srcdoc = source, initial.source);
+    const ready = (fresh = false) => host.waitForFunction(needsFresh => {
+      const frame = document.querySelector('#delayed-profile-surface');
+      const surface = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content')?.surface;
+      return surface && !surface.disposed && surface.doc === frame.contentDocument && surface.chromeSpace?.isConnected &&
+        (!needsFresh || surface !== frame.surfaceBeforeRefresh);
+    }, fresh);
+    await ready();
+    const visual = page.frameLocator('iframe.profile-shell__document').frameLocator('#delayed-profile-surface');
+    await visual.locator('#kink_21').waitFor();
+    await visual.locator('ion-icon svg').first().waitFor({ state: 'attached' });
+    await host.evaluate(() => {
+      const frame = document.querySelector('#delayed-profile-surface');
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(frame, 'profile-content');
+      const old = controller.surface;
+      controller.loaded();
+      if (controller.surface !== old) throw Error('Duplicate load replaced an initialized surface');
+      frame.surfaceBeforeRefresh = old;
+      frame.srcdoc = frame.getAttribute('srcdoc');
+    });
+    await ready(true);
+    await visual.locator('#kink_21').waitFor();
+    await host.evaluate(async () => {
+      const frame = document.querySelector('#delayed-profile-surface'), parent = frame.parentElement;
+      frame.remove();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      parent.prepend(frame);
+    });
+    await ready();
+    await visual.locator('#kink_21').waitFor();
+    assert.deepEqual(errors, []);
+  });
+
 test('the complete Ionicons collection loads locally and profile link icons retain component drawing styles',
   { skip: !process.env.WALLTAKER_TEST_BROWSER }, async t => {
     const { chromium } = await import('playwright-core');
@@ -2010,7 +2130,7 @@ test('the complete Ionicons collection loads locally and profile link icons reta
     assert.deepEqual(errors, []);
   });
 
-test('trusted icons and live card streams work across the profile boundary without exposing subscription tokens',
+test('trusted icons render locally and live card streams work across the profile boundary without exposing subscription tokens',
   {skip:!process.env.WALLTAKER_TEST_BROWSER}, async t=>{
     const {chromium}=await import('playwright-core');
     const {state,get}=await fixture(t);
@@ -2021,24 +2141,52 @@ test('trusted icons and live card streams work across the profile boundary witho
     const browser=await chromium.launch({executablePath:process.env.WALLTAKER_TEST_BROWSER,headless:true,args:['--no-sandbox']});
     t.after(()=>browser.close());
     const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    const iconRequests = [], iconViolations = [];
+    page.on('request', request => {
+      if (/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/.test(request.url())) iconRequests.push(request.url());
+    });
+    await page.exposeFunction('recordIconViolation', uri => iconViolations.push(uri));
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', event => {
+      if (/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/.test(event.blockedURI)) window.recordIconViolation(event.blockedURI);
+    }));
     await page.addInitScript(()=>{try{localStorage.setItem('age','true')}catch{}});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===base)return route.continue();
-      if(['api.iconify.design','api.simplesvg.com','api.unisvg.com'].includes(url.hostname))return route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({prefix:'mdi',icons:{'dog-service':{body:'<path d="M0 0h16v16H0z"/>',width:16,height:16}}})});
       return route.abort();
     });
     await page.goto(base+'/users/Alice');
     const host=page.frameLocator('iframe.profile-shell__document');
     const visual=host.frameLocator('iframe.profile-surface__frame');
     await visual.locator('.user-leash iconify-icon svg').waitFor();
+    const { mdiDogService, mdiDogSide } = await import('@mdi/js');
+    assert.equal(await visual.locator('.user-leash iconify-icon svg path').getAttribute('d'), mdiDogService);
+    assert.equal(await visual.locator('.user-leash iconify-icon svg').getAttribute('viewBox'), '0 0 24 24');
+    const parent=page.frames().find(frame=>frame.url().endsWith('/profile-document'));
+    await parent.evaluate(async () => {
+      const icon = document.createElement('iconify-icon');
+      icon.id = 'local-dog-side';
+      icon.setAttribute('icon', 'mdi:dog-side');
+      document.body.append(icon);
+      const missing = document.createElement('iconify-icon');
+      missing.setAttribute('icon', 'mdi:walltaker-unregistered-icon');
+      document.body.append(missing);
+      await new Promise(resolve => customElements.get('iconify-icon').loadIcons(
+        ['mdi:walltaker-unregistered-icon'], () => resolve(),
+      ));
+    });
+    await host.locator('#local-dog-side svg').waitFor();
+    assert.equal(await host.locator('#local-dog-side svg path').getAttribute('d'), mdiDogSide);
     assert.equal(await visual.locator('turbo-cable-stream-source').count(),0);
     assert.ok(await host.locator('[data-profile-streams] turbo-cable-stream-source').count()>0);
-    const parent=page.frames().find(frame=>frame.url().endsWith('/profile-document'));
-    await parent.evaluate(()=>window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><p>Live card refreshed</p><script>top.profileStreamExecuted=true</script><input name="authenticity_token" value="secret"></turbo-frame></template></turbo-stream>'));
+    await parent.evaluate(()=>window.Turbo.renderStreamMessage('<turbo-stream action="replace" target="link_12"><template><turbo-frame id="link_12"><p>Live card refreshed</p><iconify-icon icon="mdi:dog-side"></iconify-icon><script>top.profileStreamExecuted=true</script><input name="authenticity_token" value="secret"></turbo-frame></template></turbo-stream>'));
     await visual.locator('turbo-frame#link_12').getByText('Live card refreshed').waitFor();
+    await visual.locator('turbo-frame#link_12 iconify-icon svg').waitFor();
+    assert.equal(await visual.locator('turbo-frame#link_12 iconify-icon svg path').getAttribute('d'), mdiDogSide);
     assert.equal(await visual.locator('.user-content #link_12').textContent(),'authored duplicate');
     assert.equal(await visual.locator('script,input[name=authenticity_token]').count(),0);
     assert.equal(await page.evaluate(()=>window.profileStreamExecuted),undefined);
+    assert.deepEqual(iconRequests, [], 'Iconify artwork must render without API requests');
+    assert.deepEqual(iconViolations, [], 'Iconify must not even attempt CSP-blocked API requests');
     assert.deepEqual(errors,[]);
   });
