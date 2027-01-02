@@ -21,7 +21,7 @@
     "pg": "8.23.1",
     "postcss-value-parser": "4.2.0",
     "redis": "5.12.1",
-    "sanitize-html": "^2.18.1"
+    "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
