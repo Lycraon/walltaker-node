@@ -18,7 +18,7 @@
     "docker:prepare": "node scripts/prepare-docker.js",
     "docker:build": "node scripts/build-docker.js",
     "dev:infra": "node scripts/dev-infra.js",
-    "start:db": "npm run start --workspace=@walltaker/database",
+    "start:db": "npm run start --workspace=@walltaker/db-worker",
     "docker": "docker compose --project-name walltaker up --build --force-recreate -d"
   },
   "allowScripts": {
@@ -40,4 +40,5 @@
   "optionalDependencies": {
     "@typescript/typescript-linux-x64": "7.0.2"
   }
+
 }

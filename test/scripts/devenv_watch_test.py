@@ -10,7 +10,7 @@ class PreviewWatcherTest(unittest.TestCase):
         for path in ['apps/web/src/routes.js','apps/wallpaper-api/src/server.js','apps/accounts/src/server.js','apps/cable/src/server.js','app/javascript/controllers/message_controller.js','app/assets/stylesheets/link.css','apps/web/frontend/application.js']:
             self.assertIsNone(watcher.action_for(path))
     def test_database_edits_trigger_node_migrations(self):
-        for path in ['db/migrations/20261025000001_example.sql','apps/database/migrate.js','scripts/provision-browser.sh']:
+        for path in ['db/migrations/20261025000001_example.sql','apps/db-worker/migrate.js','scripts/provision-browser.sh']:
             self.assertEqual('migrate',watcher.action_for(path))
     def test_shared_validation_changes_recreate_services(self):
         self.assertEqual('recreate', watcher.action_for('apps/shared/user-content.mjs'))

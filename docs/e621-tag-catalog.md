@@ -123,7 +123,7 @@ Use disposable PostgreSQL and Redis instances, with the test URLs set, to run:
 
 ```sh
 node --test --test-concurrency=1 apps/wallpaper-api/test/*.test.js
-node --test apps/database/test/migrations.test.js
+node --test apps/db-worker/test/migrations.test.js
 npm test --prefix apps/web
 ```
 

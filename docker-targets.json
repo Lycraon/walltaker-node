@@ -10,7 +10,7 @@
     "prune": ["apps/shared"]
   },
   "database": {
-    "dockerfile": "apps/database/Dockerfile",
+    "dockerfile": "apps/db-worker/Dockerfile",
     "prune": [
       "db",
       "scripts",

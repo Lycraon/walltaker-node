@@ -464,7 +464,7 @@ test('backend failures produce safe HTML or JSON errors and rate-limit headers',
   });
   const r = await w.get('/login');
   assert.equal(r.status, 500);
-  assert.doesNotMatch(await r.text(), /database-password|Error:/);
+  assert.doesNotMatch(await r.text(), /db-worker-password|Error:/);
   const rate = await web(t, {
     'browser/context': () => {
       throw new HttpError(429, 'Please wait.', { 'retry-after': '20' });
@@ -755,3 +755,4 @@ test('untrusted connections cannot change the public scheme or host through prox
     host: 'example.test', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'second.example',
   } }, 'http://example.test', ['second.example']), 'http://example.test');
 });
+

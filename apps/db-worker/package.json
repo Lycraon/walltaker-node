@@ -1,5 +1,5 @@
 {
-  "name": "@walltaker/database",
+  "name": "@walltaker/db-worker",
   "version": "1.0.0",
   "private": true,
   "type": "module",

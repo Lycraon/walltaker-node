@@ -22,7 +22,7 @@ def action_for(path):
     for folder,action in [('e621-media','build_media'),('wallpaper-api','build_api'),('accounts','build_accounts'),('web','build_node_web'),('database','build_database'),('cable','build_cable')]:
         if path in {f'apps/{folder}/'+name for name in ['package.json','package-lock.json','Dockerfile','Dockerfile.dockerignore','.dockerignore']}:
             return action
-    if path.startswith(('db/','apps/database/','scripts/provision-')):
+    if path.startswith(('db/','apps/db-worker/','scripts/provision-')):
         return 'migrate'
     if path.startswith('apps/web/scripts/') and path.endswith('.js'):
         return 'restart_node_web'
@@ -56,7 +56,7 @@ def apply_changes(paths):
             'build_api':('apps/wallpaper-api/Dockerfile','walltaker-wallpaper_api','apps',192),
             'build_accounts':('apps/accounts/Dockerfile','walltaker-accounts','apps/accounts',192),
             'build_node_web':('apps/web/Dockerfile','walltaker-node_web','.',256),
-            'build_database':('apps/database/Dockerfile','walltaker-migrate','.',192),
+            'build_database':('apps/db-worker/Dockerfile','walltaker-migrate','.',192),
             'build_cable':('apps/cable/Dockerfile','walltaker-cable','apps/cable',192)}
     for action,(dockerfile,tag,context,memory) in builds.items():
         if action in actions:

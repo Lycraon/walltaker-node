@@ -1,8 +1,8 @@
 services:
   migrate:
     build:
-      context: .turbo/prune/database/full
-      dockerfile: apps/database/Dockerfile
+      context: .turbo/prune/db-worker/full
+      dockerfile: apps/db-worker/Dockerfile
       args:
         APP_DIR: .
         WORKSPACE: ""

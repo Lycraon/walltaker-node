@@ -65,12 +65,12 @@ No external reset email is requested; reset completion uses a fixture token.
 Interactive layout/editor/chart review is manual; no headless browser is required
 or run for this VPS cutover.
 
-Verification passed: 101 native web tests, 231 API/database/delivery tests,
+Verification passed: 101 native web tests, 231 API/db-worker/delivery tests,
 19 account tests, 22 media-proxy tests, 5 router tests, 9 watcher tests, and the Node schema
 regression. Live websocket checks confirmed signed subscriptions, native card
 replacement, comment insertion and recipient notifications. Live SQL checks also
 covered cancellation and all cohort periods. All checks ran with Rails stopped;
-the Rails container has been removed. Private source/database snapshots from before migration
+the Rails container has been removed. Private source/db-worker snapshots from before migration
 are retained outside the checkout under `/root/walltaker/migration-backups/`.
 They are not included in Docker build contexts or Git.
 

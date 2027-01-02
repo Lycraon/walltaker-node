@@ -164,7 +164,7 @@ are adopted into the child document.
 
 Canonical `static1.e621.net/data/` media URLs in profile image/video attributes,
 posters, inline styles, style blocks and the separate CSS field are rewritten
-to signed `/e621-media` URLs during rendering. Original editor/database source
+to signed `/e621-media` URLs during rendering. Original editor/db-worker source
 is unchanged. The proxy also accepts canonical `sample/` and `preview/` paths;
 other hosts, paths, queries and redirects remain forbidden. Domain moderation
 runs before rewriting. Media CSP permits only the exact local `/e621-media`

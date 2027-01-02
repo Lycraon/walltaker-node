@@ -2,10 +2,10 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: apps/database/Dockerfile
+      dockerfile: apps/db-worker/Dockerfile
       args:
-        APP_DIR: apps/database
-        WORKSPACE: "@walltaker/database"
+        APP_DIR: apps/db-worker
+        WORKSPACE: "@walltaker/db-worker"
     restart: "no"
     mem_limit: 128m
     memswap_limit: 160m

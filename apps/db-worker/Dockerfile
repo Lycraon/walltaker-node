@@ -6,7 +6,7 @@ RUN apk add --no-cache postgresql-client
 WORKDIR /source
 COPY apps/shared ./apps/shared
 COPY package.json package-lock.json ./
-COPY ${APP_DIR}/ ./apps/database/
+COPY ${APP_DIR}/ ./apps/db-worker/
 COPY db/ ./db/
 COPY scripts/provision-*.sh ./scripts/
 RUN set -eu; \
@@ -14,7 +14,7 @@ RUN set -eu; \
     if [ -n "$WORKSPACE" ]; then set -- "$@" --workspace="$WORKSPACE"; fi; \
     "$@"
 
-WORKDIR /source/apps/database
+WORKDIR /source/apps/db-worker
 ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=64 NODE_SCHEMA_DIR=/source/db
 USER node
 CMD ["node","migrate.js"]

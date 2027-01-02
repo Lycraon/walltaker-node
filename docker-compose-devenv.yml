@@ -4,10 +4,10 @@ services:
     volumes:
       - ./db:/source/db:ro
       - ./apps/shared:/source/apps/shared:ro
-      - ./apps/database/scan-user-content.mjs:/source/apps/database/scan-user-content.mjs:ro
-      - ./apps/database/migrate.js:/source/apps/database/migrate.js:ro
-      - ./apps/database/clients.json:/source/apps/database/clients.json:ro
-      - ./apps/database/system-profiles.json:/source/apps/database/system-profiles.json:ro
+      - ./apps/db-worker/scan-user-content.mjs:/source/apps/db-worker/scan-user-content.mjs:ro
+      - ./apps/db-worker/migrate.js:/source/apps/db-worker/migrate.js:ro
+      - ./apps/db-worker/clients.json:/source/apps/db-worker/clients.json:ro
+      - ./apps/db-worker/system-profiles.json:/source/apps/db-worker/system-profiles.json:ro
       - ./scripts:/source/scripts:ro
   node_web:
     command: ["node", "scripts/dev.js"]
